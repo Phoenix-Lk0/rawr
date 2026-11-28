@@ -390,6 +390,7 @@ std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested,
     parsed->highFpsCropBottom = route.highFpsCropBottom;
     parsed->photoReduced = route.photoReduced;
     parsed->photoReduced25 = route.photoReduced25;
+    parsed->photoHalf = route.photoHalf;
     parsed->photoPhaseFit = route.photoPhaseFit;
     parsed->cfaLiveQuality = route.liveRemosaic;
     parsed->cfaPhotoQuality = route.photoRemosaic;

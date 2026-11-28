@@ -305,13 +305,14 @@ internal fun SensorLayoutGroup(
             DropdownChoiceRow(
                 title = "Photo output",
                 selected = layout.photoOutput,
-                values = PHOTO_OUTPUTS,
+                values = PHOTO_OUTPUTS.filter { it != "half" || layout.photoBlock == 1 },
                 label = { photoOutputLabel(it, layout.photoBlock) },
                 supportingText = "Reduced turns each photo frame into a smaller Bayer frame (200 MP to 50 MP, or " +
                     (if (layout.photoBlock == 4) "25 MP" else "22 MP") +
                     ") before it is stored and merged: much faster merges, smaller files, JPEG available. " +
                     (if (layout.photoBlock == 4) "4×4 frames are summed in 2×2 blocks."
-                    else "Bayer frames are binned with grid-free, anti-aliased weights that keep colour detail; no sharpening."),
+                    else "Bayer frames are binned with grid-free, anti-aliased weights that keep colour detail; no sharpening. " +
+                        "Half resamples the full Bayer frame to half its pixels (50 MP to 25 MP)."),
                 testTag = lensEditorTag("photo_output"),
                 onSelect = { onChange(layout.copy(photoOutput = it, photoPhaseFit = layout.photoPhaseFit && it != "full")) }
             )
@@ -356,6 +357,7 @@ internal fun SensorLayoutGroup(
 internal fun photoOutputLabel(output: String, photoBlock: Int): String = when (output) {
     "reduced" -> "Reduced (50 MP)"
     "reduced25" -> if (photoBlock == 4) "Reduced (25 MP)" else "Reduced (22 MP)"
+    "half" -> "Half (25 MP)"
     else -> "Full"
 }
 

@@ -380,7 +380,8 @@ data class LensSensorLayout(
      * quarter of the pixels (200 MP to 50 MP Bayer) before storage and merge; 4×4 frames by block sums, Bayer frames
      * by the linear 2× bin. "reduced25": smaller still; 4×4 frames are resampled to half those pixels (25 MP),
      * Bayer frames go through the direct 3× bin (22 MP from 200 MP). The value keeps its name for stored
-     * profiles. Reduced needs photoBlock 1 or 4.
+     * profiles. Reduced needs photoBlock 1 or 4. "half" (Rawr 17U fork, Bayer only): the full-size Bayer frame
+     * resampled straight to half its pixels (25 MP from 50 MP), codes kept.
      */
     val photoOutput: String = "full",
     /**
@@ -392,7 +393,7 @@ data class LensSensorLayout(
     /** Changing the photo CFA also clears options its new layout cannot use. */
     fun withPhotoBlock(value: Int): LensSensorLayout = copy(
         photoBlock = value,
-        photoOutput = if (value == 4 || value == 1) photoOutput else "full",
+        photoOutput = if ((value == 4 || value == 1) && !(photoOutput == "half" && value != 1)) photoOutput else "full",
         photoPhaseFit = photoPhaseFit && when (value) {
             4 -> photoOutput != "full"
             2 -> true
@@ -420,7 +421,7 @@ val SENSOR_LAYOUT_BLOCKS = listOf(1, 2, 4)
 val COLOUR_ORDERS = listOf("RGGB", "GRBG", "GBRG", "BGGR")
 val LIVE_REMOSAIC_QUALITIES = listOf("fast", "standard", "detail")
 val PHOTO_REMOSAIC_QUALITIES = listOf("standard", "high", "detail")
-val PHOTO_OUTPUTS = listOf("full", "reduced", "reduced25")
+val PHOTO_OUTPUTS = listOf("full", "reduced", "reduced25", "half")
 
 /** Problems with one lens, in display order; empty when the lens is valid. */
 fun validateLensProfile(lens: LensProfile, others: List<LensProfile>): List<String> = buildList {
@@ -457,6 +458,7 @@ fun validateLensProfile(lens: LensProfile, others: List<LensProfile>): List<Stri
     if (layout.photoOutput !in PHOTO_OUTPUTS) add("Unknown photo output ${layout.photoOutput}")
     if (layout.photoOutput != "full" && layout.photoBlock != 4 && layout.photoBlock != 1)
         add("Reduced photo output needs a Bayer or 4×4 photo CFA")
+    if (layout.photoOutput == "half" && layout.photoBlock != 1) add("Half photo output needs a Bayer photo CFA")
     validateLevels(lens.image.levels)?.let { add(it) }
     lens.vendorKeys.forEach { key -> validateVendorKey(key)?.let { add(it) } }
     if (session.cameraApi !in CAMERA_API_CHOICES) add("Unknown camera API ${session.cameraApi}")

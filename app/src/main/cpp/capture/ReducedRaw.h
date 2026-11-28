@@ -68,6 +68,7 @@ class ReducedRaw final {
     const vulkan::VulkanContext& vk_;
     uint32_t width_, height_, outWidth_, outHeight_;
     bool direct3x_ = false;  // Bayer at the smaller size: the direct 3x bin, no resample
+    bool half_ = false;      // Rawr 17U fork: Bayer resampled straight to half its pixels (reducedRawHalf)
     size_t bytes_;
     VkCommandPool pool_{};
     std::array<Slot, 2> slots_{};

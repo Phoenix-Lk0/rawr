@@ -25,6 +25,7 @@ ReducedRaw::ReducedRaw(const vulkan::VulkanContext& vk, const metadata::CameraCo
     outWidth_ = size.width;
     outHeight_ = size.height;
     direct3x_ = reducedRawDirect3x(c);
+    half_ = reducedRawHalf(c);
     try {
         initialize(slots);
         if (c.cfaBlock != 1) remosaic_ = rawr::raw_ingress::RawRemosaicker::create(vk_.gpuContext(), vk_.remosaicPipelines());
@@ -85,8 +86,12 @@ void ReducedRaw::initialize(uint32_t count) {
         s.output =
             rawr::vk::createOwnedImage(vk_.physicalDevice(), vk_.device(), outWidth_, outHeight_, VK_FORMAT_R16_UINT,
                                        VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        // Rawr 17U fork, "half": the full-size Bayer is copied into an image and resampled from there.
+        if (half_)
+            s.half = rawr::vk::createOwnedImage(vk_.physicalDevice(), vk_.device(), width_, height_, VK_FORMAT_R16_UINT,
+                                                VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         // The 4x4 mode's 25 MP output is resampled from a half-size image; the Bayer bins write directly.
-        if (!direct3x_ && (outWidth_ != width_ / 2 || outHeight_ != height_ / 2))
+        else if (!direct3x_ && (outWidth_ != width_ / 2 || outHeight_ != height_ / 2))
             s.half = rawr::vk::createOwnedImage(vk_.physicalDevice(), vk_.device(), width_ / 2, height_ / 2,
                                                 VK_FORMAT_R16_UINT, VK_IMAGE_USAGE_STORAGE_BIT);
         VkCommandBufferAllocateInfo ai{};
@@ -203,7 +208,7 @@ float ReducedRaw::sourceCodeLimit(const Slot& s, const metadata::FrameMetadataSn
     const float limit = fit ? kReducedRawMaxFitCode : kReducedRawMaxCode;
     if (!std::isfinite(m.effectiveWhiteLevel) || m.effectiveWhiteLevel <= 0 || m.effectiveWhiteLevel > limit)
         throw std::runtime_error("reduced_raw_unsupported_white_level");
-    if (bayer == bool(remosaic_) || direct3x_ != reducedRawDirect3x(c) || reducedRawSize(c, width_, height_).width != outWidth_ ||
+    if (bayer == bool(remosaic_) || direct3x_ != reducedRawDirect3x(c) || half_ != reducedRawHalf(c) || reducedRawSize(c, width_, height_).width != outWidth_ ||
         reducedRawSize(c, width_, height_).height != outHeight_)
         throw std::runtime_error("reduced_raw_mode_changed");
     return limit;
@@ -218,88 +223,127 @@ void ReducedRaw::record(Slot& s, uint32_t index, const metadata::FrameMetadataSn
     bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(s.command, &bi));
-    const bool resample = bool(s.half.image);
-    VkImageMemoryBarrier b[2]{};
-    for (auto& x : b) {
-        x.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        x.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        x.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-        x.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-        x.srcQueueFamilyIndex = x.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        x.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    }
-    b[0].image = s.output.image;
-    b[1].image = s.half.image;
-    vkCmdPipelineBarrier(s.command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0,
-                         nullptr, 0, nullptr, resample ? 2 : 1, b);
-    const VkImageView half = resample ? s.half.view : s.output.view;
-    // A camera buffer read in place is taken from, and handed back to, the foreign queue (as the viewfinder's
-    // GPU RAW10 ingress does).
-    const bool camera = source == s.imported && s.imported != VK_NULL_HANDLE;
-    if (camera)
-        vulkan::acquireForeignBuffer(s.command, source, vk_.queueFamily(),
-                                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
-                                     VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT);
-    if (bayer) {
-        rawr::raw_ingress::BayerBinner::Bin f;
-        f.source = source;
-        f.destination = half;
-        f.width = width_;
-        f.height = height_;
-        f.rowStrideBytes = rowStrideBytes;
-        // Black levels and colours in buffer phase order (2*(y&1)+(x&1)) for the frame's Bayer order.
-        const auto black = geometry::reorderRggbByCode(m.blackLevelPhysicalRggb, c.rawPreviewCfa);
-        static constexpr uint8_t kColours[4][4] = {{0, 1, 1, 2}, {1, 0, 2, 1}, {1, 2, 0, 1}, {2, 1, 1, 0}};
-        const uint32_t order = std::min<uint32_t>(c.rawPreviewCfa, 3);
-        // Camera-neutral gains (green / channel); the frame's own colour gains when no neutral was read.
-        const auto gains = reducedRawWhiteBalance(m);
-        for (int i = 0; i < 4; ++i) {
-            f.black[i] = black[i];
-            f.wbGains[i] = gains[kColours[order][i]];
+    if (half_) {
+        // Rawr 17U fork, "half": the full-size Bayer (RAW16 rows) into an image, then the same-phase Catmull-Rom
+        // resample straight to half its pixels (25 MP from 50 MP). Codes are kept (x1).
+        VkImageMemoryBarrier h[2]{};
+        for (auto& x : h) {
+            x.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+            x.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            x.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+            x.srcQueueFamilyIndex = x.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            x.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         }
-        f.white = m.effectiveWhiteLevel;
-        f.order = order;
-        f.codeGain = 4.0f;   // the x4 code scale applyReducedRawMetadata records
-        f.ratio = direct3x_ ? 3 : 2;
-        binner_->bin(s.command, index, f);
-    } else {
-        rawr::raw_ingress::RawRemosaicker::Frame f;
-        f.source = source;
-        f.destination = half;
-        f.width = width_;
-        f.height = height_;
-        f.rowStrideBytes = rowStrideBytes;
-        f.raw10 = raw10;
-        f.block = 4;
-        f.order = c.rawPreviewCfa;
-        f.quality = rawr::raw_ingress::RawRemosaicker::Quality::Detail;
-        f.hexadecaToQuad = true;
-        f.phaseFit = fit;
-        f.blackLevel = (m.blackLevelPhysicalRggb[0] + m.blackLevelPhysicalRggb[1] + m.blackLevelPhysicalRggb[2] +
-                        m.blackLevelPhysicalRggb[3]) *
-                       .25f;
-        remosaic_->record(s.command, index, f);
-    }
-    if (camera)
-        vulkan::releaseForeignBuffer(s.command, source, vk_.queueFamily(), VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                                     VK_ACCESS_SHADER_READ_BIT);
-    if (resample) {
+        h[0].image = s.half.image;
+        h[0].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        h[1].image = s.output.image;
+        h[1].dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        vkCmdPipelineBarrier(s.command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0,
+                             nullptr, 2, h);
+        VkBufferImageCopy in{};
+        in.bufferRowLength = rowStrideBytes / 2;
+        in.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        in.imageExtent = {width_, height_, 1};
+        vkCmdCopyBufferToImage(s.command, source, s.half.image, VK_IMAGE_LAYOUT_GENERAL, 1, &in);
         VkMemoryBarrier toResample{};
         toResample.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-        toResample.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        toResample.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         toResample.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        vkCmdPipelineBarrier(s.command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1,
+        vkCmdPipelineBarrier(s.command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1,
                              &toResample, 0, nullptr, 0, nullptr);
-        // Codes are x4 the source's (Hexadeca sums and the bin alike).
         binner_->resample(s.command, index,
-                          {s.half.view, s.output.view, width_ / 2, height_ / 2, outWidth_, outHeight_,
-                           std::min(65535.0f, m.effectiveWhiteLevel * 4.0f)});
+                          {s.half.view, s.output.view, width_, height_, outWidth_, outHeight_,
+                           std::min(65535.0f, m.effectiveWhiteLevel)});
+    } else {
+        const bool resample = bool(s.half.image);
+        VkImageMemoryBarrier b[2]{};
+        for (auto& x : b) {
+            x.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+            x.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            x.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+            x.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            x.srcQueueFamilyIndex = x.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            x.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        }
+        b[0].image = s.output.image;
+        b[1].image = s.half.image;
+        vkCmdPipelineBarrier(s.command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0,
+                             nullptr, 0, nullptr, resample ? 2 : 1, b);
+        const VkImageView half = resample ? s.half.view : s.output.view;
+        // A camera buffer read in place is taken from, and handed back to, the foreign queue (as the viewfinder's
+        // GPU RAW10 ingress does).
+        const bool camera = source == s.imported && s.imported != VK_NULL_HANDLE;
+        if (camera)
+            vulkan::acquireForeignBuffer(s.command, source, vk_.queueFamily(),
+                                         VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                         VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT);
+        if (bayer) {
+            rawr::raw_ingress::BayerBinner::Bin f;
+            f.source = source;
+            f.destination = half;
+            f.width = width_;
+            f.height = height_;
+            f.rowStrideBytes = rowStrideBytes;
+            // Black levels and colours in buffer phase order (2*(y&1)+(x&1)) for the frame's Bayer order.
+            const auto black = geometry::reorderRggbByCode(m.blackLevelPhysicalRggb, c.rawPreviewCfa);
+            static constexpr uint8_t kColours[4][4] = {{0, 1, 1, 2}, {1, 0, 2, 1}, {1, 2, 0, 1}, {2, 1, 1, 0}};
+            const uint32_t order = std::min<uint32_t>(c.rawPreviewCfa, 3);
+            // Camera-neutral gains (green / channel); the frame's own colour gains when no neutral was read.
+            const auto gains = reducedRawWhiteBalance(m);
+            for (int i = 0; i < 4; ++i) {
+                f.black[i] = black[i];
+                f.wbGains[i] = gains[kColours[order][i]];
+            }
+            f.white = m.effectiveWhiteLevel;
+            f.order = order;
+            f.codeGain = 4.0f;   // the x4 code scale applyReducedRawMetadata records
+            f.ratio = direct3x_ ? 3 : 2;
+            binner_->bin(s.command, index, f);
+        } else {
+            rawr::raw_ingress::RawRemosaicker::Frame f;
+            f.source = source;
+            f.destination = half;
+            f.width = width_;
+            f.height = height_;
+            f.rowStrideBytes = rowStrideBytes;
+            f.raw10 = raw10;
+            f.block = 4;
+            f.order = c.rawPreviewCfa;
+            f.quality = rawr::raw_ingress::RawRemosaicker::Quality::Detail;
+            f.hexadecaToQuad = true;
+            f.phaseFit = fit;
+            f.blackLevel = (m.blackLevelPhysicalRggb[0] + m.blackLevelPhysicalRggb[1] + m.blackLevelPhysicalRggb[2] +
+                            m.blackLevelPhysicalRggb[3]) *
+                           .25f;
+            remosaic_->record(s.command, index, f);
+        }
+        if (camera)
+            vulkan::releaseForeignBuffer(s.command, source, vk_.queueFamily(), VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                         VK_ACCESS_SHADER_READ_BIT);
+        if (resample) {
+            VkMemoryBarrier toResample{};
+            toResample.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+            toResample.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            toResample.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            vkCmdPipelineBarrier(s.command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1,
+                                 &toResample, 0, nullptr, 0, nullptr);
+            // Codes are x4 the source's (Hexadeca sums and the bin alike).
+            binner_->resample(s.command, index,
+                              {s.half.view, s.output.view, width_ / 2, height_ / 2, outWidth_, outHeight_,
+                               std::min(65535.0f, m.effectiveWhiteLevel * 4.0f)});
+        }
     }
-    b[0].oldLayout = b[0].newLayout = VK_IMAGE_LAYOUT_GENERAL;
-    b[0].srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-    b[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    VkImageMemoryBarrier toCopy{};
+    toCopy.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    toCopy.oldLayout = toCopy.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    toCopy.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    toCopy.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    toCopy.srcQueueFamilyIndex = toCopy.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    toCopy.image = s.output.image;
+    toCopy.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     vkCmdPipelineBarrier(s.command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr,
-                         0, nullptr, 1, &b[0]);
+                         0, nullptr, 1, &toCopy);
     VkBufferImageCopy region{};
     region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     region.imageExtent = {outWidth_, outHeight_, 1};

@@ -30,6 +30,7 @@ inline void keepBinnedCorner(imaging::RawSnapshot& frame) {
     if (base) cropped->cfaBlock = base->cfaBlock;
     cropped->photoReduced = false;
     cropped->photoReduced25 = false;
+    cropped->photoHalf = false;
     cropped->photoPhaseFit = false;
     cropped->geometry.rawBufferWidth = width;
     cropped->geometry.rawBufferHeight = height;

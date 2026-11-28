@@ -374,6 +374,8 @@ internal object LensProfileCodec {
                 flags(layout, "photoPhaseFit")
                 if (layout.optString("photoOutput", "full") != "full")
                     require(layout.optInt("photoBlock", 1) in listOf(1, 4)) { "photoOutput reduced needs photoBlock 1 or 4" }
+                if (layout.optString("photoOutput", "full") == "half")
+                    require(layout.optInt("photoBlock", 1) == 1) { "photoOutput half needs photoBlock 1" }
             }
             objectField(image, "distortion")
             choice(image, "mirror", LensMirror.entries.map { it.wireName })

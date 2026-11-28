@@ -220,6 +220,9 @@ struct LensRoute {
     // remosaic (imaging/QuadGainField.h, fitted per frame, skipped when small).
     bool photoReduced = false;
     bool photoReduced25 = false;
+    // Rawr 17U fork: "half" (Bayer only): the full-size Bayer resampled to half its pixels (25 MP from 50 MP), codes
+    // kept (no x4), no bin before it.
+    bool photoHalf = false;
     bool photoPhaseFit = false;
     // Remosaic quality (imaging::CfaRemosaicQuality): live = viewfinder, video
     // and merge frames (GPU: Fast 0 / Standard 1); photo = single stills

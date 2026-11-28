@@ -167,6 +167,7 @@ SessionEngine::SessionEngine(std::string filesDir) : filesDir_(std::move(filesDi
                         appendDiagnostic("REDUCED_RAW_FALLBACK full_size reason=" + reason);
                         context->photoReduced = false;
                         context->photoReduced25 = false;
+                        context->photoHalf = false;
                         context->photoPhaseFit = false;
                     } else if (context->photoPhaseFit && context->baselineWhiteLevel > 0.0f &&
                                !capture::reducedRawFitFits(context->baselineWhiteLevel)) {

@@ -41,6 +41,7 @@ void SingleFrameCaptureAcquisition::remosaic(imaging::RawSnapshot& frame) {
         auto context = std::make_shared<metadata::CameraContextMetadata>(*frame.metadata.cameraContext);
         context->photoReduced = false;
         context->photoReduced25 = false;
+        context->photoHalf = false;
         context->photoPhaseFit = false;
         frame.metadata.cameraContext = std::move(context);
         remosaicBlockCfaStill(frame);

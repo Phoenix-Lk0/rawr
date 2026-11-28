@@ -22,7 +22,15 @@ struct ReducedRawSize {
 // Bayer frames for the smaller size go through the direct 3x bin; 4x4 frames are resampled after the
 // remosaic.
 [[nodiscard]] inline bool reducedRawDirect3x(const metadata::CameraContextMetadata& c) {
-    return c.photoReduced25 && c.cfaBlock == 1;
+    return c.photoReduced25 && c.cfaBlock == 1 && !c.photoHalf;
+}
+// Rawr 17U fork, "half": a Bayer frame resampled straight to half its pixels (25 MP from 50 MP), no bin before it,
+// codes kept as they are (x1, not x4).
+[[nodiscard]] inline bool reducedRawHalf(const metadata::CameraContextMetadata& c) {
+    return c.photoHalf && c.cfaBlock == 1;
+}
+[[nodiscard]] inline int reducedRawCodeScale(const metadata::CameraContextMetadata& c) {
+    return reducedRawHalf(c) ? 1 : 4;
 }
 // Stored size of a reduced frame: half per side (50 MP from 200 MP); for the smaller size a third per
 // side for Bayer (22 MP), that half divided by sqrt(2) per side for 4x4 (25 MP); rounded down to a
@@ -33,6 +41,7 @@ struct ReducedRawSize {
         const auto s = rawr::raw_ingress::bayerBinOutputSize(width, height, 3);
         return {s.width, s.height};
     }
+    if (reducedRawHalf(c)) return {uint32_t(width / std::sqrt(2.0)) & ~7u, uint32_t(height / std::sqrt(2.0)) & ~7u};
     const uint32_t w = width / 2, h = height / 2;
     if (!c.photoReduced25) return {w, h};
     return {uint32_t(w / std::sqrt(2.0)) & ~7u, uint32_t(h / std::sqrt(2.0)) & ~7u};
@@ -53,6 +62,8 @@ struct ReducedRawSize {
 [[nodiscard]] inline double reducedRawNoiseScale(const metadata::CameraContextMetadata& c,
                                                  const std::array<float, 3>& whiteBalance, uint32_t phase) {
     static constexpr uint8_t kColours[4][4] = {{0, 1, 1, 2}, {1, 0, 2, 1}, {1, 2, 0, 1}, {2, 1, 1, 0}};
+    // "half": the same-phase Catmull-Rom resample alone, about 0.4 of one sample's variance (codes and levels x1).
+    if (reducedRawHalf(c)) return 0.40;
     if (c.cfaBlock == 1)
         return rawr::raw_ingress::bayerBinNoiseVarianceGain(kColours[std::min<uint32_t>(c.rawPreviewCfa, 3)][phase & 3u],
                                                             whiteBalance, reducedRawDirect3x(c) ? 3 : 2) / 0.25;
@@ -84,6 +95,7 @@ inline void applyReducedRawMetadata(metadata::FrameMetadataSnapshot& m) {
     if (c->geometry.rawBufferWidth % 8 || c->geometry.rawBufferHeight % 8)
         throw std::runtime_error("reduced_raw_invalid_geometry");
     const auto size = reducedRawSize(*c, c->geometry.rawBufferWidth, c->geometry.rawBufferHeight);
+    const int codeScale = reducedRawCodeScale(*c);
     const auto whiteBalance = reducedRawWhiteBalance(m);
     std::array<double, 4> noise{};
     for (uint32_t p = 0; p < 4; ++p) noise[p] = reducedRawNoiseScale(*c, whiteBalance, p);
@@ -93,14 +105,15 @@ inline void applyReducedRawMetadata(metadata::FrameMetadataSnapshot& m) {
     c->photoCfaBlock = 1;
     c->photoReduced = false;
     c->photoReduced25 = false;
+    c->photoHalf = false;
     c->photoPhaseFit = false;
     c->binnedFallbackContext.reset();
-    for (auto& v : c->baselineBlackLevelPhysicalRggb) v *= 4;
-    c->baselineWhiteLevel *= 4;
-    for (auto& v : m.blackLevelPhysicalRggb) v *= 4;
-    m.staticWhiteLevel *= 4;
-    m.effectiveWhiteLevel *= 4;
-    if (m.reportedDynamicWhiteLevel) *m.reportedDynamicWhiteLevel *= 4;
+    for (auto& v : c->baselineBlackLevelPhysicalRggb) v *= codeScale;
+    c->baselineWhiteLevel *= codeScale;
+    for (auto& v : m.blackLevelPhysicalRggb) v *= codeScale;
+    m.staticWhiteLevel *= codeScale;
+    m.effectiveWhiteLevel *= codeScale;
+    if (m.reportedDynamicWhiteLevel) *m.reportedDynamicWhiteLevel *= codeScale;
     // Defective-pixel locations do not survive the reduction. The noise profile stays: the denoise
     // and merge consumers map it with a = S / range, b = (S * black + O) / range^2, and the levels
     // above are x4, so a drops by 4 exactly as the variance of a sum of four samples does (b alike,
