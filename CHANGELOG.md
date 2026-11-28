@@ -33,11 +33,24 @@ real LOFIC gain: the lens refuses the shot and says so.
 - After a LOFIC shot the message says the JPEG follows in about 10-15 s; turning the lens on (or opening the LOFIC
   screen) asks for notifications on Android 13+, for the "JPEG saved" notice.
 - Without the module the lens now says so when it opens (Long rows below 3072, the 16:9 readout), not only at the
-  shutter, and no longer shows the "CPU copy path" notice (its packed RAW14 Long is always read on the CPU).
+  shutter, and no longer shows the "CPU copy path" notice.
+- Smooth viewfinder: it drew 3-9 fps from the camera's 30 because each frame's result arrives about a frame after its
+  RAW and the frame was dropped while waiting; up to 3 frames now wait. The packed RAW14 Long is also unpacked on the
+  GPU instead of the CPU. Checked on the 17U: 30 fps, as on the other 1x lenses.
+- Adaptive exposure (Device AE): at the same ISO and shutter the LOFIC Long is about 1 stop noisier than the 1x DCG,
+  so in Auto the lens adds up to +1 EV while the Short's brightest part keeps at least 1 EV below its clip (it drops
+  back at once for strong lights); the viewfinder keeps its brightness. Rawr AE already exposes the Long about 2 EV
+  above the device AE in low light, so it is left as it is. For low light without strong lights in the frame the
+  1x DCG stays the cleaner lens.
 - **Settings > Photo > Capture > LOFIC RAW app** opens Anton's own LOFIC RAW app, or the module's post when it is
   not installed.
 - Checked on the 17U (daylight window, Long + Short): the lens and the screen give the same results; measured k 94-98% of
   the model, 4.5 to 5.8 stops above the Long clip, the Long always on the same reader, no crash. Video LOFIC: not yet.
+
+### Shutter
+
+- Manual and shutter priority now offer 1/50, 1/100, 1/125 and the other marked speeds (1/8000 to 1/3, plus 1/120):
+  the dial went 1/49 -> 1/51 and 1/99 -> 1/102, so the flicker-safe 1/50 and 1/100 could not be set.
 
 ## 0.5.1-17u.18
 
