@@ -103,7 +103,7 @@ internal object NativeCapabilityProjection {
             fullStopIds =
                 photoValues.filter { isFullStopShutter(it) }.mapTo(mutableSetOf()) { candidateId("ss", it) }
             magneticIds =
-                photoValues.filter { isThirdStopShutter(it) }.mapTo(mutableSetOf()) { candidateId("ss", it) }
+                photoValues.filter { isThirdStopShutter(it) || isNominalShutter(it) }.mapTo(mutableSetOf()) { candidateId("ss", it) }
             initialId = candidateId("ss", ssInitial)
         }
         val evInitial = nearestInt(evValues, s.requestedEvSteps)
@@ -208,8 +208,24 @@ internal object NativeCapabilityProjection {
             val ns = (1_000_000_000.0 * 2.0.pow(k / 24.0)).toLong()
             if (ns in min..max) values += ns
         }
+        // Rawr 17U fork: the 1/24-stop grid has no 1/50, 1/100 or 1/125 (it jumps 1/49 -> 1/51, 1/99 -> 1/102):
+        // the marked speeds replace the grid steps right next to them, so the flicker-safe 1/50 and 1/100 can be dialled.
+        for (ns in NOMINAL_SHUTTER_NS) {
+            if (ns !in min..max) continue
+            values.removeAll { it != min && it != max && abs(log2(it.toDouble() / ns)) < NOMINAL_SNAP_EV }
+            values += ns
+        }
         return values.sorted()
     }
+
+    // Rawr 17U fork: the marked third-stop speeds (1/8000 .. 1/3) plus 1/120 (60 Hz lighting).
+    private val NOMINAL_SHUTTER_NS: List<Long> =
+        listOf(8000, 6400, 5000, 4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500, 400, 320, 250, 200, 160, 125,
+            120, 100, 80, 60, 50, 40, 30, 25, 20, 15, 13, 10, 8, 6, 5, 4, 3)
+            .map { 1_000_000_000L / it }
+    private const val NOMINAL_SNAP_EV = 0.03
+
+    private fun isNominalShutter(ns: Long): Boolean = ns in NOMINAL_SHUTTER_NS
 
     private fun isWholeEv(ev: Double): Boolean = abs(ev - ev.roundToInt()) < 0.02
 
