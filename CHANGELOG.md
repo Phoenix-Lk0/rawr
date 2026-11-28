@@ -46,6 +46,12 @@ real LOFIC gain: the lens refuses the shot and says so.
 - Checked on the 17U (daylight window, Long + Short): the lens and the screen give the same results; measured k 94-98% of
   the model, 4.5 to 5.8 stops above the Long clip, the Long always on the same reader, no crash. Video LOFIC: not yet.
 
+### 1x 50>25
+
+- A **1x 50>25** lens (main camera): the 50 MP photo (8192x6144) resampled to 25 MP (5792x4344) before it is stored
+  and merged, like the tele's 200>25: faster merges and half-size DNGs; the viewfinder is the 1x 50MP's. New photo
+  output **Half (25 MP)** in the lens editor (Bayer photo streams only). Checked on the 17U.
+
 ### Shutter
 
 - Manual and shutter priority now offer 1/50, 1/100, 1/125 and the other marked speeds (1/8000 to 1/3, plus 1/120):
