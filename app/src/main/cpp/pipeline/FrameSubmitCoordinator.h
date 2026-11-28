@@ -333,6 +333,9 @@ class FrameSubmitCoordinator final {
     bool cpuIngressLogged_ = false;
     // Set when the RAW10 GPU unpack failed once; RAW10 then stays on the CPU upload.
     std::atomic<bool> raw10GpuUnpackLatched_{false};
+    // Rawr 17U fork: the LOFIC Long's GPU unpack was refused once; it stays on the CPU upload.
+    std::atomic<bool> packed14GpuUnpackLatched_{false};
+    bool packed14GpuUnpackLogged_ = false;
     bool raw10GpuUnpackLogged_ = false;
     // RAW10 through the same GLES bridge, configured in configure() and dead after one GLES refusal.
     // Its latch is separate from the RAW16 one so a RAW16 fallback cannot strand RAW10 on the CPU.

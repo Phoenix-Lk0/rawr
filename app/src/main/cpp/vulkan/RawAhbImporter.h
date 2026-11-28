@@ -92,6 +92,7 @@ struct ImportedRaw {
     VkBuffer unpackSource = VK_NULL_HANDLE;
     rawr::raw_ingress::Raw10Unpacker* unpacker = nullptr;
     uint32_t unpackSlot = 0;
+    uint32_t unpackBits = 10;  // Rawr 17U fork: 14 for the LOFIC Long (packed MIPI RAW14)
     // Block-CFA lens (CameraContextMetadata::cfaBlock > 1): instead of the
     // unpack/copy, remosaic the source rows (unpackSource, or importBuffer on a
     // CPU upload) into the owned image as Bayer. sourceRaw10 = MIPI RAW10 rows.

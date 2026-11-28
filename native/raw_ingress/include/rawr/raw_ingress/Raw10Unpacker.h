@@ -23,11 +23,12 @@ class Raw10Unpacker final {
     Raw10Unpacker& operator=(const Raw10Unpacker&) = delete;
 
     // Records the unpack of `source` into `destination` (GENERAL layout).
-    // width must be a multiple of 4 and rowStrideBytes >= width / 4 * 5.
+    // width must be a multiple of 4 and rowStrideBytes >= width / 4 * 5 (RAW10) or * 7 (bits = 14, MIPI RAW14:
+    // Rawr 17U fork, the LOFIC Long).
     // The slot's previous submission must have retired: its descriptor set
     // is rewritten when the source or destination changes.
     void record(VkCommandBuffer command, std::uint32_t slot, VkBuffer source, VkImageView destination,
-                std::uint32_t width, std::uint32_t height, std::uint32_t rowStrideBytes);
+                std::uint32_t width, std::uint32_t height, std::uint32_t rowStrideBytes, std::uint32_t bits = 10);
 
    private:
     explicit Raw10Unpacker(const rawr::vk::GpuContext& context);

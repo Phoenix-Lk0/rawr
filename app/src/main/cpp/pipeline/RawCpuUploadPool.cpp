@@ -193,7 +193,7 @@ rawrcam::vulkan::ImportedRaw& RawCpuUploadPool::upload(uint32_t slotIndex, AImag
 }
 
 rawrcam::vulkan::ImportedRaw& RawCpuUploadPool::gpuUnpack(uint32_t slotIndex,
-                                                          const rawrcam::vulkan::ImportedRaw& camera) {
+                                                          const rawrcam::vulkan::ImportedRaw& camera, uint32_t bits) {
     if (!device_ || slotIndex >= slots_.size() || !width_ || !height_)
         throw std::runtime_error("RAW GPU unpack: pool not configured");
     if (!camera.gpuUnpack || !camera.importBufferAvailable || !camera.importBuffer)
@@ -218,6 +218,7 @@ rawrcam::vulkan::ImportedRaw& RawCpuUploadPool::gpuUnpack(uint32_t slotIndex,
     raw.unpackSource = camera.importBuffer;
     raw.unpacker = unpacker_.get();
     raw.unpackSlot = slotIndex;
+    raw.unpackBits = bits;
     applyRemosaic(raw, true);
     if (parity_.armed && !parity_.recorded && parity_.slot == slotIndex) {
         const VkBuffer source = camera.importBuffer;
@@ -465,7 +466,7 @@ void acquireRawInputImage(VkCommandBuffer command, const rawrcam::vulkan::Import
         vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0,
                              nullptr, 0, nullptr, 1, &toWrite);
         raw.unpacker->record(command, raw.unpackSlot, raw.unpackSource, raw.view, raw.desc.width, raw.desc.height,
-                             raw.rowStrideBytes);
+                             raw.rowStrideBytes, raw.unpackBits);
         if (raw.afterUnpack) raw.afterUnpack(command);
         VkImageMemoryBarrier toRead = toWrite;
         toRead.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;

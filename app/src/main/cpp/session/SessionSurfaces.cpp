@@ -213,6 +213,21 @@ ANativeWindow* SessionEngine::createRawInputWindow(uint64_t generation, uint32_t
                 }
                 usage |= AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER;
             }
+            // Rawr 17U fork: the LOFIC lens's packed RAW14 Long is unpacked on the GPU from the camera buffer
+            // (FrameSubmitCoordinator, Raw10Unpacker bits 14), which needs GPU buffer access; CPU read stays for the
+            // photo's Long (RawFrameIngress) and the CPU fallback.
+            if (realtime_.coordinator().packed14() && realtime_.coordinator().diagnosticMode() == 0u) {
+                constexpr uint32_t kHalPixelFormatRaw16 = 0x20;
+                constexpr uint64_t kCameraWrite = 1ull << 17;  // GRALLOC_USAGE_HW_CAMERA_WRITE
+                AHardwareBuffer_Desc desc{};
+                desc.width = width;
+                desc.height = height;
+                desc.layers = 1;
+                desc.format = kHalPixelFormatRaw16;
+                desc.usage = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER | kCameraWrite;
+                if (AHardwareBuffer_isSupported(&desc) != 0) usage |= AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER;
+                SESSION_LOGI("RAW_READER_LOFIC usage=0x%llx", static_cast<unsigned long long>(usage));
+            }
             return createRawReader(generation, width, height, format, usage);
         }
 

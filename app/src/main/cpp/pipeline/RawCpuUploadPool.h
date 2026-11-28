@@ -52,7 +52,9 @@ class RawCpuUploadPool final {
     // Routes a RAW10 camera buffer import (RawAhbImporter::importRaw10Buffer)
     // to the slot's owned image through the GPU unpacker. Same retirement
     // contract as upload(). Throws if the unpacker can't be created.
-    rawrcam::vulkan::ImportedRaw& gpuUnpack(uint32_t slotIndex, const rawrcam::vulkan::ImportedRaw& camera);
+    // bits: 10 (RAW10) or 14 (Rawr 17U fork: the LOFIC Long, packed MIPI RAW14).
+    rawrcam::vulkan::ImportedRaw& gpuUnpack(uint32_t slotIndex, const rawrcam::vulkan::ImportedRaw& camera,
+                                            uint32_t bits = 10);
     // Routes a RAW16 camera buffer import (RawAhbImporter::importRaw16Buffer)
     // to the slot's owned image through a GPU buffer-to-image copy. Same
     // retirement contract as upload().

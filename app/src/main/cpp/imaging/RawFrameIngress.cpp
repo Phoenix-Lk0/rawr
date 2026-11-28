@@ -170,6 +170,9 @@ void RawFrameIngress::drainLocked(AImageReader* reader) {
         // met the Shorts' timestamps: LOFIC_NO_PAIR, video 49261). Only while a photo waits (LoficGrab::wanted).
 #ifdef __ANDROID__  // (the host reader test builds this file with stubs, without LoficGrab)
         if (LoficGrab::instance().wanted()) offerLoficLong(image, ahb, fenceFd, timestamp);
+        // The LOFIC lens's rows (module check, LoficModule.watch), every 90th frame: the Long is unpacked on the GPU,
+        // so the CPU upload that counted them no longer sees it.
+        else if (LoficGrab::instance().active() && (loficRowsCounter_++ % 90u) == 0u) offerLoficLong(image, ahb, fenceFd, -1);
 #endif
         if (frameCallback_) {
             frameCallback_(AcquiredRawFrame{image, ahb, fenceFd, static_cast<uint64_t>(timestamp), generation_});
@@ -193,7 +196,14 @@ void RawFrameIngress::offerLoficLong(AImage* image, AHardwareBuffer* ahb, int fe
     // The Long is packed RAW14, its rows back to back (7 bytes per 4 pixels), whatever the plane's row stride.
     const auto* base = static_cast<const uint8_t*>(address);
     const size_t rowBytes = size_t(width) / 4u * 7u;
-    LoficGrab::instance().offerLong(timestampNs, base, uint32_t(width), filledRows(base, rowBytes, uint32_t(height)));
+    const uint32_t rows = filledRows(base, rowBytes, uint32_t(height));
+    if (timestampNs >= 0) {
+        LoficGrab::instance().offerLong(timestampNs, base, uint32_t(width), rows);
+    } else {
+        // Sampling only (timestampNs < 0): 3072 rows with the root module, 2304 without it.
+        LoficGrab::instance().noteRows(rows);
+        __android_log_print(ANDROID_LOG_INFO, "RawrCamNative", "LOFIC_LONG_ROWS filled=%u of %d (ingress)", rows, height);
+    }
     AHardwareBuffer_unlock(ahb, nullptr);
 }
 #endif

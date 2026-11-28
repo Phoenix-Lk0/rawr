@@ -144,6 +144,7 @@ void FrameSubmitCoordinator::configure(const FrameSubmitConfiguration& config) {
         raw10BridgeLogged_ = false;
         raw10GpuUnpackLogged_ = false;
     }
+    packed14GpuUnpackLogged_ = false;
     cpuUpload_.configure(config_.rawWidth, config_.rawHeight);
     cpuUpload_.configureRemosaic(config_.cfaBlock, config_.cfa, config_.cfaQuality, config_.cfaBlack);
     cpuIngressActive_.store(false, std::memory_order_relaxed);
@@ -602,6 +603,31 @@ rawrcam::vulkan::ImportedRaw& FrameSubmitCoordinator::ingestRaw(const SubmitPara
                 LOGE("%s", line.c_str());
                 lifecyclePort_.postDiagnostic(line);
             }
+        }
+    }
+    // Rawr 17U fork: the LOFIC lens's Long is packed MIPI RAW14. The CPU upload read and unpacked 22 MB of camera
+    // memory per frame and the viewfinder lagged far behind the 30 fps the camera delivers; the RAW10 GPU unpack
+    // (Raw10Unpacker, bits 14) reads the camera buffer as a storage buffer instead. A refused import latches back to
+    // the CPU upload for this process. The LOFIC photo's Long is taken in RawFrameIngress, not here.
+    if (packed14_.load(std::memory_order_relaxed) && !packed14GpuUnpackLatched_.load(std::memory_order_relaxed) &&
+        config_.diagnosticMode == 0u && config_.cfaBlock <= 1u) {  // the remosaic would read the source as RAW10
+        try {
+            const uint32_t rowStride = config_.rawWidth / 4u * 7u;
+            const auto& camera =
+                resources_.importer()->importRaw10Buffer(params.ahb, config_.rawWidth, config_.rawHeight, rowStride);
+            rawrcam::vulkan::ImportedRaw& raw = cpuUpload_.gpuUnpack(slotIndex, camera, 14u);
+            if (!packed14GpuUnpackLogged_) {
+                packed14GpuUnpackLogged_ = true;
+                const std::string line = "RAW_INGRESS_GPU_UNPACK format=RAW14_PACKED rowStrideBytes=" + std::to_string(rowStride);
+                LOGI("%s", line.c_str());
+                lifecyclePort_.postDiagnostic(line);
+            }
+            return raw;
+        } catch (const std::exception& e) {
+            packed14GpuUnpackLatched_.store(true, std::memory_order_relaxed);
+            const std::string line = std::string("RAW_INGRESS_GPU_UNPACK_FAILED format=RAW14_PACKED reason=") + e.what();
+            LOGE("%s", line.c_str());
+            lifecyclePort_.postDiagnostic(line);
         }
     }
     cpuIngressActive_.store(true, std::memory_order_relaxed);
