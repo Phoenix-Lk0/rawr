@@ -37,11 +37,10 @@ real LOFIC gain: the lens refuses the shot and says so.
 - Smooth viewfinder: it drew 3-9 fps from the camera's 30 because each frame's result arrives about a frame after its
   RAW and the frame was dropped while waiting; up to 3 frames now wait. The packed RAW14 Long is also unpacked on the
   GPU instead of the CPU. Checked on the 17U: 30 fps, as on the other 1x lenses.
-- Adaptive exposure (Device AE): at the same ISO and shutter the LOFIC Long is about 1 stop noisier than the 1x DCG,
-  so in Auto the lens adds up to +1 EV while the Short's brightest part keeps at least 1 EV below its clip (it drops
-  back at once for strong lights); the viewfinder keeps its brightness. Rawr AE already exposes the Long about 2 EV
-  above the device AE in low light, so it is left as it is. For low light without strong lights in the frame the
-  1x DCG stays the cleaner lens.
+- Adaptive exposure (Device AE): sensor mode 5 is LOFIC without DCG, and at the same ISO and shutter its Long is
+  about 1 stop noisier than the 1x DCG, so in Auto the lens adds up to +1 EV while the Short's brightest part keeps at
+  least 1 EV below its clip (it drops back at once for strong lights); the viewfinder keeps its brightness. Rawr AE
+  already exposes the Long about 2 EV above the device AE in low light, so it is left as it is.
 - **Settings > Photo > Capture > LOFIC RAW app** opens Anton's own LOFIC RAW app, or the module's post when it is
   not installed.
 - Checked on the 17U (daylight window, Long + Short): the lens and the screen give the same results; measured k 94-98% of
