@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rawr 17U fork: Xiaomi Photography Kit grips (Xiaomi 0x2717: 17U kit P1G 0x50ed, X14U kit 0x5083). -->
+<resources>
+    <usb-device vendor-id="10007" product-id="20717" />
+    <usb-device vendor-id="10007" product-id="20611" />
+</resources>

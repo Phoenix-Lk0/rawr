@@ -207,6 +207,13 @@ private fun SettingsHome(
             SettingsHomeEntry(SettingsSection.DisplayControls, Icons.Rounded.MonitorHeart, "Viewfinder & controls", "Display, control style, scopes and overlays"),
             SettingsHomeEntry(SettingsSection.Lens, Icons.Rounded.Description, "Lenses", "The lens buttons and each lens's setup"),
             SettingsHomeEntry(SettingsSection.SystemHub, Icons.Rounded.Info, "System", "Renderer, experimental, debug, backup and about")
+        ) + listOfNotNull(
+            // Rawr 17U fork: a shortcut to the grip's page, once a Photography Kit grip has been attached to this phone.
+            if (com.rawr.camera.integration.GripSettings.seen) {
+                SettingsHomeEntry(SettingsSection.PhotographyKit, Icons.Rounded.CameraAlt, "Photography Kit", "What the grip's dial and buttons do")
+            } else {
+                null
+            }
         )
     SettingsPageContainer(testTag = SettingsTestTags.SCREEN_HOME) {
         SettingsSearchField(searchQuery, onSearchQueryChange)

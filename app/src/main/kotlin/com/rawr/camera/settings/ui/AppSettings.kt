@@ -13,7 +13,7 @@ import com.rawr.camera.settings.architecture.*
 import com.rawr.camera.settings.model.*
 
 @Composable
-internal fun AboutSettings(onExportBackup: () -> Unit = {}, onImportBackup: () -> Unit = {}) {
+internal fun AboutSettings() {
     var showLicenses by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("About")) {
@@ -44,8 +44,17 @@ internal fun AboutSettings(onExportBackup: () -> Unit = {}, onImportBackup: () -
                 onClick = { showLicenses = true }
             )
         }
+    }
+    if (showLicenses) {
+        LicensesDialog(onDismiss = { showLicenses = false })
+    }
+}
+
+/** Rawr 17U fork: Ed's backup rows, moved from About to their own page under System. */
+@Composable
+internal fun BackupSettings(onExportBackup: () -> Unit = {}, onImportBackup: () -> Unit = {}) {
+    SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("Backup")) {
         SettingsGroup(
-            title = "Backup",
             description = "Settings, lens profiles and, if chosen, LUT profiles as a zip. Save location and GPU driver stay on this phone."
         ) {
             SettingsRow(
@@ -61,9 +70,6 @@ internal fun AboutSettings(onExportBackup: () -> Unit = {}, onImportBackup: () -
                 onClick = onImportBackup
             )
         }
-    }
-    if (showLicenses) {
-        LicensesDialog(onDismiss = { showLicenses = false })
     }
 }
 

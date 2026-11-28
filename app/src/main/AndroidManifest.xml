@@ -109,5 +109,20 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+        <!-- Rawr 17U fork: the Photography Kit grip. Attaching it offers Rawr in the system's "open with" dialog; with
+             "always" the USB permission is kept, so Rawr reads the grip without asking each time. -->
+        <activity
+            android:name=".GripAttachActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/grip_usb_filter" />
+        </activity>
     </application>
 </manifest>

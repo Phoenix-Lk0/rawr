@@ -22,6 +22,7 @@ import com.rawr.camera.architecture.VIDEO_FPS_CHOICES
 import com.rawr.camera.architecture.TriggerCapture
 import com.rawr.camera.integration.NativeCameraUiSnapshot
 import com.rawr.camera.model.CaptureMode
+import com.rawr.camera.model.capabilityFor
 import com.rawr.camera.model.effectiveVideoFps
 import com.rawr.camera.settings.SettingsActivity
 import com.rawr.camera.ui.CaptureRoute
@@ -136,6 +137,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.rawr.camera.i18n.I18n.init(this) // Rawr 17U fork: UI language
+        com.rawr.camera.integration.GripSettings.load(this)  // Rawr 17U fork: Photography Kit settings
         com.rawr.camera.lofic.LoficLensSwitch.load(this)  // Rawr 17U fork: the "1x LOFIC" lens is opt-in
         // Rawr 17U fork: the "1x LOFIC" lens says when the X17U LOFIC RAW module is not active.
         lifecycleScope.launch {
@@ -365,6 +367,8 @@ class MainActivity : ComponentActivity() {
         voicePermissionRefused = false
         refreshVoiceShutter()
         refreshWatchRemote()
+        if (com.rawr.camera.integration.GripSettings.usb) com.rawr.camera.integration.GripUsbReader.start(this, gripListener)
+        else com.rawr.camera.integration.GripUsbReader.stop(this)
         // A viewfinder you are only looking at must not time out; onStop clears this.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val generation = ++startGeneration
@@ -487,6 +491,8 @@ class MainActivity : ComponentActivity() {
         started = false
         voiceShutter?.stop()
         watchRemote?.stop()
+        com.rawr.camera.integration.GripUsbReader.stop(this)
+        gripLeverStop()
         startGeneration++
         captureViewModel.stopPreviewAfterRecording()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -497,13 +503,215 @@ class MainActivity : ComponentActivity() {
     // Held-key repeats are dropped so one press is one shot, and the key is
     // consumed so the system volume panel never appears over the viewfinder.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        when (keyCode) {
+            // Rawr 17U fork: the Xiaomi Photography Kit grip (P1G) sends the camera key for its shutter (and focus for
+            // the half press) and the zoom keys for its lever, as standard key events (the grip's keys in
+            // utalpt/x17u-telezoom, Keys.java). The camera key shoots like volume down; the half press is taken so it
+            // never opens the stock camera.
+            KeyEvent.KEYCODE_CAMERA -> {
+                if (started && event.repeatCount == 0) triggerShutter()
+                return true
+            }
+            KeyEvent.KEYCODE_FOCUS -> {
+                if (started && event.repeatCount == 0) gripListener.onHalfPress()
+                return true
+            }
+            KeyEvent.KEYCODE_ZOOM_IN, KeyEvent.KEYCODE_ZOOM_OUT -> {
+                if (started) gripZoom(if (keyCode == KeyEvent.KEYCODE_ZOOM_IN) 1 else -1)
+                return true
+            }
+        }
         if (keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return super.onKeyDown(keyCode, event)
         if (started && event.repeatCount == 0) triggerShutter()
         return true
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) true else super.onKeyUp(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_CAMERA, KeyEvent.KEYCODE_FOCUS, KeyEvent.KEYCODE_ZOOM_IN,
+        KeyEvent.KEYCODE_ZOOM_OUT -> true
+        else -> super.onKeyUp(keyCode, event)
+    }
+
+    // Rawr 17U fork: the grip's zoom lever moves the tele's optics 1 mm per key event (the lever repeats while held),
+    // 75 to 100 mm, on the lenses that carry the optical zoom; elsewhere it does nothing.
+    private fun gripZoom(direction: Int) {
+        val state = captureViewModel.controller.state.value
+        val lens = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId } ?: return
+        if (!com.rawr.camera.model.TeleOpticalZoom.supports(lens)) return
+        val mm = (state.teleZoomMm + direction).coerceIn(
+            com.rawr.camera.model.TeleOpticalZoom.MIN_MM, com.rawr.camera.model.TeleOpticalZoom.MAX_MM
+        )
+        if (mm != state.teleZoomMm) captureViewModel.controller.dispatch(com.rawr.camera.architecture.SetTeleZoomMm(mm))
+    }
+
+    // Rawr 17U fork: the grip read over USB (GripUsbReader, ported from apos-fandango's Rawr X14U). The red button
+    // records (in Photo it switches to Video first, a second press records) and the shutter shoots like volume down.
+    // What each control does is chosen in Settings > Viewfinder & controls > Photography Kit (GripSettings). By default the dial
+    // moves EV one step (1/3 EV) per click, right is +, and the lever zooms the tele's optics (a step, then repeats
+    // while held, as the key events do); off the tele, or pushed wide at 75 mm, each press steps the lens bar one lens
+    // (0.6 / 1x / tele, the variant each was last left on). Without USB permission the grip stays on the key events
+    // above.
+    private val gripHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var gripLeverDirection = 0
+    private val gripLeverRepeat = object : Runnable {
+        override fun run() {
+            if (gripLeverDirection == 0 || !started) return
+            gripZoom(gripLeverDirection)
+            gripHandler.postDelayed(this, 60)
+        }
+    }
+
+    private fun gripLeverStop() {
+        gripLeverDirection = 0
+        gripHandler.removeCallbacks(gripLeverRepeat)
+    }
+
+    private val gripListener = object : com.rawr.camera.integration.GripUsbReader.Listener {
+        override fun onDial(clicks: Int) {
+            if (!started) return
+            when (com.rawr.camera.integration.GripSettings.dial) {
+                com.rawr.camera.integration.GripSettings.Dial.Ev -> gripEvSteps(clicks)
+                com.rawr.camera.integration.GripSettings.Dial.Shutter ->
+                    gripExposureSteps(com.rawr.camera.model.ExposureParameter.Shutter, clicks)
+                com.rawr.camera.integration.GripSettings.Dial.Iso ->
+                    gripExposureSteps(com.rawr.camera.model.ExposureParameter.Iso, clicks)
+                com.rawr.camera.integration.GripSettings.Dial.TeleZoom -> gripZoom(clicks)
+                com.rawr.camera.integration.GripSettings.Dial.Off -> Unit
+            }
+        }
+
+        override fun onHalfPress() {
+            if (started && com.rawr.camera.integration.GripSettings.halfPress == com.rawr.camera.integration.GripSettings.HalfPress.Focus) {
+                captureViewModel.controller.dispatch(com.rawr.camera.architecture.Refocus)
+            }
+        }
+
+        override fun onShutter() {
+            if (started) triggerShutter()
+        }
+
+        override fun onRecord() {
+            if (!started) return
+            val mode = captureViewModel.controller.state.value.captureMode
+            when (com.rawr.camera.integration.GripSettings.record) {
+                com.rawr.camera.integration.GripSettings.Record.Record ->
+                    if (mode == CaptureMode.Video) toggleVideoRecording()
+                    else captureViewModel.controller.dispatch(com.rawr.camera.architecture.SetCaptureMode(CaptureMode.Video))
+                com.rawr.camera.integration.GripSettings.Record.SwitchMode ->
+                    // Not while recording: the button never cuts a recording short.
+                    if (!captureViewModel.recording.state.value.recording) captureViewModel.controller.dispatch(
+                        com.rawr.camera.architecture.SetCaptureMode(
+                            if (mode == CaptureMode.Video) CaptureMode.Photo else CaptureMode.Video
+                        )
+                    )
+                com.rawr.camera.integration.GripSettings.Record.Off -> Unit
+            }
+        }
+
+        override fun onLever(direction: Int) {
+            gripLeverStop()
+            if (direction == 0 || !started) return
+            val setting = com.rawr.camera.integration.GripSettings.lever
+            if (setting == com.rawr.camera.integration.GripSettings.Lever.Off) return
+            val state = captureViewModel.controller.state.value
+            val lens = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }
+            val tele = lens != null && com.rawr.camera.model.TeleOpticalZoom.supports(lens)
+            if (!tele || (direction < 0 && state.teleZoomMm <= com.rawr.camera.model.TeleOpticalZoom.MIN_MM)) {
+                if (setting == com.rawr.camera.integration.GripSettings.Lever.LensesAndZoom) gripLensStep(direction)
+                return
+            }
+            gripLeverDirection = direction
+            gripZoom(direction)
+            gripHandler.postDelayed(gripLeverRepeat, 300)
+        }
+    }
+
+    /** The lens bar one optic up (+1) or down (-1), front camera left out; the variant that optic was last left on. */
+    private fun gripLensStep(direction: Int) {
+        val state = captureViewModel.controller.state.value
+        val lenses = com.rawr.camera.model.TeleOpticalZoom.visibleLenses(state.capabilities.lenses)
+            .filterNot { it.id.startsWith("Front", ignoreCase = true) || it.group.equals("front", ignoreCase = true) }
+        val groups = lenses.groupBy { it.group.ifBlank { "lens:" + it.id } }.toList()
+        val current = groups.indexOfFirst { (_, members) -> members.any { it.id == state.selectedLensId } }
+        if (current < 0) return
+        val (key, members) = groups.getOrNull(current + direction) ?: return
+        // LensGroupSelector keeps the variant each group was last left on here.
+        val remembered = getSharedPreferences("rawr_lens_groups", MODE_PRIVATE).getString(key, null)
+        val target = members.firstOrNull { it.id == remembered } ?: members.first()
+        captureViewModel.controller.dispatch(com.rawr.camera.architecture.SelectLens(target.id))
+    }
+
+    /**
+     * Shutter or ISO about 1/3 EV per click (their lists are much finer), right is longer / higher. Locks that axis
+     * first when it is on auto, as editing it on screen does (CompactExposureControl.ensureLocked).
+     */
+    private fun gripExposureSteps(parameter: com.rawr.camera.model.ExposureParameter, clicks: Int) {
+        val state = captureViewModel.controller.state.value
+        val capability = state.capabilities.capabilityFor(parameter)
+        val locked = com.rawr.camera.architecture.CaptureTransitions.isParameterLocked(state, parameter)
+        if (!locked) {
+            com.rawr.camera.architecture.CaptureTransitions.lockModeFor(
+                parameter, state.exposureControl.mode, state.capabilities.supportedExposureModes
+            )?.let { captureViewModel.controller.dispatch(com.rawr.camera.architecture.SetExposureMode(it)) } ?: return
+        }
+        val requested = if (parameter == com.rawr.camera.model.ExposureParameter.Shutter) {
+            state.exposureControl.requestedShutterId
+        } else {
+            state.exposureControl.requestedIsoId
+        }
+        val applied = if (parameter == com.rawr.camera.model.ExposureParameter.Shutter) {
+            state.exposureApplied.shutter
+        } else {
+            state.exposureApplied.iso
+        }
+        // On auto the requested value is stale: start from what the camera is using. Clicks closer together than the
+        // state updates start from the last value the dial asked for, so none is lost.
+        val pending = gripPendingExposure?.takeIf {
+            it.first == parameter && android.os.SystemClock.uptimeMillis() - it.third < 1500 &&
+                capability.indexOf(it.second) >= 0
+        }?.second
+        val currentId = pending ?: (if (locked) requested else applied?.sourceCandidateId ?: requested)
+        val index = capability.indexOf(currentId)
+        if (index < 0) return
+        fun value(id: String): Double? = id.substringAfter(':', "").toDoubleOrNull()?.takeIf { it > 0.0 }
+        val current = value(currentId)
+        val next = if (current == null) {
+            (index + clicks).coerceIn(0, capability.candidates.lastIndex)
+        } else {
+            val target = Math.log(current) / Math.log(2.0) + clicks / 3.0
+            val best = capability.candidates.indices.minByOrNull { i ->
+                value(capability.candidates[i].id)?.let { Math.abs(Math.log(it) / Math.log(2.0) - target) } ?: Double.MAX_VALUE
+            } ?: index
+            // At least one candidate along, so a coarse list still moves.
+            if (best == index) (index + clicks).coerceIn(0, capability.candidates.lastIndex) else best
+        }
+        if (next == index && locked) return
+        val nextId = capability.candidates[next].id
+        gripPendingExposure = Triple(parameter, nextId, android.os.SystemClock.uptimeMillis())
+        captureViewModel.controller.dispatch(com.rawr.camera.architecture.SetExposureCandidate(parameter, nextId))
+    }
+
+    /** The last value the dial asked for (axis, candidate id, uptime ms): see gripExposureSteps. */
+    private var gripPendingExposure: Triple<com.rawr.camera.model.ExposureParameter, String, Long>? = null
+
+    private fun gripEvSteps(clicks: Int) {
+        val state = captureViewModel.controller.state.value
+        val ev = state.capabilities.ev
+        val pending = gripPendingExposure?.takeIf {
+            it.first == com.rawr.camera.model.ExposureParameter.Ev && android.os.SystemClock.uptimeMillis() - it.third < 1500 &&
+                ev.indexOf(it.second) >= 0
+        }?.second
+        val index = ev.indexOf(pending ?: state.exposureControl.requestedEvId)
+        if (index < 0) return
+        val next = (index + clicks).coerceIn(0, ev.candidates.lastIndex)
+        if (next == index) return
+        gripPendingExposure = Triple(com.rawr.camera.model.ExposureParameter.Ev, ev.candidates[next].id, android.os.SystemClock.uptimeMillis())
+        captureViewModel.controller.dispatch(
+            com.rawr.camera.architecture.SetExposureCandidate(
+                com.rawr.camera.model.ExposureParameter.Ev, ev.candidates[next].id
+            )
+        )
+    }
 
     private fun triggerShutter() {
         if (captureViewModel.controller.state.value.captureMode == CaptureMode.Video) {

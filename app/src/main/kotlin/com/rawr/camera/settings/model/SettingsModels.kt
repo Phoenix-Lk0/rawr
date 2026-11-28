@@ -42,6 +42,8 @@ enum class SettingsSection(val title: String) {
     GpuDriver("GPU Driver"),
     ZeroCopy("Zero Copy"),
     Multiframe("Multiframe"),
+    PhotographyKit("Photography Kit"),
+    Backup("Backup & restore"),
     FilmSim("Film Simulation"),
     Debug("Debug"),
     About("About"),

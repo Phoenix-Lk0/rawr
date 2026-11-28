@@ -1,0 +1,66 @@
+package com.rawr.camera.settings.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import com.rawr.camera.integration.GripSettings
+
+/** Rawr 17U fork: the Xiaomi Photography Kit grip's controls (GripSettings). */
+@Composable
+internal fun PhotographyKitSettings() {
+    val context = LocalContext.current
+    SettingsPageContainer {
+        SettingsGroup(
+            description = "Rawr reads the grip over USB while its viewfinder is open, so the dial turns both ways, the red " +
+                "button works and the shutter no longer opens the system camera. The grip goes back to the system when " +
+                "you leave Rawr."
+        ) {
+            SettingsSwitchRow(
+                title = "Read the grip over USB",
+                checked = GripSettings.usb,
+                supportingText = "Off: only the shutter and the lever work, as keys, and a long shutter press opens the system camera."
+            ) { GripSettings.setUsb(context, it) }
+            SettingDivider()
+            SettingsSwitchRow(
+                title = "Offer Rawr when the grip is attached",
+                checked = GripSettings.openOnAttach,
+                supportingText = "Android offers to open Rawr when you attach the grip. Tick \"always\" there to keep the USB " +
+                    "permission (no prompt each time). Off: attaching the grip never opens Rawr, and Rawr asks for the " +
+                    "permission each time."
+            ) { GripSettings.setOpenOnAttach(context, it) }
+        }
+        SettingsGroup(title = "Controls") {
+            DropdownChoiceRow(
+                title = "Dial",
+                selected = GripSettings.dial,
+                values = GripSettings.Dial.entries,
+                label = { it.label },
+                supportingText = "One step per click, right goes up. Shutter and ISO lock that axis, as editing it on screen does."
+            ) { GripSettings.setDial(context, it) }
+            SettingDivider()
+            DropdownChoiceRow(
+                title = "Zoom lever",
+                selected = GripSettings.lever,
+                values = GripSettings.Lever.entries,
+                label = { it.label },
+                supportingText = "Lenses + tele zoom: on the tele it moves the optics (75 to 100 mm); elsewhere, or pushed " +
+                    "wide at 75 mm, each press changes lens."
+            ) { GripSettings.setLever(context, it) }
+            SettingDivider()
+            DropdownChoiceRow(
+                title = "Red button",
+                selected = GripSettings.record,
+                values = GripSettings.Record.entries,
+                label = { it.label },
+                supportingText = "Record: in Photo it switches to Video, a second press records."
+            ) { GripSettings.setRecord(context, it) }
+            SettingDivider()
+            DropdownChoiceRow(
+                title = "Half press",
+                selected = GripSettings.halfPress,
+                values = GripSettings.HalfPress.entries,
+                label = { it.label },
+                supportingText = "Focus: autofocus again on the focus point."
+            ) { GripSettings.setHalfPress(context, it) }
+        }
+    }
+}

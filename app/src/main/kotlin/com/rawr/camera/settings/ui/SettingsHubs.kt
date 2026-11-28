@@ -117,7 +117,10 @@ internal fun SystemHubSettings(dispatch: SettingsDispatch) {
             SettingDivider()
             HubRow("Debug", "Report a problem, diagnostics", SettingsSection.Debug, dispatch)
             SettingDivider()
-            HubRow("About", "Version, licences, backup and restore", SettingsSection.About, dispatch)
+            // Rawr 17U fork: backup on its own page, About keeps the app's details.
+            HubRow("Backup & restore", "Settings and lens profiles as a zip", SettingsSection.Backup, dispatch)
+            SettingDivider()
+            HubRow("About", "Version and licences", SettingsSection.About, dispatch)
         }
         LanguageSettings()
     }

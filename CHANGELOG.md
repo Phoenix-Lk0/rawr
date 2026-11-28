@@ -52,6 +52,26 @@ real LOFIC gain: the lens refuses the shot and says so.
   and merged, like the tele's 200>25: faster merges and half-size DNGs; the viewfinder is the 1x 50MP's. New photo
   output **Half (25 MP)** in the lens editor (Bayer photo streams only). Checked on the 17U.
 
+### Photography Kit grip
+
+Thanks to apos-fandango (Rawr X14U) for the grip's USB reading.
+
+- Rawr reads the Xiaomi Photography Kit grip over USB while its viewfinder is open: the dial turns both ways (as keys
+  it was one key for both), the red button works (as keys it never reached apps), and a long shutter press no longer
+  opens the system camera. The grip goes back to the system when you leave Rawr. Checked on the 17U kit (P1G).
+- By default: the dial moves EV 1/3 per click (right is +); the red button records (in Photo it switches to Video, a
+  second press records); the shutter takes the photo or starts/stops recording; the zoom lever moves the tele's optics
+  (75 to 100 mm, repeating while held) and, off the tele or pushed wide at 75 mm, changes lens (0.6 / 1x / tele).
+- **Settings > Viewfinder & controls > Photography Kit** (also on the settings home once a grip has been attached):
+  reading over USB on/off; offering Rawr when the grip is attached (choose "always" there to keep the USB permission);
+  what the dial (EV, shutter, ISO, tele zoom, nothing), the lever (lenses + tele zoom, tele zoom only, nothing), the
+  red button (record, switch Photo / Video, nothing) and the half press (nothing, focus) do. Not in the settings backup.
+- Without USB permission, or with reading over USB off, the shutter and the lever still work as keys.
+
+### Settings
+
+- **Backup & restore** has its own page under System (it was inside About); About keeps the version and licences.
+
 ### Shutter
 
 - Manual and shutter priority now offer 1/50, 1/100, 1/125 and the other marked speeds (1/8000 to 1/3, plus 1/120):

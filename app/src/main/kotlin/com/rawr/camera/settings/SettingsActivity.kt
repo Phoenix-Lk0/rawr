@@ -111,6 +111,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.rawr.camera.i18n.I18n.init(this) // Rawr 17U fork: UI language
+        com.rawr.camera.integration.GripSettings.load(this) // Rawr 17U fork: Photography Kit page
         backupExportSelection.restore(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {
