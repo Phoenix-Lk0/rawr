@@ -221,7 +221,14 @@ float SessionFrameCallbacks::postGainFor(const rawrcam::metadata::FrameMetadataS
         if (normalizer_.primed()) normalizer_.reset();
     }
     const float headroomEv = engine_->reportedHeadroomEvFor(metadata);
-    return headroomEv < 0.0f ? std::min(tonemap::kMaxAePostGain, gain * std::exp2(-headroomEv)) : gain;
+    float lifted = headroomEv < 0.0f ? std::min(tonemap::kMaxAePostGain, gain * std::exp2(-headroomEv)) : gain;
+    // Rawr 17U fork: the adaptive LOFIC exposure brightens the Long; the viewfinder takes it back so it keeps the
+    // look AE chose (the LOFIC photo is rendered from its own meter).
+    if (const auto* controller = engine_->cameraControls_.controller()) {
+        const float loficEv = controller->loficBiasEvFor(metadata.aeMode, metadata.aeCompensationSteps);
+        if (loficEv > 0.0f) lifted = std::max(1.0f / 16.0f, lifted * std::exp2(-loficEv));
+    }
+    return lifted;
 }
 
 std::optional<float> SessionFrameCallbacks::normalizedLiftEv(std::uint64_t timestampNs) const {

@@ -2,6 +2,9 @@
 
 #include <android/log.h>
 
+#include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
@@ -74,6 +77,46 @@ void LoficGrab::noteRows(uint32_t rows) {
 uint32_t LoficGrab::lastRows() const {
     std::lock_guard<std::mutex> lock(mutex);
     return viewfinderRows;
+}
+
+namespace {
+std::atomic<float> shortHeadroom{0.0f};
+std::atomic<int64_t> shortHeadroomAtNs{0};
+}  // namespace
+
+void LoficGrab::noteShortHeadroom(float ev, int64_t nowNs) {
+    shortHeadroom.store(ev, std::memory_order_relaxed);
+    shortHeadroomAtNs.store(nowNs, std::memory_order_relaxed);
+}
+
+std::optional<float> LoficGrab::shortHeadroomEv(int64_t nowNs) const {
+    const int64_t at = shortHeadroomAtNs.load(std::memory_order_relaxed);
+    if (at <= 0 || nowNs - at > 1'500'000'000LL || !active()) return std::nullopt;
+    return shortHeadroom.load(std::memory_order_relaxed);
+}
+
+float LoficGrab::sampleShortHeadroomEv(const uint8_t* data, size_t rowBytes, uint32_t rows, uint32_t width) {
+    // RAW10: 4 pixels in 5 bytes, bytes 0..3 hold each pixel's top 8 bits. Black 64, clip 1023.
+    if (!data || rows == 0 || width < 4) return 0.0f;
+    uint32_t histogram[256] = {};
+    uint32_t count = 0;
+    const size_t groups = width / 4u;
+    for (uint32_t y = 1; y < rows; y += 12)
+        for (size_t g = 0; g < groups; g += 6) {
+            const uint8_t* p = data + size_t(y) * rowBytes + g * 5u;
+            for (int k = 0; k < 4; ++k) ++histogram[p[k]];
+            count += 4;
+        }
+    if (count == 0) return 0.0f;
+    const uint32_t above = std::max<uint32_t>(1u, count / 1000u);  // 99.9th percentile
+    uint32_t seen = 0;
+    int msb = 255;
+    for (; msb > 0; --msb) {
+        seen += histogram[msb];
+        if (seen >= above) break;
+    }
+    const float peak = float(msb) * 4.0f + 2.0f;
+    return std::max(0.0f, std::log2((1023.0f - 64.0f) / std::max(1.0f, peak - 64.0f)));
 }
 
 bool LoficGrab::active() const {

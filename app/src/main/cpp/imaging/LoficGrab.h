@@ -2,6 +2,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -37,6 +38,12 @@ class LoficGrab {
     // (the HAL's 16:9 LOFIC readout, no real Short gain) without it.
     void noteRows(uint32_t rows);
     uint32_t lastRows() const;
+    // Rawr 17U fork, adaptive LOFIC exposure: EV between the viewfinder Short's bright end (99.9th percentile) and
+    // its clip, sampled every few frames (CameraDeviceSession's Short reader); nullopt when stale or no session.
+    void noteShortHeadroom(float ev, int64_t nowNs);
+    std::optional<float> shortHeadroomEv(int64_t nowNs) const;
+    // EV of RAW10 headroom above the 99.9th percentile of a sparse sample of packed RAW10 rows (MSB bytes only).
+    static float sampleShortHeadroomEv(const uint8_t* data, size_t rowBytes, uint32_t rows, uint32_t width);
     void offerLong(int64_t timestampNs, const uint8_t* data, uint32_t width, uint32_t rows);
     void offerShort(int64_t timestampNs, const uint8_t* data, uint32_t width, uint32_t rows);
     void offerResult(int64_t timestampNs, int32_t iso, int64_t exposureNs, const std::array<float, 3>& neutral);

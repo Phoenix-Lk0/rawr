@@ -31,6 +31,7 @@
 #include "camera/CameraProfileJson.h"
 #include "camera/CameraRequestPipeline.h"
 #include "camera/CameraResultProcessor.h"
+#include "imaging/LoficGrab.h"
 #include "camera/CameraStartLadder.h"
 #include "camera/CameraWhiteBalanceControls.h"
 #include "camera/LensOpticalGroup.h"
@@ -2053,6 +2054,65 @@ struct NativeCameraController::Impl final : CameraEventSink {
         else
             publishHeadroomLocked();
     }
+    // Rawr 17U fork, adaptive LOFIC exposure. The LOFIC lens's Long is ~1 stop noisier than the 1x DCG at the same
+    // exposure (measured 28/11: SNR 0.72x at every level), while its Short keeps ~6.8 EV above the Long's clip. In
+    // Auto exposure this adds EV while the Short's bright end (99.9th percentile) stays at least kLoficShortMarginEv
+    // below its clip, up to a cap (debug.rawr.lofic_ev_cap, default 1 EV, 0..3): cleaner shadows, highlights kept.
+    static constexpr float kLoficShortMarginEv = 1.0f;
+    float loficBiasTargetEv = 0.0f;
+    std::atomic<int32_t> publishedLoficBiasSteps{0};
+    static float loficEvCap() {
+        char value[PROP_VALUE_MAX] = {};
+        if (__system_property_get("debug.rawr.lofic_ev_cap", value) > 0) {
+            const float cap = std::strtof(value, nullptr);
+            if (std::isfinite(cap)) return std::clamp(cap, 0.0f, 3.0f);
+        }
+        return 1.0f;
+    }
+    void applyLoficBiasLocked() {
+        const float step = evStepEvLocked();
+        const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                std::chrono::steady_clock::now().time_since_epoch())
+                                .count();
+        const auto headroom = imaging::LoficGrab::instance().shortHeadroomEv(now);
+        const bool eligible = headroom && step > 0.0f && control.exposureMode == ExposureControlMode::Auto &&
+                              !control.rawrAeActive && !control.videoMode && control.recordingFps <= 0;
+        float target = 0.0f;
+        if (eligible) {
+            // The measured headroom already includes the bias in effect: move by what is left above the margin.
+            const float current = float(control.loficBiasSteps) * step;
+            const float wanted = std::clamp(current + *headroom - kLoficShortMarginEv, 0.0f, loficEvCap());
+            // Hysteresis: keep the last target unless the scene moved by a third of a stop or more.
+            target = std::abs(wanted - loficBiasTargetEv) >= 0.34f ? wanted : loficBiasTargetEv;
+            // Never past the margin, whatever the hysteresis kept.
+            target = std::min(target, std::max(0.0f, current + *headroom - kLoficShortMarginEv));
+        }
+        loficBiasTargetEv = target;
+        const int32_t room = std::max(0, control.capabilities.evMaxSteps - control.requestedEvSteps);
+        const int32_t targetSteps = std::min(room, int32_t(std::floor(target / std::max(step, 1e-3f) + 1e-3f)));
+        if (targetSteps == control.loficBiasSteps) return;
+        // Up gently (0.2 EV per 100 ms tick), down at once so a bright light never clips while AE follows.
+        const int32_t maxUp = std::max(1, int32_t(std::lround(0.2f / std::max(step, 1e-3f))));
+        const int32_t steps = targetSteps < control.loficBiasSteps
+                                  ? targetSteps
+                                  : control.loficBiasSteps + std::min(targetSteps - control.loficBiasSteps, maxUp);
+        control.loficBiasSteps = steps;
+        publishedLoficBiasSteps.store(steps, std::memory_order_relaxed);
+        std::ostringstream line;
+        line << "LOFIC_EV_BIAS steps=" << steps << " ev=" << float(steps) * step << " target=" << target
+             << " shortHeadroom=" << (headroom ? *headroom : -1.0f) << " cap=" << loficEvCap();
+        diag(line.str());
+        if (control.exposureMode == ExposureControlMode::Auto && deviceSession.request() && deviceSession.session())
+            submitRepeatingLocked();
+        else
+            publishHeadroomLocked();
+    }
+    // EV the LOFIC bias added to this frame (its reported compensation steps above the user's), for the viewfinder.
+    float loficBiasEvFor(int32_t aeMode, std::optional<int32_t> appliedSteps) const {
+        if (!appliedSteps || aeMode == ACAMERA_CONTROL_AE_MODE_OFF || !imaging::LoficGrab::instance().active()) return 0.0f;
+        const int32_t user = publishedUserEvSteps.load(std::memory_order_relaxed);
+        return float(std::max(0, *appliedSteps - user)) * publishedEvStepEv.load(std::memory_order_relaxed);
+    }
     // Lock-free mirror for the per-frame lift (the frame lane must not wait
     // on camera calls holding mutex). Published whenever these inputs change.
     std::atomic<int32_t> publishedUserEvSteps{0};
@@ -2494,6 +2554,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
         }
         applyRawrAeLocked();
         applyHdrHeadroomLocked();
+        applyLoficBiasLocked();
         if (focusControls.expireTap(control, nowMs) && deviceSession.request() && deviceSession.session()) {
             diag("CAMERA_CONTROL_REQUEST tapAfCleared reason=explicit_clear");
             submitRepeatingLocked();
@@ -2680,6 +2741,9 @@ void NativeCameraController::setHdrHeadroomEv(float ev) {
 }
 float NativeCameraController::hdrHeadroomEvFor(int32_t aeMode, std::optional<int32_t> appliedSteps) const {
     return impl_->hdrHeadroomEvFor(aeMode, appliedSteps);
+}
+float NativeCameraController::loficBiasEvFor(int32_t aeMode, std::optional<int32_t> appliedSteps) const {
+    return impl_->loficBiasEvFor(aeMode, appliedSteps);
 }
 bool NativeCameraController::setWhiteBalanceMode(WhiteBalanceControlMode mode, int64_t requestId) {
     return impl_->setWhiteBalanceModeValue(mode, requestId);

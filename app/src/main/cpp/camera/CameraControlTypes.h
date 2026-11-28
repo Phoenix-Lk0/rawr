@@ -274,6 +274,9 @@ struct CameraControlState {
     // from before a change are still arriving.
     int32_t hdrHeadroomSteps = 0;
     int32_t previousHdrHeadroomSteps = 0;
+    // Rawr 17U fork: adaptive LOFIC exposure (>= 0 steps), added to the EV compensation in Auto exposure on the
+    // LOFIC lens while its Short keeps highlight headroom; the viewfinder darkens it back.
+    int32_t loficBiasSteps = 0;
     // rawr auto exposure (opt-in): in Auto mode the app solves shutter + ISO
     // (color/RawrAutoExposure.h) and the repeating request runs AE OFF with
     // this pair, in the request ISO coordinate.

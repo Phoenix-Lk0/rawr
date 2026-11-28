@@ -120,6 +120,8 @@ class NativeCameraController {
     // compensation minus the user's, bounded by the current/previous headroom
     // request. 0 for manual exposure or unknown compensation.
     float hdrHeadroomEvFor(int32_t aeMode, std::optional<int32_t> appliedSteps) const;
+    // Rawr 17U fork: EV the adaptive LOFIC exposure added to a frame (>= 0), for the viewfinder to take back.
+    float loficBiasEvFor(int32_t aeMode, std::optional<int32_t> appliedSteps) const;
     // Rawr 17U fork: the tele's optical zoom position (3.2 to 4.3); <= 0 gives the lens profile's value back.
     void setOpticalZoomCode(double code);
     // rawr auto exposure (opt-in, color/RawrAutoExposure.h). When enabled

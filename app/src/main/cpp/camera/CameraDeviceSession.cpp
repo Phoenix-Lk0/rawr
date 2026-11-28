@@ -184,6 +184,25 @@ ANativeWindow* CameraDeviceSession::addDrainedReader(uint32_t width, uint32_t he
                         imaging::LoficGrab::instance().offerShort(timestampNs, data, uint32_t(width), rows);
                     }
                 }
+                // Rawr 17U fork, adaptive LOFIC exposure: the Short's highlight headroom, every 15th frame (0.5 s).
+                if ((counter % 15u) == 0u) {
+                    uint8_t* data = nullptr;
+                    int length = 0;
+                    int32_t width = 0, height = 0;
+                    AImage_getWidth(image, &width);
+                    AImage_getHeight(image, &height);
+                    if (AImage_getPlaneData(image, 0, &data, &length) == AMEDIA_OK && data && width > 0 && height > 0) {
+                        const size_t rowBytes = size_t(width) / 4u * 5u;
+                        const uint32_t rows = uint32_t(std::min<int64_t>(height, int64_t(length) / int64_t(rowBytes)));
+                        const float ev = imaging::LoficGrab::sampleShortHeadroomEv(data, rowBytes, rows, uint32_t(width));
+                        const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                std::chrono::steady_clock::now().time_since_epoch())
+                                                .count();
+                        imaging::LoficGrab::instance().noteShortHeadroom(ev, now);
+                        if ((counter % 90u) == 0u)
+                            __android_log_print(ANDROID_LOG_INFO, "RawrCamNative", "LOFIC_SHORT_HEADROOM ev=%.2f", ev);
+                    }
+                }
                 if ((counter++ % 90u) == 0u) {
                     uint8_t* data = nullptr;
                     int length = 0;
