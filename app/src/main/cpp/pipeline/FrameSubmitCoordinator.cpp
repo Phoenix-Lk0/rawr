@@ -179,7 +179,13 @@ bool FrameSubmitCoordinator::videoActive() const noexcept {
 void FrameSubmitCoordinator::trimPairer() {
     // While a full-size still is in flight, hold its viewfinder copy (and the
     // frames behind it) until the still's late result pairs it.
-    const size_t maxImages = capturePort_.fullSizeStillPending() ? kMaxPairerImagesFullSize : kMaxPairerImages;
+    // Rawr 17U fork: the LOFIC lens (Camera2 Java session) delivers each frame's result about a frame after its
+    // RAW, so with one waiting image the next RAW evicted it before its result came: PAIRER_PRESSURE ~28 drops/s,
+    // a 3-9 fps viewfinder from a 30 fps camera. It keeps up to kMaxPairerImagesLofic waiting (the reader's ingress
+    // queue gives them up, SessionSurfaces createRawReader).
+    const size_t maxImages = capturePort_.fullSizeStillPending() ? kMaxPairerImagesFullSize
+                             : packed14_.load(std::memory_order_relaxed) ? kMaxPairerImagesLofic
+                                                                         : kMaxPairerImages;
     const uint64_t dropped = framePairer_->trim(maxImages, kMaxPairerMetadata);
     performanceTracker_.recordDropped(dropped);
     if (videoActive()) videoDropReasons_.pairer += dropped;

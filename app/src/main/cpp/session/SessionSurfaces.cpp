@@ -1,6 +1,7 @@
 #include <android/hardware_buffer.h>
 #include <sys/system_properties.h>
 
+#include <algorithm>
 #include <sstream>
 #include <stdexcept>
 
@@ -99,7 +100,15 @@ ANativeWindow* SessionEngine::createRawReader(uint64_t generation, uint32_t widt
     char deep[PROP_VALUE_MAX] = {};
     if (!profileMaxImages_ && __system_property_get("debug.rawr.deep_ingress", deep) > 0 && deep[0] == '0')
         maxImages = imaging::kRawReaderMaxImages;
-    ingressQueue_.setMaxImages(imaging::ingressImageCapacity(maxImages));
+    std::size_t ingressImages = imaging::ingressImageCapacity(maxImages);
+    // Rawr 17U fork: the LOFIC lens's pairer keeps 3 images waiting for their late results (FrameSubmitCoordinator
+    // trimPairer) instead of 1; the ingress queue gives up the 2 extra so the reader keeps its lease of headroom.
+    if (realtime_.coordinator().packed14() && !profileMaxImages_) {
+        const std::size_t reserved = imaging::kRealtimeFramesInFlight + 3u + 1u;
+        ingressImages = maxImages > reserved ? std::max<std::size_t>(1u, maxImages - reserved) : 1u;
+        SESSION_LOGI("RAW_READER_LOFIC_PAIRING maxImages=%zu ingress=%zu pairer=3", maxImages, ingressImages);
+    }
+    ingressQueue_.setMaxImages(ingressImages);
     return rawFrameIngress_.create(generation, width, height, format, usage, uint32_t(maxImages));
 }
 

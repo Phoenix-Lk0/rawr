@@ -235,6 +235,7 @@ class FrameSubmitCoordinator final {
     // AImageReader lease free (maxImages=6) during ordinary preview operation.
     static constexpr size_t kMaxPairerImages = imaging::kMaxPairerImages;
     static constexpr size_t kMaxPairerImagesFullSize = 3;  // of the viewfinder reader's 6
+    static constexpr size_t kMaxPairerImagesLofic = 3;     // Rawr 17U fork: late results (trimPairer)
     static constexpr size_t kMaxPairerMetadata = imaging::kMaxPairerMetadata;
     void trimPairer();
 
