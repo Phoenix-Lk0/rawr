@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -204,6 +205,20 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
                     testTag = SettingsTestTags.row("Capture", "priority_toggle_shutter")
                 ) { dispatch.invoke(SetPriorityToggleShutter(it)) }
             }
+            SettingDivider()
+            // Rawr 17U fork: from apos-fandango's Rawr X14U (dd8556fa).
+            val context = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { com.rawr.camera.settings.model.TapFocusSettings.load(context) }
+            val tapHold by com.rawr.camera.settings.model.TapFocusSettings.holdMs.collectAsState()
+            DropdownChoiceRow(
+                title = "Tap focus holds for",
+                selected = tapHold,
+                values = com.rawr.camera.settings.model.TapFocusSettings.HOLDS,
+                label = { if (it == 0) "Until next tap" else "${it / 1000} s" },
+                supportingText = if (tapHold == 0) "Until another tap, or a focus mode or lens change"
+                    else "In continuous AF; then AF goes back to the whole frame",
+                testTag = SettingsTestTags.row("Capture", "tap_focus_hold")
+            ) { com.rawr.camera.settings.model.TapFocusSettings.update(it) }
             SettingDivider()
             SettingsSwitchRow(
                 title = "Location Tagging",
