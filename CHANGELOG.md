@@ -168,6 +168,19 @@ Thanks to apos-fandango (Rawr X14U) for the grip's USB reading.
 - Manual and shutter priority now offer 1/50, 1/100, 1/125 and the other marked speeds (1/8000 to 1/3, plus 1/120):
   the dial went 1/49 -> 1/51 and 1/99 -> 1/102, so the flicker-safe 1/50 and 1/100 could not be set.
 
+## Unreleased (on the `debug` build, not in a release yet)
+
+### Xiaomi 15: the 14 mm at 50 MP (RAW16 4080 wide)
+
+- The 14 mm 50 MP viewfinder is black on the Xiaomi 15 (dada): the driver refuses every RAW16 AHB, and the GLES
+  bridge that carries the RAW16 fallback packs zeroed frames in this geometry. That geometry now reads through the
+  CPU upload (`RAW_INGRESS_CPU_UPLOAD ... reason=dada_raw16_4080_compat`), the route the debug build has been verifying:
+  both GPU ingress branches in FrameSubmitCoordinator::ingestRaw stand down for it, so the frame never reaches the
+  bridge. The 23 mm and the 59 mm read 4096 wide and keep the GPU path, and a lens switch re-evaluates it. Backed out by
+  `debug.rawr.raw16_cpu_compat=0`, forced on any device with `=1` (pipeline/Raw16CpuCompatPolicy.h). No "CPU copy
+  path" notice: this is a validated decision, not a degradation the user can act on.
+- `Pipeline/Raw16CpuCompatPolicy.h` ships with its host test (`raw16_cpu_compat_policy_test`).
+
 ## 0.5.1-17u.18
 
 Ed's main up to #169, HDR+ Bracketed back (Ed's merge, brought back and reworked by Steve, kept apart from Ed's code)
