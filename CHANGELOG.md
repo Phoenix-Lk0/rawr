@@ -4,7 +4,76 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
-## Unreleased (on the `debug` build, not in a release yet)
+## 0.5.1-17u.19
+
+RAW video (testing), long exposures up to 120 s, a separate Video viewfinder resolution, three features from
+apos-fandango's Rawr X14U, and the debug-build additions below (LOFIC, 1x 50>25, APV, grip, S/I values, Local dynamic
+range). Checked on the Xiaomi 17 Ultra. No sync with Ed's main (still up to #169).
+
+### RAW video (testing)
+
+- **Settings > Video > Codec: RAW.** The camera's RAW frames are kept as the sensor gives them, losslessly compressed
+  (lossless JPEG, LJ92, the same coding as compressed CinemaDNG) and written with the sound to one `.rraw` file in
+  Documents/Rawr RAW. Each frame carries its black and white levels, neutral (white balance), ISO and shutter.
+- What it records: Open Gate. At 30 fps the whole 4:3 sensor (4096x3072 on the 17U's 1x); above 30 fps the 4:3 Open
+  Gate area of the faster sensor mode, as HEVC and APV record it (3408x2560). The resolution (OPEN) and aspect (Full)
+  buttons are fixed with RAW: crop to 16:9 or any aspect when editing.
+- Compression runs on the GPU (Vulkan compute) with the CPU (NEON) as fallback, bit for bit the same; the first frame
+  of every take is decoded back and checked. The camera's frames are copied once, straight into GPU memory, and
+  written on their own thread.
+- While recording, the viewfinder shows the camera's own picture (cheaper than developing every RAW frame), in the
+  same place and size as before you press record; scopes are hidden during the take.
+- **BUFFER nn%** next to REC: frames are waiting (for compression or storage). It shows before frames are lost.
+- Up to 2 GB of frames wait in memory for compression (about 120 at 60 fps) and 256 MB of compressed data for storage;
+  the file is flushed to storage every 64 MB as it is written, so the phone's write cache does not fill at once
+  (the third 60 s take in a row lost 3.9% of its frames instead of 18%).
+- The viewfinder while recording has a gamma 1.8 tone, close to the LOG viewfinder in low light (it is the camera's
+  processed picture; colours can still differ from the RAW).
+- Test switches, through adb only (nothing changes without them): `debug.rawr.rawvideo.gpu` (0 = CPU compression),
+  `debug.rawr.rawvideo.buffermb` (256-4096), `debug.rawr.rawvideo.writeback` (0 = off),
+  `debug.rawr.rawvideo.monitorgamma` (10-80, 0 = the camera's own tone), `debug.rawr.stop_close_ms`.
+- **Settings > Video > RAW > CinemaDNG:** converts a clip to a folder of DNGs (lossless JPEG as recorded, or
+  uncompressed) and a WAV, for DaVinci Resolve and other editors. A frame the camera skipped is filled with the one
+  before, so picture and sound keep the clip's length.
+- Measured on the 17U: 30 fps Open Gate for 20 min 18 s in one take, 36,420 of 36,420 frames, 205 GB, about 5 W, no
+  frame lost. 60 fps: about 2 minutes in a row, then a pause of a few minutes - after about 35 GB written in a row the
+  phone's own storage slows down (whatever the temperature: tested with a cooler at 32 C too); BUFFER warns first.
+- Size: about 10 GB a minute at 30 fps, about 17 GB a minute at 60 fps.
+
+### Long exposure
+
+- **Longest shutter up to 120 s** (Settings > Lenses > a lens > Advanced; was 25 s). The 17U takes 30, 60 and 120 s
+  exposures in full (120 s: the photo saved 122 s after the press).
+- The countdown ends with the photo: on the 17U it kept counting about 25 s after a 30 s photo was saved.
+- The notification shown from the press reads **Taking photos** (it said "Saving photos - Finishing your queued
+  captures" all through the exposure).
+
+### Viewfinder
+
+- **Settings > Display: Viewfinder Resolution (Photo)** and **Viewfinder Resolution (Video)**: Photo keeps High,
+  Video is Fast by default (leaves the GPU to the recording). Translated in the 10 languages.
+- Coming back to Rawr (from the gallery, the home screen) the viewfinder no longer stays black for up to 4 s: on the
+  17U the camera often never reports its session closed when Rawr leaves, and Rawr waited the full 4 s for it
+  (now 1.2 s; the camera is closed anyway).
+- Phone turned to the right: the controls' text was upside down (reported by @kavascript). It now turns with the
+  side the phone is turned to.
+- S/I Toggle: the switch no longer flashes for a moment while the camera opens on phones without S/I priority of their
+  own; the setting says those phones (the 14 Ultra) need Auto Exposure: Rawr.
+
+### From apos-fandango's Rawr X14U
+
+Taken from [apos-fandango/rawr-xiaomi14u](https://github.com/apos-fandango/rawr-xiaomi14u), credited in the code and
+commits:
+
+- **Tap focus holds for** (Settings > Photo > Capture): how long a tapped focus point holds in continuous AF - 2, 4, 6, 10, 20
+  or 30 s, or until the next tap (4 s by default, as before). From his dd8556fa; there it sits with his face options,
+  here it is a setting of its own.
+- **AF-L holds the lens by distance** once it has focused, where the camera reports a calibrated focus distance (some
+  Xiaomi cameras drop an AF lock after 3-4 s and refocus). From his f0b4127a (the native part; his Pro "A" button is
+  part of his layout).
+- **Full-size photos keep the manual white balance** of the viewfinder (the full-size still ran the camera's auto
+  white balance). From his 5d963407.
+
 
 ### Dynamic Range: Local (from Steve's v26 patch)
 
