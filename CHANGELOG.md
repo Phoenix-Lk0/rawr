@@ -72,7 +72,7 @@ real LOFIC gain: the lens refuses the shot and says so.
 ### S/I Toggle
 
 - **ISO Priority Value** and **Shutter Priority Value** are menus in third stops (ISO 50 to 6400; 1/8000 to 1/30, with
-  1/320, 1/640 and so on) instead of a tap that cycled through full stops (asked for by iG0Lka).
+  1/320, 1/640 and so on) instead of a tap that cycled through full stops (asked for by @iG0Lka_ru).
 
 ### Photography Kit grip
 
