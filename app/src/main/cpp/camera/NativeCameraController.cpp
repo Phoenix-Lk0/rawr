@@ -167,6 +167,11 @@ struct NativeCameraController::Impl final : CameraEventSink {
     // error with no onClosed) and the caller force-retires instead of
     // blocking cameraWorker forever.
     static constexpr std::chrono::milliseconds kStopRetireTimeout{4000};
+    std::chrono::milliseconds stopRetireTimeout() const {
+        const std::string prop = systemProperty("debug.rawr.stop_close_ms");
+        const int ms = prop.empty() ? 1200 : std::atoi(prop.c_str());
+        return std::chrono::milliseconds(std::clamp(ms, 200, 4000));
+    }
     static constexpr std::chrono::milliseconds kFailedDeviceCloseWait{100};
     bool active = false;
     bool starting = false;
@@ -262,7 +267,11 @@ struct NativeCameraController::Impl final : CameraEventSink {
         // indefinite wait wedged cameraWorker forever -> all later starts
         // queued behind it never ran -> black viewfinder with live UI until
         // process restart. Force retirement so the next start recovers.
-        if (!retireSessionLocked(lock, kStopRetireTimeout, "CAMERA_STOP")) {
+        // Rawr 17U fork: the 17U often never reports the session closed on stop (leaving the app): every such stop
+        // waited the whole 4 s, and coming straight back (gallery, home) showed a black viewfinder until then (Nov 29:
+        // CAMERA_STOP_CLOSE_TIMEOUT on most pauses). The device close below ends the session anyway: wait 1.2 s.
+        // debug.rawr.stop_close_ms (200-4000) to tune.
+        if (!retireSessionLocked(lock, stopRetireTimeout(), "CAMERA_STOP")) {
             forceRetireSessionLocked(lock, "CAMERA_STOP");
         }
         teardownCameraResourcesLocked(lock);
