@@ -4,6 +4,26 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
+## Unreleased (on the `debug` build, not in a release yet)
+
+### Xiaomi 15: the 14 mm at 50 MP (RAW16 4080 wide) - the-marox, PR #16
+
+- The 14 mm 50 MP viewfinder is black on the Xiaomi 15 (dada): the driver refuses every RAW16 AHB, and the GLES
+  bridge that carries the RAW16 fallback packs zeroed frames in this geometry. That geometry now reads through the
+  CPU upload (`RAW_INGRESS_CPU_UPLOAD ... reason=dada_raw16_4080_compat`), the route the debug build has been verifying:
+  both GPU ingress branches in FrameSubmitCoordinator::ingestRaw stand down for it, so the frame never reaches the
+  bridge. The 23 mm and the 59 mm read 4096 wide and keep the GPU path, and a lens switch re-evaluates it. Backed out by
+  `debug.rawr.raw16_cpu_compat=0`, forced on any device with `=1` (pipeline/Raw16CpuCompatPolicy.h). No "CPU copy
+  path" notice: this is a validated decision, not a degradation the user can act on.
+- `Pipeline/Raw16CpuCompatPolicy.h` ships with its host test (`raw16_cpu_compat_policy_test`).
+
+### Xiaomi 15 Ultra: 23mm DCG4 lens
+
+- A **23mm DCG4** lens in the built-in 15 Ultra profile, without root: the main camera's sensor mode 24 (DCG, 14-bit,
+  fixed levels 1023 / 16383) with session operating mode 37379, the 16:10 picture (4096x2560: the bottom 512 rows
+  of the 4096x3072 buffer are left out). From Alessio's lens profile, tested by him on his 15 Ultra; the other
+  lenses are unchanged. Not checked on a 17 Ultra (it has no effect there).
+
 ## 0.5.1-17u.19
 
 RAW video (testing), long exposures up to 120 s, a separate Video viewfinder resolution, three features from
@@ -44,6 +64,7 @@ range). Checked on the Xiaomi 17 Ultra. No sync with Ed's main (still up to #169
 
 - **Longest shutter up to 120 s** (Settings > Lenses > a lens > Advanced; was 25 s). The 17U takes 30, 60 and 120 s
   exposures in full (120 s: the photo saved 122 s after the press).
+- Asked for by dvrn.drmz, who checked that Rawr's 25 s were honoured on the 1x and asked for the stock camera's 30 s.
 - The countdown ends with the photo: on the 17U it kept counting about 25 s after a 30 s photo was saved.
 - The notification shown from the press reads **Taking photos** (it said "Saving photos - Finishing your queued
   captures" all through the exposure).
@@ -167,19 +188,6 @@ Thanks to apos-fandango (Rawr X14U) for the grip's USB reading.
 
 - Manual and shutter priority now offer 1/50, 1/100, 1/125 and the other marked speeds (1/8000 to 1/3, plus 1/120):
   the dial went 1/49 -> 1/51 and 1/99 -> 1/102, so the flicker-safe 1/50 and 1/100 could not be set.
-
-## Unreleased (on the `debug` build, not in a release yet)
-
-### Xiaomi 15: the 14 mm at 50 MP (RAW16 4080 wide)
-
-- The 14 mm 50 MP viewfinder is black on the Xiaomi 15 (dada): the driver refuses every RAW16 AHB, and the GLES
-  bridge that carries the RAW16 fallback packs zeroed frames in this geometry. That geometry now reads through the
-  CPU upload (`RAW_INGRESS_CPU_UPLOAD ... reason=dada_raw16_4080_compat`), the route the debug build has been verifying:
-  both GPU ingress branches in FrameSubmitCoordinator::ingestRaw stand down for it, so the frame never reaches the
-  bridge. The 23 mm and the 59 mm read 4096 wide and keep the GPU path, and a lens switch re-evaluates it. Backed out by
-  `debug.rawr.raw16_cpu_compat=0`, forced on any device with `=1` (pipeline/Raw16CpuCompatPolicy.h). No "CPU copy
-  path" notice: this is a validated decision, not a degradation the user can act on.
-- `Pipeline/Raw16CpuCompatPolicy.h` ships with its host test (`raw16_cpu_compat_policy_test`).
 
 ## 0.5.1-17u.18
 
