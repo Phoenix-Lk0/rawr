@@ -204,6 +204,8 @@ class NativeCameraController {
     // exposure. Coordinates are normalized in sensor/source space.
     void setSpotMeteringTargetSensorNormalized(bool active, float x, float y);
     bool setFocusMode(FocusControlMode mode, uint64_t requestId);
+    /** X14U: AF-L at the lens's current distance (no scan); needs a calibrated distance readout. */
+    void holdFocusHere();
     void focusAtSensorNormalized(float x, float y, uint64_t requestId);
     void acknowledgeFocusRequest(uint64_t requestId);
     void clearTapAf(uint64_t requestId);

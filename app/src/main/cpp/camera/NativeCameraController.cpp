@@ -2605,6 +2605,40 @@ struct NativeCameraController::Impl final : CameraEventSink {
             diag("CAMERA_CONTROL_REQUEST tapAfCleared reason=explicit_clear");
             submitRepeatingLocked();
         }
+        holdLockedFocusLocked();
+    }
+    // X14U (Nov 29): AF-L, once its scan has ended (focused or not), holds the lens at the distance it reported, with
+    // AF off: on camera 0 routes the driver refocused an AUTO lock after ~3-4 s. Only where the distance readout is
+    // calibrated (otherwise the lens would move); elsewhere AF-L stays the plain AUTO lock.
+    void holdFocusHere() {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (fullSizeSequence.busy() || retainFullSizeFocus) {
+            pendingFocus = [this] { holdFocusHere(); };
+            return;
+        }
+        auto& c = control;
+        if (c.focusMode != FocusControlMode::LockedAuto) return;
+        // Without a calibrated readout: the plain AUTO lock with no trigger (the lens stays unless the driver moves it).
+        if (!c.capabilities.manualFocusSupported || !c.capabilities.focusDistanceReadoutTrustworthy ||
+            !c.appliedFocusDistance || !std::isfinite(*c.appliedFocusDistance)) return;
+        c.afLockHoldDiopters = *c.appliedFocusDistance;
+        c.afState = ACAMERA_CONTROL_AF_STATE_FOCUSED_LOCKED;
+        diag("CAMERA_CONTROL_REQUEST afLockHold diopters=" + std::to_string(*c.afLockHoldDiopters) + " inPlace=1");
+        if (deviceSession.request() && deviceSession.session()) submitRepeatingLocked();
+    }
+    void holdLockedFocusLocked() {
+        auto& c = control;
+        if (c.focusMode != FocusControlMode::LockedAuto || c.afLockHoldDiopters) return;
+        if (!c.capabilities.manualFocusSupported || !c.capabilities.focusDistanceReadoutTrustworthy) return;
+        if (c.focusObservedEpoch != c.focusEpoch || c.focusTriggerTimestampNs == 0 ||
+            c.focusTimestampNs <= c.focusTriggerTimestampNs) return;
+        if (!c.afState || (*c.afState != ACAMERA_CONTROL_AF_STATE_FOCUSED_LOCKED &&
+                           *c.afState != ACAMERA_CONTROL_AF_STATE_NOT_FOCUSED_LOCKED)) return;
+        if (!c.appliedFocusDistance || !std::isfinite(*c.appliedFocusDistance)) return;
+        if (!deviceSession.request() || !deviceSession.session()) return;
+        c.afLockHoldDiopters = *c.appliedFocusDistance;
+        diag("CAMERA_CONTROL_REQUEST afLockHold diopters=" + std::to_string(*c.afLockHoldDiopters));
+        submitRepeatingLocked();
     }
     void focusAt(float nx, float ny, uint64_t requestId) {
         std::lock_guard<std::mutex> lock(mutex);
@@ -2827,6 +2861,7 @@ bool NativeCameraController::setRecordingFps(int fps) {
 void NativeCameraController::setSpotMeteringTargetSensorNormalized(bool active, float x, float y) {
     impl_->setSpotMeteringTarget(x, y, active);
 }
+void NativeCameraController::holdFocusHere() { impl_->holdFocusHere(); }
 bool NativeCameraController::setFocusMode(FocusControlMode mode, uint64_t requestId) {
     return impl_->setFocusModeValue(mode, requestId);
 }
