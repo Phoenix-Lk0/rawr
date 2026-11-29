@@ -106,9 +106,12 @@ class SessionEngine {
     // Face detections in display-normalized coordinates for the viewfinder
     // overlay, as a JSON array [[x,y,w,h,score],...]. Empty array when none.
     std::string faceDetectionsDisplaySnapshot();
-    // Rawr 17U fork: not on the LOFIC lens, whose packed RAW14 Long is always read on the CPU (by design, not a fallback).
+    // Rawr 17U fork: not on the LOFIC lens, whose packed RAW14 Long is always read on the CPU (by design, not a fallback),
+    // nor on a RAW16 geometry the device cannot import at all (pipeline/Raw16CpuCompatPolicy.h):
+    // nothing the user can do about it, so it is a validated decision, not a notice.
     [[nodiscard]] bool rawCpuIngressActive() const noexcept {
-        return realtime_.coordinator().cpuIngressActive() && !realtime_.coordinator().packed14Active();
+        const auto& coordinator = realtime_.coordinator();
+        return coordinator.cpuIngressActive() && !coordinator.packed14Active() && !coordinator.raw16CpuCompatRequired();
     }
     [[nodiscard]] capture::multiframe::MultiframeCaptureCoordinator::BracketHold bracketHold() const noexcept {
         return capture_.multiframe().bracketHold();
