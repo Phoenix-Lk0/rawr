@@ -34,9 +34,14 @@ public:
         int64_t fixTimeMillis = 0;
     };
 
+    // Video::colorStandard for unspecified primaries with the BT.709 matrix (LOG, as the HEVC path signals it).
+    static constexpr int kColorUnspecifiedBt709Matrix = -1;
+
     struct Video {
-        // Encoder csd-0: Annex B VPS, SPS and PPS.
+        // Encoder csd-0: Annex B VPS, SPS and PPS; for APV, the APVDecoderConfigurationRecord.
         std::vector<uint8_t> annexBConfig;
+        // Rawr 17U fork: an APV track ('apv1' + 'apvC'); samples are written as the encoder gives them.
+        bool apv = false;
         int width = 0;
         int height = 0;
         // Media timescale is fps * 1000, so frame-grid PTS map to whole ticks.

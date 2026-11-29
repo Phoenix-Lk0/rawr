@@ -112,6 +112,7 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         com.rawr.camera.i18n.I18n.init(this) // Rawr 17U fork: UI language
         com.rawr.camera.integration.GripSettings.load(this) // Rawr 17U fork: Photography Kit page
+        com.rawr.camera.video.VideoCodecSettings.load(this) // Rawr 17U fork: Video > Codec
         backupExportSelection.restore(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {

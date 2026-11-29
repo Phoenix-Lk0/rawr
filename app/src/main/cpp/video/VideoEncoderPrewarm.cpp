@@ -32,7 +32,7 @@ int64_t bootNs() noexcept {
 bool buildEncoder(const HevcVideoEncoderSpec& spec, AMediaCodec** codec, ANativeWindow** window,
                   std::string* codecName) noexcept {
     try {
-        const HevcEncoderOpening opening = prepareHevcEncoder(spec);
+        const HevcEncoderOpening opening = spec.apv ? prepareApvEncoder(spec, spec.bitrate) : prepareHevcEncoder(spec);
         if (!opening.codec) {
             __android_log_print(ANDROID_LOG_WARN, kTag, "VIDEO_ENCODER_PREWARM failed reason=unavailable spec=%s",
                                 hevcSpecText(spec).c_str());
@@ -102,7 +102,7 @@ void VideoEncoderPrewarm::freeEntry(Entry& entry) noexcept {
 }
 
 bool VideoEncoderPrewarm::warm(const HevcVideoEncoderSpec& spec) noexcept {
-    if (!enabled()) return false;
+    if (!enabled() && !spec.apv) return false;
     Entry displaced;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -155,7 +155,7 @@ bool VideoEncoderPrewarm::warm(const HevcVideoEncoderSpec& spec) noexcept {
 
 AMediaCodec* VideoEncoderPrewarm::take(const HevcVideoEncoderSpec& spec, ANativeWindow** window,
                                       std::string* codecName) noexcept {
-    if (!enabled()) {
+    if (!enabled() && !spec.apv) {
         release();
         return nullptr;
     }

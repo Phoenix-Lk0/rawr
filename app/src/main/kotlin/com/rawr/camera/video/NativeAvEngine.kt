@@ -22,6 +22,8 @@ internal class NativeAvEngine {
     external fun nativeRecover(fd: Int, indexPath: String, deviceMake: String, deviceModel: String,
                                software: String, renderProfile: String, gamut: String, transfer: String,
                                bitDepth: Int, log: Boolean)
+    /** Rawr 17U fork: the codec of the next nativeStart: APV (VideoCodecSettings) at [apvBppHundredths] bits per pixel. */
+    external fun nativeSetCodec(apv: Boolean, apvBppHundredths: Int)
     external fun nativeSupportedTimestampPolicies(): IntArray
     external fun nativeSurface(handle: Long): Surface
     external fun nativeStats(handle: Long): String

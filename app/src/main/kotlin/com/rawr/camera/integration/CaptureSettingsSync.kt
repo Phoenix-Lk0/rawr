@@ -225,6 +225,10 @@ internal class CaptureSettingsSync(
      * polling it for a few seconds, and gives up once Video is left.
      */
     private fun prewarmVideoEncoder(resolution: VideoResolutionMode) {
+        // Rawr 17U fork: the native side prepares an APV encoder instead when APV is chosen (Settings > Video > Codec).
+        com.rawr.camera.video.NativeAvEngine().nativeSetCodec(
+            com.rawr.camera.video.VideoCodecSettings.apv(), com.rawr.camera.video.VideoCodecSettings.apvBppHundredths()
+        )
         encoderPrewarmRetry?.cancel()
         encoderPrewarmRetry = null
         val setup = encoderSetup(resolution)
@@ -249,7 +253,9 @@ internal class CaptureSettingsSync(
         val state = controller.state.value
         val settings = latestSettings()
         val frameSize = runCatching {
-            resolution.resolve(org.json.JSONObject(previewCoordinator.cameraControlSnapshot()), state.videoAspect)
+            // Same size as the recording (CaptureRecordingBackend): above 30 fps Open Gate keeps the 30 fps aspect.
+            resolution.resolve(org.json.JSONObject(previewCoordinator.cameraControlSnapshot()), state.videoAspect,
+                highFps = state.effectiveVideoFps() > 30)
         }.getOrNull() ?: when (resolution) {
             VideoResolutionMode.HD1080 -> VideoFrameSize(1920, 1080)
             VideoResolutionMode.UHD4K -> VideoFrameSize(3840, 2160)

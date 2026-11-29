@@ -276,6 +276,7 @@ Bytes hvcc(const Bytes& annexB) {
 Bytes colr(int standard, int transfer, int range) {
     uint16_t primaries = 2, matrix = 2, curve = 2;
     switch (standard) {
+        case -1: matrix = 1; break;                 // unspecified primaries, BT.709 matrix (LOG)
         case 1: primaries = 1; matrix = 1; break;  // BT.709
         case 2: primaries = 5; matrix = 5; break;  // BT.601 625
         case 4: primaries = 6; matrix = 6; break;  // BT.601 525
@@ -541,13 +542,18 @@ void MovMuxer::indexRecord(uint8_t type, const Bytes& payload) {
 void MovMuxer::setVideo(const Video& video) {
     if (video_.present) throw std::logic_error("video track already set");
     if (video.width <= 0 || video.height <= 0 || video.fps <= 0) throw std::invalid_argument("invalid video track");
-    (void)hvcc(video.annexBConfig);  // Validate now rather than at finish().
+    if (video.apv) {
+        if (video.annexBConfig.empty()) throw std::invalid_argument("APV codec config missing");
+    } else {
+        (void)hvcc(video.annexBConfig);  // Validate now rather than at finish().
+    }
     videoConfig_ = video;
     video_.present = true;
     video_.timescale = static_cast<uint32_t>(video.fps) * 1000;
     Bytes payload;
-    for (int v : {video.width, video.height, video.fps, video.rotationDegrees, video.colorStandard,
-                  video.colorTransfer, video.colorRange})
+    // Rawr 17U fork: APV rides in bit 16 of the rotation field, so older indexes read the same.
+    for (int v : {video.width, video.height, video.fps, video.rotationDegrees | (video.apv ? 0x10000 : 0),
+                  video.colorStandard, video.colorTransfer, video.colorRange})
         le(payload, static_cast<uint32_t>(v), 4);
     le(payload, video.annexBConfig.size(), 4);
     append(payload, video.annexBConfig);
@@ -643,6 +649,14 @@ void MovMuxer::writeVideo(const uint8_t* data, size_t size, int64_t ptsUs, bool 
     if (!video_.present || finished_) throw std::logic_error("video track not writable");
     throwIfWriteFailed();
     const uint64_t offset = position_;
+    if (videoConfig_.apv) {
+        // An APV access unit is stored as one sample, unchanged.
+        if (size == 0 || size > UINT32_MAX) return;
+        write(data, size);
+        noteVideo(offset, static_cast<uint32_t>(size), ptsUs, sync);
+        flushIfDue(sync);
+        return;
+    }
     uint32_t written = 0;
     for (const auto& [nal, length] : annexBNals(data, size)) {
         uint8_t prefix[4] = {static_cast<uint8_t>(length >> 24), static_cast<uint8_t>(length >> 16),
@@ -765,7 +779,8 @@ void MovMuxer::recover(int fd, int indexFd) {
                 video.width = field(0);
                 video.height = field(1);
                 video.fps = field(2);
-                video.rotationDegrees = field(3);
+                video.rotationDegrees = field(3) & 0xFFFF;
+                video.apv = (field(3) & 0x10000) != 0;
                 video.colorStandard = field(4);
                 video.colorTransfer = field(5);
                 video.colorRange = field(6);
@@ -847,18 +862,24 @@ std::vector<uint8_t> MovMuxer::videoTrak(uint32_t movieTimescale) const {
     put32(entry, 0);
     put16(entry, 1);
     Bytes name(32, 0);
-    const char kName[] = "HEVC Coding";
-    name[0] = sizeof(kName) - 1;
-    std::memcpy(name.data() + 1, kName, sizeof(kName) - 1);
+    const char* kName = videoConfig_.apv ? "APV Coding" : "HEVC Coding";
+    name[0] = static_cast<uint8_t>(std::strlen(kName));
+    std::memcpy(name.data() + 1, kName, std::strlen(kName));
     append(entry, name);
     put16(entry, 0x18);
     put16(entry, 0xFFFF);
-    append(entry, box("hvcC", hvcc(videoConfig_.annexBConfig)));
-    if (videoConfig_.colorStandard > 0 || videoConfig_.colorTransfer > 0)
+    if (videoConfig_.apv) {
+        // 'apvC' is a full box (version 0, flags 0) holding the encoder's configuration record, as Android's
+        // MPEG4Writer writes it.
+        append(entry, fullBox("apvC", 0, 0, videoConfig_.annexBConfig));
+    } else {
+        append(entry, box("hvcC", hvcc(videoConfig_.annexBConfig)));
+    }
+    if (videoConfig_.colorStandard != 0 || videoConfig_.colorTransfer > 0)
         append(entry, colr(videoConfig_.colorStandard, videoConfig_.colorTransfer, videoConfig_.colorRange));
     Bytes stsd;
     put32(stsd, 1);
-    append(stsd, box("hvc1", entry));
+    append(stsd, box(videoConfig_.apv ? "apv1" : "hvc1", entry));
 
     Bytes stss;
     put32(stss, static_cast<uint32_t>(video_.syncSamples.size()));

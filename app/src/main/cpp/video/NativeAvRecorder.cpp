@@ -1,3 +1,4 @@
+#include "video/ApvLogMetadata.h"
 #include "video/HevcLogMetadata.h"
 #include "video/NativeAvRecorder.h"
 
@@ -34,6 +35,9 @@ HevcVideoEncoderSpec encoderSpec(const NativeAvRecorder::Settings& settings) noe
     spec.bitrateMode = settings.bitrateMode;
     spec.maxBFrames = settings.maxBFrames;
     spec.bitDepth = settings.bitDepth;
+    // Rawr 17U fork: an APV recording takes a prepared APV encoder of the same size, rate and bitrate.
+    spec.apv = settings.apv;
+    if (settings.apv) spec.bitrate = static_cast<int>(settings.apvBitrate);
     return spec;
 }
 
@@ -80,6 +84,28 @@ void NativeAvRecorder::configureVideo() {
     // A prepared encoder turns the shutter press into start() only: the pool built it while
     // the user was still framing the shot (debug.rawr.video_encoder_prewarm=1).
     const HevcVideoEncoderSpec spec = encoderSpec(settings_);
+    if (settings_.apv) {
+        // Rawr 17U fork: APV on the hardware encoder, prepared while framing when it can be.
+        if (AMediaCodec* prepared = VideoEncoderPrewarm::instance().take(spec, &inputWindow_, &videoCodecName_)) {
+            videoCodec_ = prepared;
+            encoderPrewarm_ = "reused";
+            __android_log_print(ANDROID_LOG_INFO, kTag, "VIDEO_ENCODER_APV prepared encoder reused");
+            return;
+        }
+        encoderPrewarm_ = "missed";
+        const HevcEncoderOpening opening = prepareApvEncoder(spec, settings_.apvBitrate);
+        videoCodec_ = opening.codec;
+        videoCodecName_ = opening.codecName;
+        if (!videoCodec_) throw std::runtime_error("APV encoder unavailable");
+        if (opening.configureStatus != AMEDIA_OK)
+            throw std::runtime_error("configure APV 422-10 " + std::to_string(settings_.width) + "x" +
+                                     std::to_string(settings_.height) + " at " + std::to_string(settings_.fps) +
+                                     " fps on " + videoCodecName_ + " status=" + std::to_string(opening.configureStatus));
+        requireMedia(AMediaCodec_createInputSurface(videoCodec_, &inputWindow_), "create APV input surface");
+        if (!inputWindow_) throw std::runtime_error("APV input surface is null");
+        requireMedia(AMediaCodec_start(videoCodec_), "start APV");
+        return;
+    }
     if (AMediaCodec* prepared = VideoEncoderPrewarm::instance().take(spec, &inputWindow_, &videoCodecName_)) {
         videoCodec_ = prepared;
         encoderPrewarm_ = "reused";
@@ -184,7 +210,7 @@ void NativeAvRecorder::setFailure(const std::string& message) noexcept {
 
 void NativeAvRecorder::setFormat(Track track, AMediaFormat* format) {
     if (!format) throw std::runtime_error("encoder output format missing");
-    if (track == Track::Video && settings_.log) {
+    if (track == Track::Video && settings_.log && !settings_.apv) {
         int32_t profile = 0;
         if (AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_PROFILE, &profile) && profile != kHevcMain10Profile)
             throw std::runtime_error("LOG encoder did not produce HEVC Main10");
@@ -195,7 +221,7 @@ void NativeAvRecorder::setFormat(Track track, AMediaFormat* format) {
         const auto patched = logHevcAccessUnit(static_cast<const uint8_t*>(csd), size, true);
         AMediaFormat_setBuffer(format, "csd-0", patched.data(), patched.size());
     }
-    if (track == Track::Video) {
+    if (track == Track::Video && !settings_.apv) {
         void* csd = nullptr;
         size_t size = 0;
         if (AMediaFormat_getBuffer(format, "csd-0", &csd, &size))
@@ -223,6 +249,15 @@ void NativeAvRecorder::setFormat(Track track, AMediaFormat* format) {
         video.colorStandard = int32(AMEDIAFORMAT_KEY_COLOR_STANDARD, 1);
         video.colorTransfer = int32(AMEDIAFORMAT_KEY_COLOR_TRANSFER, 3);
         video.colorRange = int32(AMEDIAFORMAT_KEY_COLOR_RANGE, 2);
+        // Rawr 17U fork: APV keeps its csd-0 (the APVDecoderConfigurationRecord) as is. LOG: the HEVC path rewrites
+        // the SPS to unspecified primaries and transfer with the BT.709 matrix; APV says the same in its colr box.
+        video.apv = settings_.apv;
+        if (settings_.apv && settings_.log) {
+            if (apvLogConfigInPlace(video.annexBConfig.data(), video.annexBConfig.size()) == 0)
+                __android_log_print(ANDROID_LOG_WARN, kTag, "VIDEO_APV_LOG_COLOR config record not rewritten");
+            video.colorStandard = MovMuxer::kColorUnspecifiedBt709Matrix;
+            video.colorTransfer = 0;
+        }
         muxer_->setVideo(video);
     } else {
         if (muxer_->hasAudio()) throw std::runtime_error("duplicate encoder output format");
@@ -243,12 +278,21 @@ void NativeAvRecorder::writeSample(Track track, const uint8_t* data, size_t capa
     AMediaCodecBufferInfo sample = info;
     sample.presentationTimeUs = std::max<int64_t>(0, presentationTimeUs - originBootUs_);
     std::vector<uint8_t> patched;
-    if (track == Track::Video && settings_.log) {
+    if (track == Track::Video && settings_.log && !settings_.apv) {
         patched = logHevcAccessUnit(data + info.offset, static_cast<size_t>(info.size));
         if (patched.size() > INT32_MAX) throw std::runtime_error("LOG sample too large");
         data = patched.data();
         sample.offset = 0;
         sample.size = static_cast<int32_t>(patched.size());
+    }
+    if (track == Track::Video && settings_.log && settings_.apv) {
+        // Rawr 17U fork: APV LOG frames say unspecified primaries/transfer, as the HEVC SPS rewrite does.
+        // In place in the encoder's output buffer (4 bytes; no copy of a ~4 MB frame).
+        if (apvLogAccessUnitInPlace(const_cast<uint8_t*>(data) + info.offset, static_cast<size_t>(info.size)) == 0 &&
+            !apvLogWarned_) {
+            apvLogWarned_ = true;
+            __android_log_print(ANDROID_LOG_WARN, kTag, "VIDEO_APV_LOG_COLOR not rewritten (no frame header found)");
+        }
     }
     std::lock_guard<std::mutex> lock(muxerMutex_);
     // Each encoder reports its output format before its first sample.
@@ -308,7 +352,8 @@ void NativeAvRecorder::drainVideo() noexcept {
                             snappedPtsUs = lastSnappedVideoPtsUs_ + frameDurUs;
                     }
                     writeSample(Track::Video, data, capacity, info, snappedPtsUs);
-                    const auto frameType = frameTypes_.classify(data + info.offset, static_cast<size_t>(info.size));
+                    const auto frameType = settings_.apv ? HevcFrameTypeParser::Type::I
+                                                         : frameTypes_.classify(data + info.offset, static_cast<size_t>(info.size));
                     std::lock_guard<std::mutex> lock(statsMutex_);
                     if (frameType != HevcFrameTypeParser::Type::Unknown) {
                         const int slot = frameType == HevcFrameTypeParser::Type::I   ? 0

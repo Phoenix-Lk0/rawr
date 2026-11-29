@@ -27,6 +27,7 @@
 #include "jni/DevelopSettingsReader.h"
 #include "jni/SessionEngineApi.h"
 #include "tonemap/ColorRenderProfile.h"
+#include "video/HevcEncoderSetup.h"
 #include "video/VideoEncoderPrewarm.h"
 #include "vulkan/VulkanDispatch.h"
 
@@ -257,6 +258,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreview
     spec.bitrateMode = std::max(bitrateMode, -1);
     spec.maxBFrames = std::max(maxBFrames, -1);
     spec.bitDepth = std::max(bitDepth, 0);
+    // Rawr 17U fork: with APV chosen, the APV encoder is prepared (always, not only with the prewarm property):
+    // starting it at the shutter cost about 10 frames of a 4K60 recording.
+    if (rawrcam::video::apvSelected()) {
+        spec.apv = true;
+        spec.bitrate = static_cast<int>(rawrcam::video::resolvedApvBitrate(spec.width, spec.height, spec.fps));
+    }
     rawrcam::video::VideoEncoderPrewarm::instance().warm(spec);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_releaseVideoEncoderPrewarm(

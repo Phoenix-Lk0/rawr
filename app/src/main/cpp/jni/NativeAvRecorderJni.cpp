@@ -1,8 +1,10 @@
 #include <android/native_window_jni.h>
 #include <jni.h>
 #include <fcntl.h>
+#include <sys/system_properties.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <cstdint>
 #include <exception>
 #include <memory>
@@ -11,6 +13,7 @@
 #include "jni/CaptureGps.h"
 #include "video/MovMuxer.h"
 #include "video/Mp4MetadataPatcher.h"
+#include "video/HevcEncoderSetup.h"
 #include "video/NativeAvRecorder.h"
 
 namespace {
@@ -90,6 +93,11 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_rawr_camera_video_NativeAvEngine_nat
                 location->fixTimeMillis};
         }
         settings.timestampPolicy = static_cast<NativeAvRecorder::TimestampPolicy>(timestampPolicy);
+        // Rawr 17U fork: APV from Settings > Video > Codec, or the test switch setprop debug.rawr.video_codec apv
+        // (HevcEncoderSetup.h). "Maximum" asks for 2.1 Gb/s; debug.rawr.apv_mbps still overrides.
+        settings.apv = rawrcam::video::apvSelected();
+        if (settings.apv)
+            settings.apvBitrate = rawrcam::video::resolvedApvBitrate(settings.width, settings.height, settings.fps);
         auto instance = std::make_unique<NativeAvRecorder>(fd, settings);
         ownsFd = true;
         instance->start();
@@ -99,6 +107,11 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_rawr_camera_video_NativeAvEngine_nat
         if (!env->ExceptionCheck()) throwJava(env, error.what());
         return 0;
     }
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_video_NativeAvEngine_nativeSetCodec(JNIEnv*, jobject,
+                                                                                          jboolean apv, jint apvBppHundredths) {
+    rawrcam::video::setApvChoice(apv, apvBppHundredths);
 }
 
 extern "C" JNIEXPORT jintArray JNICALL

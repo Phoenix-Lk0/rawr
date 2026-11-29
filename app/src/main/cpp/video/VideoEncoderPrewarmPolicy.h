@@ -17,11 +17,13 @@ struct HevcVideoEncoderSpec final {
     int bitrateMode = 0;
     int maxBFrames = 0;
     int bitDepth = 0;
+    // Rawr 17U fork: an APV encoder (HevcEncoderSetup.h prepareApvEncoder) at [bitrate] bits/s.
+    bool apv = false;
 
     [[nodiscard]] bool operator==(const HevcVideoEncoderSpec& other) const noexcept {
         return width == other.width && height == other.height && fps == other.fps && bitrate == other.bitrate &&
                intraFrames == other.intraFrames && bitrateMode == other.bitrateMode &&
-               maxBFrames == other.maxBFrames && bitDepth == other.bitDepth;
+               maxBFrames == other.maxBFrames && bitDepth == other.bitDepth && apv == other.apv;
     }
     [[nodiscard]] bool operator!=(const HevcVideoEncoderSpec& other) const noexcept { return !(*this == other); }
 };
@@ -30,7 +32,8 @@ struct HevcVideoEncoderSpec final {
 // prepares a codec the recorder is going to reject.
 [[nodiscard]] inline bool hevcSpecUsable(const HevcVideoEncoderSpec& spec) noexcept {
     return spec.width > 0 && spec.height > 0 && (spec.width & 1) == 0 && (spec.height & 1) == 0 &&
-           spec.fps >= 1 && spec.fps <= 240 && spec.bitrate >= 1'000'000 && spec.bitrate <= 400'000'000 &&
+           spec.fps >= 1 && spec.fps <= 240 && spec.bitrate >= 1'000'000 &&
+           spec.bitrate <= (spec.apv ? 2'100'000'000 : 400'000'000) &&
            spec.intraFrames >= 1 && spec.intraFrames <= 480 && spec.bitrateMode >= -1 &&
            spec.bitrateMode <= 2 && spec.maxBFrames >= -1 && spec.maxBFrames <= 4 &&
            (spec.bitDepth == 8 || spec.bitDepth == 10);
@@ -40,7 +43,7 @@ struct HevcVideoEncoderSpec final {
     std::ostringstream out;
     out << spec.width << 'x' << spec.height << '@' << spec.fps << "f " << spec.bitrate / 1'000'000 << "Mbps"
         << " depth" << spec.bitDepth << " gop" << spec.intraFrames << " rc" << spec.bitrateMode << " b"
-        << spec.maxBFrames;
+        << spec.maxBFrames << (spec.apv ? " apv" : "");
     return out.str();
 }
 

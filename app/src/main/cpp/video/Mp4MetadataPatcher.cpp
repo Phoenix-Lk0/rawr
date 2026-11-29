@@ -195,6 +195,12 @@ Bytes logSampleDescriptions(const Bytes& data, const Box& parent, unsigned& desc
     for (const auto& child : children) {
         const auto* p = data.data() + child.offset;
         if (video && std::memcmp(child.type, "colr", 4) == 0) continue;
+        if (stsd && std::memcmp(child.type, "apv1", 4) == 0) {
+            // Rawr 17U fork: an APV track already carries its LOG colr from MovMuxer; kept as written.
+            body.insert(body.end(), p, p + child.size);
+            ++descriptions;
+            continue;
+        }
         if (video && std::memcmp(child.type, "hvcC", 4) == 0) {
             putBytes(body, box("hvcC", logHvcc(p + child.header, size_t(child.size - child.header))));
             ++hvcc;
@@ -338,7 +344,7 @@ bool patchMp4DeviceMetadata(int fd, const Mp4DeviceMetadata& metadata, std::stri
         }
         body.insert(body.end(), start, start + child.size);
     }
-    if (metadata.log && !logDescriptions) return fail(error, "LOG MP4 has no HEVC sample description");
+    if (metadata.log && !logDescriptions) return fail(error, "LOG MP4 has no HEVC or APV sample description");
     if (!wroteUdta) putBytes(body, box("udta", ours));
     // A moov-level meta box that is not mdta is left alone.
     if (!hasMeta) putBytes(body, mergedMdta({}));

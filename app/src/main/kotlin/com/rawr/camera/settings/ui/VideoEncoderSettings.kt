@@ -13,6 +13,7 @@ import com.rawr.camera.settings.model.VideoAudioRoute
 import com.rawr.camera.settings.model.VideoAudioSource
 import com.rawr.camera.settings.model.VideoBitrateMode
 import com.rawr.camera.settings.model.VideoEncoderConfig
+import com.rawr.camera.video.VideoCodecSettings
 import com.rawr.camera.video.VideoEncoderCapabilities
 import com.rawr.camera.video.VideoResolutionMode
 
@@ -28,7 +29,7 @@ internal fun VideoEncoderSettings(state: SettingsUiState, dispatch: SettingsDisp
     SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("VideoEncoder")) {
         SettingsGroup(
             title = "Video",
-            description = "HEVC settings apply to the next recording. Some encoders ignore B-frame limits; the recording monitor shows the actual GOP."
+            description = "Encoder settings apply to the next recording. Some HEVC encoders ignore B-frame limits; the recording monitor shows the actual GOP."
         ) {
             SettingsRow(
                 "Aspect ratio",
@@ -42,56 +43,93 @@ internal fun VideoEncoderSettings(state: SettingsUiState, dispatch: SettingsDisp
             )
             if (state.values.videoLogEnabled) SettingsRow("10-bit", value = "Required by LOG")
             else CompactChoiceRow(listOf(10, 8), encoder.bitDepth, { "$it-bit" }) { set(encoder.copy(bitDepth = it)) }
-            SettingDivider()
-            SettingsRow("Bitrate mode")
-            CompactChoiceRow(
-                VideoBitrateMode.entries.filter { it.wireValue in supportedModes || it == encoder.bitrateMode },
-                encoder.bitrateMode,
-                { it.label }
-            ) { set(encoder.copy(bitrateMode = it)) }
-            VideoResolutionMode.entries.forEach { mode ->
+            // Rawr 17U fork: HEVC or APV (VideoCodecSettings), on phones with a hardware APV encoder.
+            val apvSupported = remember { com.rawr.camera.video.VideoCodecSettings.hasHardwareApvEncoder() }
+            val codecs = VideoCodecSettings
+            val apvOn = apvSupported && codecs.codec == VideoCodecSettings.Codec.Apv
+            if (apvSupported) {
                 SettingDivider()
-                StandaloneNumericSliderRow(
-                    identity = "video_bitrate_${mode.name}",
-                    label = "${mode.label} bitrate",
-                    minimum = VideoEncoderConfig.MIN_BITRATE_MBPS.toFloat(),
-                    maximum = maxBitrateMbps.toFloat(),
-                    step = 1f,
-                    decimals = 0,
-                    value = encoder.bitrateMbps(mode).toFloat(),
-                    defaultValue = VideoEncoderConfig().bitrateMbps(mode).toFloat(),
-                    unit = " Mbps",
-                    enabled = encoder.bitrateMode != VideoBitrateMode.Cq
-                ) { set(encoder.withBitrateMbps(mode, it.toInt())) }
-            }
-            SettingDivider()
-            val interval = encoder.keyframeInterval
-            val frames = interval.frames(30)
-            SettingsRow(
-                "I-frame interval",
-                value = if (frames <= 1) "Every frame"
-                else "${if (interval.wireValue == 1) "0.5" else "${interval.wireValue / 2}"} s · ${interval.frames(24)} / $frames frames"
-            )
-            CompactChoiceRow(KeyframeInterval.entries, interval, { it.label }) {
-                set(encoder.copy(keyframeInterval = it))
-            }
-            SettingDivider()
-            if (frames <= 1) SettingsRow("Max B-frames", value = "Off with All-I")
-            else {
                 SettingsRow(
-                    "Max B-frames",
-                    value = if (encoder.maxBFrames < 0) "Auto" else "${encoder.maxBFrames}",
-                    supportingText = if (bFramesProduced == false && encoder.maxBFrames != 0)
-                        "This phone's encoder made no B-frames in your last recording; it records I and P frames only." else null
+                    "Codec",
+                    value = codecs.codec.label,
+                    supportingText = "APV (Advanced Professional Video): 4:2:2 10-bit, every frame a key frame, on this " +
+                        "phone's hardware encoder - for grading and editing. " +
+                        "Files are large (4K60 about 14 GB a minute) and open in DaVinci Resolve, FFmpeg and Klipp."
                 )
-                CompactChoiceRow(
-                    VideoEncoderConfig.MAX_B_FRAME_CHOICES,
-                    encoder.maxBFrames,
-                    { if (it < 0) "Auto" else "$it" }
-                ) { set(encoder.copy(maxBFrames = it)) }
+                CompactChoiceRow(VideoCodecSettings.Codec.entries, codecs.codec, { it.label }) { codecs.setCodec(context, it) }
             }
-            SettingDivider()
-            SettingsRow("GOP at 30 fps", value = VideoEncoderConfig.gopPattern(frames, encoder.maxBFrames))
+            if (apvOn) {
+                SettingDivider()
+                SettingsRow(
+                    "APV bitrate",
+                    value = "4K30 ${codecs.apvMbps(3840, 2160, 30)} · 4K60 ${codecs.apvMbps(3840, 2160, 60)} Mbps",
+                    supportingText = "In bits per pixel per frame, so it follows the size and frame rate (1080p, 4K, " +
+                        "Open Gate). 3.7 is about the rate APV records at through the camera app's encoder; at most " +
+                        "2.1 Gb/s. The encoder uses less when the picture needs less."
+                )
+                StandaloneNumericSliderRow(
+                    identity = "apv_bpp",
+                    label = "Bits per pixel",
+                    minimum = VideoCodecSettings.MIN_BPP,
+                    maximum = VideoCodecSettings.MAX_BPP,
+                    step = 0.1f,
+                    decimals = 1,
+                    value = codecs.apvBpp,
+                    defaultValue = VideoCodecSettings.DEFAULT_BPP,
+                    unit = " bpp"
+                ) { codecs.setApvBpp(context, it) }
+            } else {
+                SettingDivider()
+                SettingsRow("Bitrate mode")
+                CompactChoiceRow(
+                    VideoBitrateMode.entries.filter { it.wireValue in supportedModes || it == encoder.bitrateMode },
+                    encoder.bitrateMode,
+                    { it.label }
+                ) { set(encoder.copy(bitrateMode = it)) }
+                VideoResolutionMode.entries.forEach { mode ->
+                    SettingDivider()
+                    StandaloneNumericSliderRow(
+                        identity = "video_bitrate_${mode.name}",
+                        label = "${mode.label} bitrate",
+                        minimum = VideoEncoderConfig.MIN_BITRATE_MBPS.toFloat(),
+                        maximum = maxBitrateMbps.toFloat(),
+                        step = 1f,
+                        decimals = 0,
+                        value = encoder.bitrateMbps(mode).toFloat(),
+                        defaultValue = VideoEncoderConfig().bitrateMbps(mode).toFloat(),
+                        unit = " Mbps",
+                        enabled = encoder.bitrateMode != VideoBitrateMode.Cq
+                    ) { set(encoder.withBitrateMbps(mode, it.toInt())) }
+                }
+                SettingDivider()
+                val interval = encoder.keyframeInterval
+                val frames = interval.frames(30)
+                SettingsRow(
+                    "I-frame interval",
+                    value = if (frames <= 1) "Every frame"
+                    else "${if (interval.wireValue == 1) "0.5" else "${interval.wireValue / 2}"} s · ${interval.frames(24)} / $frames frames"
+                )
+                CompactChoiceRow(KeyframeInterval.entries, interval, { it.label }) {
+                    set(encoder.copy(keyframeInterval = it))
+                }
+                SettingDivider()
+                if (frames <= 1) SettingsRow("Max B-frames", value = "Off with All-I")
+                else {
+                    SettingsRow(
+                        "Max B-frames",
+                        value = if (encoder.maxBFrames < 0) "Auto" else "${encoder.maxBFrames}",
+                        supportingText = if (bFramesProduced == false && encoder.maxBFrames != 0)
+                            "This phone's encoder made no B-frames in your last recording; it records I and P frames only." else null
+                    )
+                    CompactChoiceRow(
+                        VideoEncoderConfig.MAX_B_FRAME_CHOICES,
+                        encoder.maxBFrames,
+                        { if (it < 0) "Auto" else "$it" }
+                    ) { set(encoder.copy(maxBFrames = it)) }
+                }
+                SettingDivider()
+                SettingsRow("GOP at 30 fps", value = VideoEncoderConfig.gopPattern(frames, encoder.maxBFrames))
+            }
         }
         RecordingDndGroup()
         StabilisationGroup()

@@ -183,21 +183,24 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
             )
             if (priorityStyle != com.rawr.camera.model.PriorityToggleStyle.OFF) {
                 SettingDivider()
-                SettingsRow(
+                // Rawr 17U fork: third-stop values from a menu (iG0Lka asked for 1/320).
+                DropdownChoiceRow(
                     title = "ISO Priority Value",
-                    value = presets.isoLabel(state.values.priorityToggleIso),
-                    testTag = SettingsTestTags.row("Capture", "priority_toggle_iso"),
-                    onClick = { dispatch.invoke(SetPriorityToggleIso(presets.nextIso(state.values.priorityToggleIso))) }
-                )
+                    selected = presets.isoValues.minBy { kotlin.math.abs(kotlin.math.ln(it.toDouble() / state.values.priorityToggleIso.coerceAtLeast(1))) },
+                    values = presets.isoValues,
+                    label = { presets.isoLabel(it) },
+                    testTag = SettingsTestTags.row("Capture", "priority_toggle_iso")
+                ) { dispatch.invoke(SetPriorityToggleIso(it)) }
                 SettingDivider()
-                SettingsRow(
+                DropdownChoiceRow(
                     title = "Shutter Priority Value",
-                    value = presets.shutterLabel(state.values.priorityToggleShutterNs),
-                    testTag = SettingsTestTags.row("Capture", "priority_toggle_shutter"),
-                    onClick = {
-                        dispatch.invoke(SetPriorityToggleShutter(presets.nextShutter(state.values.priorityToggleShutterNs)))
-                    }
-                )
+                    selected = presets.shutterValuesNs.minBy {
+                        kotlin.math.abs(kotlin.math.ln(it.toDouble() / state.values.priorityToggleShutterNs.coerceAtLeast(1L)))
+                    },
+                    values = presets.shutterValuesNs,
+                    label = { presets.shutterLabel(it) },
+                    testTag = SettingsTestTags.row("Capture", "priority_toggle_shutter")
+                ) { dispatch.invoke(SetPriorityToggleShutter(it)) }
             }
             SettingDivider()
             SettingsSwitchRow(

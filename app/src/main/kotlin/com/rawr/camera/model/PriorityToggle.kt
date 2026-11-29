@@ -23,9 +23,12 @@ enum class PriorityToggleStyle(val id: String, val label: String) {
 object PriorityTogglePresets {
     const val DEFAULT_ISO = 50
     const val DEFAULT_SHUTTER_NS = 1_000_000L  // 1/1000 s
-    val isoValues = listOf(50, 100, 200, 400, 800, 1600, 3200, 6400)
-    val shutterValuesNs = listOf(125_000L, 250_000L, 500_000L, 1_000_000L, 2_000_000L, 4_000_000L, 8_000_000L, 16_666_667L,
-        33_333_333L)
+    // Third stops (iG0Lka asked for 1/320): the usual marked values, from a menu in Settings.
+    val isoValues = listOf(50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500,
+        3200, 4000, 5000, 6400)
+    val shutterDenominators = listOf(8000, 6400, 5000, 4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500, 400, 320,
+        250, 200, 160, 125, 100, 80, 60, 50, 40, 30)
+    val shutterValuesNs = shutterDenominators.map { 1_000_000_000L / it }
 
     fun nextIso(value: Int): Int = isoValues[(isoValues.indexOfNearest(value.toDouble()) { it.toDouble() } + 1) % isoValues.size]
     fun nextShutter(ns: Long): Long =

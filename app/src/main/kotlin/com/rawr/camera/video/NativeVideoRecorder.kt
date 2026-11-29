@@ -212,6 +212,8 @@ class NativeVideoRecorder(private val context: Context, private val preview: Raw
             index = File(recoveryRoot, "$stem.idx")
             metadataGamut = request.logProfile?.gamut?.label ?: "Rec.709 / sRGB"
             metadataTransfer = request.logProfile?.transfer?.label ?: if (request.rec709) "BT.709" else "sRGB"
+            // Rawr 17U fork: HEVC or APV (Settings > Video > Codec).
+            engine.nativeSetCodec(VideoCodecSettings.apv(), VideoCodecSettings.apvBppHundredths())
             handle = engine.nativeStart(fd, request.width, request.height, fps,
                 request.bitrate, request.intraFrames, rotation, request.bitrateMode, request.maxBFrames,
                 request.audioChannels, request.audioBitrate, request.audio.preset, request.audio.deviceId(context),

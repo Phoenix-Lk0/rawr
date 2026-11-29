@@ -52,6 +52,28 @@ real LOFIC gain: the lens refuses the shot and says so.
   and merged, like the tele's 200>25: faster merges and half-size DNGs; the viewfinder is the 1x 50MP's. New photo
   output **Half (25 MP)** in the lens editor (Bayer photo streams only). Checked on the 17U.
 
+### APV video (Xiaomi 17 Ultra)
+
+- **Settings > Video > Codec: HEVC or APV** (shown on phones with a hardware APV encoder). APV (Advanced Professional
+  Video, RFC 9924) records 4:2:2 10-bit, every frame a key frame, on the phone's hardware encoder
+  (c2.qti.apv.encoder on the 17 Ultra), through the same image pipeline, audio, stabilisation data and recovery of
+  interrupted recordings as HEVC. Files are MP4 ('apv1') and open in DaVinci Resolve, FFmpeg and Klipp.
+- **APV bitrate** in bits per pixel per frame (1.0 to 6.0, 3.7 by default), so one value suits 1080p, 4K and Open
+  Gate at any frame rate; the row shows what it gives at 4K30 and 4K60 (3.7: about 0.92 and 1.84 Gb/s), at most
+  2.1 Gb/s. Files are large: 4K60 at 3.7 is about 13 GB a minute.
+- LOG in APV is signalled like LOG in HEVC: colour primaries and transfer "unspecified" in every frame and in the
+  codec record, the LOG profile in Rawr's metadata.
+- The APV encoder is prepared while you frame in Video, so recording starts without dropped frames.
+- Checked on the 17U: 4K30, 4K60 and Open Gate 60 (3408x2560) in LOG; 1 minute of 4K60 at 59.94 fps with no frames
+  dropped by Rawr.
+- The encoder prepared for Open Gate above 30 fps now has the recording's size (it was sized for 30 fps and never
+  used).
+
+### S/I Toggle
+
+- **ISO Priority Value** and **Shutter Priority Value** are menus in third stops (ISO 50 to 6400; 1/8000 to 1/30, with
+  1/320, 1/640 and so on) instead of a tap that cycled through full stops (asked for by iG0Lka).
+
 ### Photography Kit grip
 
 Thanks to apos-fandango (Rawr X14U) for the grip's USB reading.
