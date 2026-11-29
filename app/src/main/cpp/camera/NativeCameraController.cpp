@@ -1456,6 +1456,15 @@ struct NativeCameraController::Impl final : CameraEventSink {
             const int64_t candidate = sensorBootMs - suspendSkewMs;
             if (candidate > 0 && candidate <= now) frameStartMs = candidate;
         }
+        // Rawr 17U fork: the 17U calls back at the end of a 30 s frame with a timestamp ~4 s before the callback (not
+        // the exposure start): the ring then added another exposure and counted ~25 s past the photo. A callback a
+        // whole exposure (or more) after the submit means the frame is over: it cannot have started later than
+        // one exposure before now. The burst's first frame only (later ones start an exposure or more after it).
+        if (const int64_t submitAtMs = longExposureSubmitMs.load(std::memory_order_relaxed);
+            submitAtMs > 0 && now - submitAtMs >= longExposureNs.load(std::memory_order_relaxed) / 1000000 &&
+            longExposureStartsLeft.load(std::memory_order_relaxed) >= longExposureCount.load(std::memory_order_relaxed))
+            frameStartMs = std::max(submitAtMs,
+                                    std::min(frameStartMs, now - longExposureNs.load(std::memory_order_relaxed) / 1000000));
         // Ring start stays at the press (first submit wins); only correct the
         // total to submit-to-true-end. The end is set on the last start of a
         // burst (see StartsLeft below).
@@ -1487,6 +1496,13 @@ struct NativeCameraController::Impl final : CameraEventSink {
         }
         if (framesLeft <= 1)
             longExposureEndMs.store(frameStartMs + frameMs + kReadoutMarginMs, std::memory_order_relaxed);
+        // Rawr 17U fork: the ring's timing per long frame (the 17U's 30 s shot finished while the ring still counted).
+        diag("CAMERA_LONG_EXPOSURE_STARTED tag=" + std::to_string(tag) + " callbackAfterSubmitMs=" +
+             std::to_string(submitMs > 0 ? now - submitMs : -1) + " startAfterSubmitMs=" +
+             std::to_string(submitMs > 0 ? frameStartMs - submitMs : -1) + " fromSensor=" +
+             std::string(frameStartMs != now ? "1" : "0") + " ringTotalMs=" +
+             std::to_string(longExposureTotalMs.load(std::memory_order_relaxed)) + " framesLeft=" +
+             std::to_string(framesLeft));
     }
     void cameraCaptureFailed(uint64_t callbackGeneration, int64_t frameNumber) override {
         // Set once at construction; the receiver checks the generation.
