@@ -112,6 +112,7 @@ fun CaptureRoute(
         onDeviceRotationChanged = {
             previewCoordinator.setCaptureDeviceRotationDegrees(it)
             deviceRotationDegrees = it
+            DeviceLandscapeSide.rotationDegrees = it
         }
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalAuxSensors provides auxSensors) {
