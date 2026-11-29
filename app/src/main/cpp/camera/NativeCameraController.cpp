@@ -2274,6 +2274,35 @@ struct NativeCameraController::Impl final : CameraEventSink {
              " shutterNs=" + std::to_string(control.requestedExposureTimeNs));
         submitRepeatingLocked();
     }
+    // Rawr 17U fork: RAW video's monitor surface (CameraDeviceSession::setMonitorWindow). A new window (or none) needs
+    // a new session; the old window is released once the session no longer uses it. Takes ownership of [window].
+    void setRawVideoMonitorValue(ANativeWindow* window) {
+        std::unique_lock<std::mutex> lock(mutex);
+        ANativeWindow* old = deviceSession.monitorWindow();
+        if (window == old) {
+            if (window) ANativeWindow_release(window);
+            return;
+        }
+        deviceSession.setMonitorWindow(window);
+        diag(std::string("CAMERA_RAW_VIDEO_MONITOR window=") + (window ? "set" : "none") + " restart=" +
+             (active && !starting ? "1" : "0"));
+        if (active && !starting) {
+            active = false;
+            if (!retireSessionLocked(lock, kStopRetireTimeout, "CAMERA_RAW_VIDEO_MONITOR_RESTART"))
+                forceRetireSessionLocked(lock, "CAMERA_RAW_VIDEO_MONITOR_RESTART");
+            teardownCameraResourcesLocked(lock);
+            active = true;
+            startLocked(lock);
+        }
+        if (old) ANativeWindow_release(old);
+    }
+    bool setRawVideoMonitorActiveValue(bool on) {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!deviceSession.setMonitorTargeted(on, [this](const std::string& line) { diag(line); })) return false;
+        (void)submitRepeatingLocked();
+        return true;
+    }
+
     bool setRecordingFpsValue(int fps) {
         std::lock_guard<std::mutex> lock(mutex);
         if (fps == 0) {
@@ -2767,6 +2796,8 @@ void NativeCameraController::setAePriorityDisabled(bool disabled) { impl_->setAe
 void NativeCameraController::setVideoMode(bool video, int fps) { impl_->setVideoModeValue(video, fps); }
 void NativeCameraController::setShutterAngleDegrees(double degrees) { impl_->setShutterAngle(degrees); }
 void NativeCameraController::tickControls(int64_t nowMs) { impl_->tickControls(nowMs); }
+void NativeCameraController::setRawVideoMonitor(ANativeWindow* window) { impl_->setRawVideoMonitorValue(window); }
+bool NativeCameraController::setRawVideoMonitorActive(bool on) { return impl_->setRawVideoMonitorActiveValue(on); }
 bool NativeCameraController::setRecordingFps(int fps) {
     // Camera route/DCG setup can expose control capabilities before the first
     // repeating request is accepted. Retry a bounded number of times without

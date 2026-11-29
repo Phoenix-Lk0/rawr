@@ -225,6 +225,8 @@ internal class CaptureSettingsSync(
      * polling it for a few seconds, and gives up once Video is left.
      */
     private fun prewarmVideoEncoder(resolution: VideoResolutionMode) {
+        // Rawr 17U fork: RAW video uses no encoder (Settings > Video > Codec: RAW).
+        if (com.rawr.camera.video.VideoCodecSettings.codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw) return
         // Rawr 17U fork: the native side prepares an APV encoder instead when APV is chosen (Settings > Video > Codec).
         com.rawr.camera.video.NativeAvEngine().nativeSetCodec(
             com.rawr.camera.video.VideoCodecSettings.apv(), com.rawr.camera.video.VideoCodecSettings.apvBppHundredths()

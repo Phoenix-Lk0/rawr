@@ -174,10 +174,12 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
             val presets = com.rawr.camera.model.PriorityTogglePresets
             SettingsRow(
                 title = "S/I Toggle",
-                value = priorityStyle.label,
+                value = priorityStyle.label + if (priorityStyle != com.rawr.camera.model.PriorityToggleStyle.OFF &&
+                    !state.values.rawrAe.enabled) " - shows only where the camera has S/I priority itself (else: Auto Exposure Rawr)" else "",
                 supportingText = "One tap switches between ISO priority (static scenes) and shutter priority (motion), each " +
                     "with the value below. Top bar: a button next to the timer (long press: back to Auto). Exposure cell: " +
-                    "an S or I tab on the fixed cell. Photo mode only.",
+                    "an S or I tab on the fixed cell. Photo mode only. On phones whose camera has no shutter or ISO " +
+                    "priority of its own (the 14 Ultra) it needs Auto Exposure: Rawr.",
                 testTag = SettingsTestTags.row("Capture", "priority_toggle_style"),
                 onClick = { dispatch.invoke(SetPriorityToggleStyle(priorityStyle.next().id)) }
             )

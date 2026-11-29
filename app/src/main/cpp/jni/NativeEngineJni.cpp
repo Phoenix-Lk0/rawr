@@ -1,5 +1,6 @@
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
+#include <android/native_window_jni.h>
 #include <sys/system_properties.h>
 #include <tonemap/TonemapMath.h>
 
@@ -309,6 +310,16 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_rawr_camera_integration_NativePre
                                                                                                            jlong h,
                                                                                                            jint fps) {
     return rawrcam::session::setRecordingFps(handle(h), fps) ? JNI_TRUE : JNI_FALSE;
+}
+// Rawr 17U fork: RAW video's monitor surface (the app's SurfaceView, sized to a camera output size); null removes it.
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setRawVideoMonitor(
+    JNIEnv* env, jobject, jlong h, jobject surface) {
+    ANativeWindow* window = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+    rawrcam::session::setRawVideoMonitor(handle(h), window);
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setRawVideoMonitorActive(
+    JNIEnv*, jobject, jlong h, jboolean on) {
+    return rawrcam::session::setRawVideoMonitorActive(handle(h), on == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setScopeDeviceRotationDegrees(
     JNIEnv*, jobject, jlong h, jint rotation) {

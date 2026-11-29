@@ -83,6 +83,9 @@ struct CameraControlCapabilities {
     // Same above 30 fps (image.cropEdgesHighFps, max with cropEdges): Open Gate at 60 fps.
     int32_t keptWidthHighFps = 0;
     int32_t keptHeightHighFps = 0;
+    // Rawr 17U fork: the row past the last image row (the HAL pads the bottom; above 30 fps more), for RAW video.
+    int32_t keptRowsEnd = 0;
+    int32_t keptRowsEndHighFps = 0;
     // Active camera profile and its UI lenses as (lensId, label).
     std::string cameraProfileId;
     std::vector<std::pair<std::string, std::string>> profileLenses;

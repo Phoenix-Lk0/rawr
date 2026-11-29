@@ -363,6 +363,19 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
         if (synchronized(this) { closed }) false else native.setRecordingFps(nativeHandle, fps)
     }.get()
 
+    /** Rawr 17U fork: RAW video's monitor surface; a change restarts the camera session ([wait]: until it has). */
+    fun setRawVideoMonitor(surface: android.view.Surface?, wait: Boolean) {
+        val task = cameraWorker.submit {
+            if (!synchronized(this) { closed }) native.setRawVideoMonitor(nativeHandle, surface)
+        }
+        if (wait) task.get()
+    }
+
+    /** Rawr 17U fork: the camera fills the monitor surface (while a RAW recording runs). */
+    fun setRawVideoMonitorActive(on: Boolean): Boolean = cameraWorker.submit<Boolean> {
+        if (synchronized(this) { closed }) false else native.setRawVideoMonitorActive(nativeHandle, on)
+    }.get()
+
     fun endVideoFps() {
         cameraWorker.submit {
             if (!synchronized(this) { closed }) native.setRecordingFps(nativeHandle, 0)

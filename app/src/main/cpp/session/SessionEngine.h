@@ -65,6 +65,8 @@ class SessionEngine {
     // [halve]: 2x smaller after the aspect crop (1080p with the phone upright).
     // Video mode above 30 fps: frame inside the high-fps sensor mode's image area.
     void setVideoHighFps(bool high);
+    /** Rawr 17U fork: the RAW codec is chosen (its monitor is set): the viewfinder shows the whole image area. */
+    void setVideoRawFrame(bool raw);
     void setVideoPreviewCropOut(uint32_t width, uint32_t height, uint32_t aspectNum = 0, uint32_t aspectDen = 0,
                                 bool halve = false);
     // Keeps the recording processing for this size (0x0 = full RAW, Open
@@ -316,6 +318,7 @@ class SessionEngine {
     uint32_t videoAspectDen_ = 0;
     bool videoCropHalve_ = false;
     bool videoHighFps_ = false;  // mu_
+    bool videoRawFrame_ = false;  // mu_
     void applyVideoCropLocked();
     // Base frame (0x0 = the image area) with the aspect crop applied.
     void videoFrameLocked(uint32_t& width, uint32_t& height) const;

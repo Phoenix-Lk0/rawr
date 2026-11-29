@@ -188,6 +188,9 @@ class NativeCameraController {
     void setVideoMode(bool video, int fps);
     void setShutterAngleDegrees(double degrees);
     bool setRecordingFps(int fps);
+    // Rawr 17U fork: RAW video's monitor surface (owned from here; nullptr removes it) and whether it is targeted.
+    void setRawVideoMonitor(ANativeWindow* window);
+    bool setRawVideoMonitorActive(bool on);
     // Diagnostic mirror of the SessionEngine ingress toggle so SELECTION logs
     // the effective per-session value. CameraSessionPolicy owns restarts.
     void setExperimentalZeroCopyEnabled(bool enabled);

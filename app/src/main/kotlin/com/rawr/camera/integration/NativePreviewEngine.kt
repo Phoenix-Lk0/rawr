@@ -47,6 +47,9 @@ class NativePreviewEngine {
         waveletDenoiseStrength: Float, waveletDenoiseDetail: Float,
         waveletDenoiseLuma: Float, waveletDenoiseScales: Int, distortionEnabled: Boolean)
     external fun setRecordingFps(handle: Long, fps: Int): Boolean
+    /** Rawr 17U fork: RAW video's monitor surface (a SurfaceView sized to a camera output size); null removes it. */
+    external fun setRawVideoMonitor(handle: Long, surface: android.view.Surface?)
+    external fun setRawVideoMonitorActive(handle: Long, on: Boolean): Boolean
 
     external fun setScopeDeviceRotationDegrees(handle: Long, deviceRotationDegrees: Int)
 
