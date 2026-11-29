@@ -128,7 +128,10 @@ internal class CaptureSettingsSync(
         }
         // Film simulation is a photo look; the Video viewfinder must not apply it.
         syncSetting({ it.filmSimEnabled && !it.isVideo }) { previewCoordinator.setFilmSim(it) }
-        syncSetting({ it.viewfinderDivisor }) { previewCoordinator.setViewfinderDivisor(it) }
+        // Rawr 17U fork: Photo and Video each keep their own viewfinder resolution.
+        syncSetting({ if (it.isVideo) it.videoViewfinderDivisor else it.viewfinderDivisor }) {
+            previewCoordinator.setViewfinderDivisor(it)
+        }
         syncSetting({ it.filmSimLook }) { look ->
             previewCoordinator.setFilmSimLook(look.toFloatArray(), look.toIntArray())
         }
