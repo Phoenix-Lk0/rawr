@@ -37,7 +37,7 @@
 - Lens setup (50 MP, 200 MP tele, vendor keys, merge limits) is built into the APK. If you restored an older
   backup or edited lenses, use **Settings > Lenses > Reset to device default** (bottom of the list) to get the current profile.
 - Optional recommended settings: [`presets/Rawr17U-recommended.zip`](presets/Rawr17U-recommended.zip). Import it
-  with **Settings > System > About > Backup > Import Backup**. It holds settings only (no lens profiles):
+  with **Settings > System > Backup & restore > Import Backup**. It holds settings only (no lens profiles):
   - Multiframe on (Rexture, 17 frames, Chroma Denoise on)
   - RAWR look contrast +61, capture sharpening Medium
   - Highlight recovery off, distortion correction off, AgX preset Default
@@ -77,6 +77,12 @@ Rawr: Ed's #N)*, with the pull request it came in. Entry by entry, with how each
   in the viewfinder, like 16:9 video.
 - **Padded raw edges** dropped per lens (`image.cropEdges`), for stills and the viewfinder. *(Already in
   Rawr: Ed's #150.)*
+- **1x 50>25:** the main camera's 50 MP photo resampled to 25 MP (5792x4344) before it is stored and merged,
+  like the tele's 200>25: faster merges and half-size DNGs (photo output **Half (25 MP)** in the lens editor).
+- **LOFIC on the main camera** (needs Anton Tretiakov's X17U LOFIC RAW root module; from his specification and
+  demo app): a **1x LOFIC** lens (Settings > Photo > Capture > LOFIC Lens, off by default) whose photo merges the
+  LOFIC Long and Short of one frame into a float DNG and a JPEG through the Renderer, with adaptive exposure for
+  the Short's headroom, and a separate **LOFIC Camera** screen with his three setups.
 
 **Lenses and controls**
 - One lens button per focal length (0.6x, 1x, tele) with a
@@ -98,8 +104,14 @@ Rawr: Ed's #N)*, with the pull request it came in. Entry by entry, with how each
 - **Exposure memory** (Settings > Viewfinder & controls > Control Style): **Per camera**, each lens keeps its own exposure mode,
   ISO, shutter, EV and WB, or **Shared**, one set for every lens (focus stays per lens).
 - **S/I Toggle** (Settings > Photo > Capture, off by default): one tap switches between ISO priority and shutter
-  priority, each entered with its saved value (ISO 50 and 1/1000 s by default), from a top-bar button (long press:
-  Auto) or an S / I tab on the fixed exposure cell (S⇄I on the shutter cell in Auto). Asked for by @iG0Lka_ru.
+  priority, each entered with its saved value (ISO 50 and 1/1000 s by default; menus in third stops, ISO 50-6400
+  and 1/8000-1/30), from a top-bar button (long press: Auto) or an S / I tab on the fixed exposure cell (S⇄I on the
+  shutter cell in Auto). Asked for by @iG0Lka_ru.
+- **Xiaomi Photography Kit grip:** read over USB while the viewfinder is open (the grip's USB reading thanks to
+  apos-fandango's Rawr X14U): the dial turns both ways (EV by default), the red button records, a long shutter
+  press no longer opens the system camera, and the zoom lever moves the tele's optics or changes lens. Settings
+  > Viewfinder & controls > Photography Kit (also on the settings home once a grip has been attached) chooses
+  what the dial, lever, red button and half press do. Without USB permission the shutter and lever work as keys.
 - Each lens can keep its own frame count, look, tone and film.
 - Manual ISO shows the standard numbers on the third stops (80, 160, 320, 640, 1250 instead of 79, 159,
   317, 635, 1270).
@@ -151,7 +163,7 @@ Rawr: Ed's #N)*, with the pull request it came in. Entry by entry, with how each
 - **Settings by intent:** Photo, Look, RAW development, Video, Viewfinder & controls, Lenses, System, with a
   **search** whose index is generated at build time from the settings pages (a result opens its page with
   the setting highlighted). The lens editor keeps the basics on the lens page and the sensor tuning under
-  Advanced.
+  Advanced. Backup & restore has its own page under System.
 
 **White balance**
 - **WB strip** (portrait): PICK, AUTO, MANUAL, the camera's presets, SENSOR and the TEMP / TINT rails in a
@@ -173,6 +185,12 @@ Rawr: Ed's #N)*, with the pull request it came in. Entry by entry, with how each
 - **4K60 10-bit without dropped frames:** a fast path that demosaics, shades, white-balances, applies the
   look and writes P010/NV12 for the encoder in one GPU pass (0 dropped frames over 3 minutes, phone at
   ~4-5 W instead of ~8-12 W), with the encoder fed straight from the GPU.
+- **APV** (Settings > Video > Codec, on phones with a hardware APV encoder): Advanced Professional Video
+  (RFC 9924), 4:2:2 10-bit, every frame a key frame, on the phone's hardware encoder, through the same
+  pipeline, audio, metadata and recovery as HEVC; MP4 files that open in DaVinci Resolve, FFmpeg and Klipp.
+  The bitrate is set in bits per pixel per frame (3.7 by default: about 1.84 Gb/s at 4K60), at most 2.1 Gb/s;
+  LOG is signalled as in HEVC. The encoder is prepared while framing: 4K60 LOG at 59.94 fps over a minute on
+  the 17U.
 - **60 fps sensor modes:** the blank rows they pad are left out of the viewfinder, metering and recording
   (`image.cropEdgesHighFps`), on the rear lenses and the front camera. *(Already in Rawr: Ed's #150.)*
 - **Open Gate** at 60 fps records 3408x2560 (4:3), the same box as the viewfinder; 4096x3072 at 30 fps.
@@ -204,8 +222,8 @@ Rawr: Ed's #N)*, with the pull request it came in. Entry by entry, with how each
   Ed's #150)*.
 - The HEVC encoder prepared before the shutter and split YUV drop counters (#7, #8), the sensor mode behind a
   lens's fps ceiling named in the log (#9), the native build on a Windows host (#13). On the 17 Ultra they change
-  nothing by default (`debug.rawr.video_encoder_prewarm=1` and `debug.rawr.gles_bridge=1` turn the prewarm and
-  the bridge on).
+  nothing by default for HEVC (`debug.rawr.video_encoder_prewarm=1` and `debug.rawr.gles_bridge=1` turn the
+  prewarm and the bridge on); the APV encoder always uses the prewarm.
 
 **Renderer**
 - Sensor CFA (RAW tab): Auto finds a Quad Bayer block mosaic tagged as Bayer (for example 50 MP Xiaomi 15

@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Rawr 17U fork: release notes = the tag message's first line, then the CHANGELOG.md section of this version
 ("## <name>", unwrapped so GitHub does not break lines mid-sentence), then .github/release-footer.md.
-Usage: release_notes.py <name> <tag message file> > notes.md"""
+A section heading also matches when it starts with <name> and a space ("## Unreleased (on the debug build ...)").
+Usage: release_notes.py <name> <tag message file> [--no-footer] > notes.md
+The debug build (debug.yml) uses: release_notes.py Unreleased <header file> --no-footer"""
 import re
 import sys
 
 name, tag_msg_file = sys.argv[1], sys.argv[2]
+footer = "--no-footer" not in sys.argv[3:]
 tag_msg = open(tag_msg_file, encoding="utf-8").read().strip()
 summary = tag_msg.splitlines()[0] if tag_msg else ""
 
@@ -14,7 +17,8 @@ for line in open("CHANGELOG.md", encoding="utf-8").read().splitlines():
     if line.startswith("## "):
         if inside:
             break
-        inside = line[3:].strip() == name
+        heading = line[3:].strip()
+        inside = heading == name or heading.startswith(name + " ")
         continue
     if inside:
         section.append(line)
@@ -38,5 +42,6 @@ elif len(tag_msg.splitlines()) > 1:
     parts.append(tag_msg)  # no CHANGELOG section: the whole tag message, as before
 else:
     sys.stderr.write(f"warning: no CHANGELOG.md section '## {name}'\n")
-parts.append(open(".github/release-footer.md", encoding="utf-8").read().strip())
+if footer:
+    parts.append(open(".github/release-footer.md", encoding="utf-8").read().strip())
 print("\n\n".join(parts))
