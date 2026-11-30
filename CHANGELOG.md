@@ -4,13 +4,21 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
-## Unreleased (on the `debug` build, not in a release yet)
+## 0.5.1-17u.20
+
+The capture screen redesign (portrait, held sideways, recording), the LOFIC lens's own exposure and multi-frame
+stacking, digital zoom, zoom like the stock camera (Photography Kit, Leitzphone ring, while recording), the video
+codec in the top bar, and the fixes below. Checked on the Xiaomi 17 Ultra. No sync with Ed's main (still up to #169;
+his #170 comes next).
 
 ### LOFIC lens: its own exposure, four frames stacked, the merged picture in the viewfinder, a stripe fix
 
 For the **1x LOFIC** lens (needs Anton Tretiakov's X17U LOFIC RAW root module; from his specification and his
 feedback on the first version: auto exposure, merge point, multi-frame). Anton thanks JohnTheFarmer for MTM (Mod Tile Manager),
 which sped up the module's development. Measured and checked on a Xiaomi 17 Ultra, 29-30 Nov.
+
+**Tested on xiaomi.eu HyperOS builds 309 and 312 only.** Users on other builds (HyperOS 4 among them) report that
+LOFIC does not work there: on builds other than these it may not work.
 
 - **Measurements** the rest is built on (ISO 50-800): black levels Long 1024 / Short 64; Long read noise 0.88 DN at
   ISO 50 to 7.56 DN at ISO 800 (about 0.45 + 0.45 x gain, gain = ISO / 50); Short read noise 0.72 DN at every ISO (its
