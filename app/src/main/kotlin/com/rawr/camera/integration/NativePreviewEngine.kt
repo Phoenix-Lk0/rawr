@@ -35,6 +35,8 @@ class NativePreviewEngine {
     external fun setPhotoAspect(num: Int, den: Int)
     /** Rawr 17U fork: how long a tap's focus holds in continuous AF (ms; 0 = until the next tap). Thread-safe. */
     external fun setTapFocusHold(holdMs: Int)
+    /** Rawr 17U fork: digital zoom for the viewfinder and the next shutters (1 = none). Thread-safe. */
+    external fun setDigitalZoom(zoom: Float)
     external fun setVideoPreviewCrop(handle: Long, width: Int, height: Int, aspectNum: Int, aspectDen: Int, halve: Boolean)
     external fun prewarmVideo(handle: Long, width: Int, height: Int, bitDepth: Int)
     external fun releaseVideoProcessing(handle: Long)

@@ -220,6 +220,16 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
                 testTag = SettingsTestTags.row("Capture", "tap_focus_hold")
             ) { com.rawr.camera.settings.model.TapFocusSettings.update(it) }
             SettingDivider()
+            // Rawr 17U fork: digital zoom, GCam style (DigitalZoomSettings).
+            androidx.compose.runtime.LaunchedEffect(Unit) { com.rawr.camera.settings.model.DigitalZoomSettings.load(context) }
+            val pinchZoom by com.rawr.camera.settings.model.DigitalZoomSettings.enabled.collectAsState()
+            SettingsSwitchRow(
+                title = "Pinch to zoom",
+                checked = pinchZoom,
+                supportingText = "Digital zoom up to 16x on the lens in use: viewfinder, JPEG and HEVC / APV video. The DNG and RAW video stay the whole frame",
+                testTag = SettingsTestTags.row("Capture", "pinch_zoom")
+            ) { com.rawr.camera.settings.model.DigitalZoomSettings.setEnabled(it) }
+            SettingDivider()
             SettingsSwitchRow(
                 title = "Location Tagging",
                 checked = state.values.locationTagging && locationGranted,

@@ -47,6 +47,9 @@ struct JpegCaptureContext {
     // crops the JPEG (and its gain map) to it; the DNG is never cropped.
     std::uint32_t aspectNum = 0;
     std::uint32_t aspectDen = 0;
+    // Rawr 17U fork: digital zoom at the shutter (camera/DigitalZoom.h); 1 = none. Cropped after the aspect, then
+    // scaled back to the size the aspect left.
+    float digitalZoom = 1.0f;
     ChromaSubsampling subsampling = ChromaSubsampling::Yuv420;
     rawrcam::color::UltraHdrParams ultraHdr;
     std::string rendererDisplayName;

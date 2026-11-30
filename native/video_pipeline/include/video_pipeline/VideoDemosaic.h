@@ -22,8 +22,10 @@ class VideoDemosaic final {
     static constexpr uint32_t kFramesInFlight = 3;
 
     // allowResample: the fractional reduction (VideoCrop.h videoResampleRect) may replace the 1:1 crop.
+    // zoom (Rawr 17U fork): digital zoom of the recording (VideoCrop.h videoZoomRect); 1 = none.
     VideoDemosaic(const rawr::vk::GpuContext& context, uint32_t rawWidth, uint32_t rawHeight, uint32_t outputWidth,
-                  uint32_t outputHeight, const VideoKeptArea& kept = {}, bool allowResample = false);
+                  uint32_t outputHeight, const VideoKeptArea& kept = {}, bool allowResample = false,
+                  float zoom = 1.0f);
     ~VideoDemosaic();
     VideoDemosaic(const VideoDemosaic&) = delete;
     VideoDemosaic& operator=(const VideoDemosaic&) = delete;

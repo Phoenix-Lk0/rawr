@@ -3,6 +3,7 @@
 #include <android/native_window_jni.h>
 #include <sys/system_properties.h>
 #include <tonemap/TonemapMath.h>
+#include "camera/DigitalZoom.h"
 
 #include <algorithm>
 #include <atomic>
@@ -144,6 +145,7 @@ rawrcam::encoding::dng::DngCaptureContext makeDngContext(jint fd, jint rotation,
     rawrcam::encoding::dng::DngCaptureContext out{};
     out.outputFd = rawrcam::encoding::OutputFd(fd);
     out.deviceRotationDegrees = rotation;
+    out.digitalZoom = rawrcam::camera::currentDigitalZoom();
     out.wallClockUnixMillis = wallClockMillis;
     out.utcOffsetMinutes = utcOffsetMinutes;
     out.deviceMake = std::move(make);
@@ -186,6 +188,7 @@ void fillJpegContext(JNIEnv* env, rawrcam::capture::JpegCaptureRequest& jpeg, ji
     jpeg.output.quality = quality;
     jpeg.output.aspectNum = gPhotoAspectNum.load(std::memory_order_relaxed);
     jpeg.output.aspectDen = gPhotoAspectDen.load(std::memory_order_relaxed);
+    jpeg.output.digitalZoom = rawrcam::camera::currentDigitalZoom();
     jpeg.develop = rawrcam::jni::readCaptureDevelopSettings(
         {pipelineDiagnosticsEnabled, colorRenderProfile, jString(env, importedLutProfileId), dualAutoContrast,
          dualContrastPercent, fccSteps, defringeEnabled, defringeStrength, defringeEdgeThreshold, defringeLumaFloor,
@@ -206,6 +209,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreview
     const bool valid = num > 0 && den > 0;
     gPhotoAspectNum.store(valid ? static_cast<uint32_t>(num) : 0u, std::memory_order_relaxed);
     gPhotoAspectDen.store(valid ? static_cast<uint32_t>(den) : 0u, std::memory_order_relaxed);
+}
+// Rawr 17U fork: digital zoom for the viewfinder and the next shutters (camera/DigitalZoom.h). Thread-safe.
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setDigitalZoom(JNIEnv*, jobject,
+                                                                                                     jfloat zoom) {
+    rawrcam::camera::digitalZoomSetting().store(zoom, std::memory_order_relaxed);
 }
 // Rawr 17U fork: Settings > Capture > Tap focus holds for (ms; 0 = until the next tap). From apos-fandango's X14U (dd8556fa).
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setTapFocusHold(JNIEnv*, jobject,

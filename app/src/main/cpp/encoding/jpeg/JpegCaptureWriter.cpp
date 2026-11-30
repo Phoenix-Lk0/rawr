@@ -244,6 +244,17 @@ bool JpegCaptureWriter::start(std::uint64_t requestId, const void* rgba8, std::s
             height = crop.height;
         }
     }
+    if (context.digitalZoom > 1.001f) {
+        // Rawr 17U fork: digital zoom - the centre window, scaled back to the size the aspect left (GCam style).
+        const auto crop = zoomCrop(width, height, context.digitalZoom);
+        const auto window = cropPlanes(pixels, width, height, 1, crop);
+        aspectPixels = resizePlanes(window.data(), crop.width, crop.height, 1, width, height);
+        pixels = aspectPixels.data();
+        context.digitalZoomRatio = std::array<std::uint32_t, 2>{std::uint32_t(std::lround(context.digitalZoom * 100.0f)), 100u};
+        __android_log_print(ANDROID_LOG_INFO, "RawrCamNative", "JPEG_DIGITAL_ZOOM requestId=%llu zoom=%.2f %ux%u of %ux%u",
+                            (unsigned long long)requestId, double(context.digitalZoom), crop.width, crop.height, width,
+                            height);
+    }
     try {
         worker_ = std::thread([this, requestId, pixels, width, height, aspectPixels = std::move(aspectPixels),
                                context = std::move(context)]() mutable {
@@ -427,6 +438,22 @@ bool JpegCaptureWriter::startUltraHdr(std::uint64_t requestId, const void* rgba8
             mapWidth = mapCrop.width;
             mapHeight = mapCrop.height;
         }
+    }
+    if (context.digitalZoom > 1.001f) {
+        // Rawr 17U fork: digital zoom, the image and its gain map alike (see the SDR path).
+        const std::uint32_t mapPlanes = hasCaptureColor ? 2u : 1u;
+        const auto crop = zoomCrop(width, height, context.digitalZoom);
+        const auto mapCrop = scaledCrop(crop, width, height, mapWidth, mapHeight);
+        const auto window = cropPlanes(pixels, width, height, 1, crop);
+        aspectPixels = resizePlanes(window.data(), crop.width, crop.height, 1, width, height);
+        pixels = aspectPixels.data();
+        const auto mapWindow = cropPlanes(mapPixels, mapWidth, mapHeight, mapPlanes, mapCrop);
+        aspectMap = resizePlanes(mapWindow.data(), mapCrop.width, mapCrop.height, mapPlanes, mapWidth, mapHeight);
+        mapPixels = aspectMap.data();
+        context.digitalZoomRatio = std::array<std::uint32_t, 2>{std::uint32_t(std::lround(context.digitalZoom * 100.0f)), 100u};
+        __android_log_print(ANDROID_LOG_INFO, "RawrCamNative", "JPEG_DIGITAL_ZOOM requestId=%llu zoom=%.2f %ux%u of %ux%u hdr",
+                            (unsigned long long)requestId, double(context.digitalZoom), crop.width, crop.height, width,
+                            height);
     }
     try {
         worker_ = std::thread([this, requestId, pixels, width, height, mapPixels, mapWidth, mapHeight, mapQuality,

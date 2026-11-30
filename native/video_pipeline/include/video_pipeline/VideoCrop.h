@@ -110,6 +110,24 @@ inline constexpr double kVideoMinResampleScale = 1.25;
     return rect;
 }
 
+// Rawr 17U fork: digital zoom (app camera/DigitalZoom.h) for HEVC / APV recordings. The centred 1/zoom of the
+// recording's own framing, demosaiced 1:1 and resampled to the output size (up when the window is smaller than
+// the output). The base frame is at most 2x the output, so the window stays under 2x: the resample's range.
+[[nodiscard]] inline VideoSourceRect videoZoomRect(const VideoSourceRect& base, float zoom) noexcept {
+    if (!(zoom > 1.001f) || base.width == 0 || base.height == 0) return base;
+    VideoSourceRect rect = base;
+    const uint32_t width = uint32_t(float(base.width) / zoom) & ~1u;
+    const uint32_t height = uint32_t(float(base.height) / zoom) & ~1u;
+    if (width < 16u || height < 16u) return base;
+    rect.x = base.x + (((base.width - width) / 2u) & ~1u);
+    rect.y = base.y + (((base.height - height) / 2u) & ~1u);
+    rect.width = width;
+    rect.height = height;
+    rect.reduceCfa = false;
+    rect.resample = true;
+    return rect;
+}
+
 // Recording aspect crop (cinema/panoramic, num:den) inside a base frame: the
 // largest such frame, the cropped side floored to a multiple of 16 for the
 // encoder. 0:0 leaves the frame. Kotlin's VideoAspect.fit is the same rule.

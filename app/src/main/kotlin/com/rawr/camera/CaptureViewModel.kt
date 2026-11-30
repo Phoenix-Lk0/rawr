@@ -139,7 +139,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             onDngPublished = ::refreshLatestGalleryImage,
             gpsSnapshot = cameraLocation::snapshot,
             levelSnapshot = levelSensor::snapshot,
-            ambientSnapshot = auxSensors::snapshot
+            ambientSnapshot = auxSensors::snapshot,
+            autoExposure = { controller.state.value.exposureControl.mode == com.rawr.camera.model.ExposureMode.Auto }
         )
     val controller: CaptureScreenController =
         NativeCaptureScreenController(
@@ -294,6 +295,21 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             // Rawr 17U fork: Settings > Capture > Tap focus holds for (from apos-fandango's X14U, dd8556fa).
             com.rawr.camera.settings.model.TapFocusSettings.load(getApplication())
             com.rawr.camera.settings.model.TapFocusSettings.holdMs.collect { previewCoordinator.setTapFocusHold(it) }
+        }
+        viewModelScope.launch {
+            // Rawr 17U fork: digital zoom (DigitalZoomSettings) - the lens in use's zoom in photo mode, 1 otherwise.
+            com.rawr.camera.settings.model.DigitalZoomSettings.load(getApplication())
+            // Video too, except RAW video (its frames are stored whole).
+            kotlinx.coroutines.flow.combine(
+                controller.state.map { it.captureMode to it.selectedLensId }.distinctUntilChanged(),
+                com.rawr.camera.settings.model.DigitalZoomSettings.zooms,
+                com.rawr.camera.settings.model.DigitalZoomSettings.enabled,
+                androidx.compose.runtime.snapshotFlow { com.rawr.camera.video.VideoCodecSettings.codec }
+            ) { (mode, lens), zooms, on, codec ->
+                val rawVideo = mode == com.rawr.camera.model.CaptureMode.Video &&
+                    codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw
+                if (on && !rawVideo) zooms[lens] ?: 1f else 1f
+            }.distinctUntilChanged().collect { previewCoordinator.setDigitalZoom(it) }
         }
         viewModelScope.launch {
             // Rawr 17U fork: the tele's optical zoom (75 to 100 mm) to the camera. The native side keeps it across lens

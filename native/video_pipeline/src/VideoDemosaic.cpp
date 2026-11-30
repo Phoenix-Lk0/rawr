@@ -70,7 +70,7 @@ static_assert(sizeof(Push) == 104);
 
 VideoDemosaic::VideoDemosaic(const rawr::vk::GpuContext& context, uint32_t rawWidth, uint32_t rawHeight,
                              uint32_t outputWidth, uint32_t outputHeight, const VideoKeptArea& kept,
-                             bool allowResample)
+                             bool allowResample, float zoom)
     : context_(context),
       rawWidth_(rawWidth),
       rawHeight_(rawHeight),
@@ -82,7 +82,7 @@ VideoDemosaic::VideoDemosaic(const rawr::vk::GpuContext& context, uint32_t rawWi
     // Crop rule shared with the idle preview crop (see VideoCrop.h); behavior
     // is unchanged, only the owner moved.
     const VideoSourceRect sourceRect =
-        videoSourceRect(rawWidth, rawHeight, outputWidth, outputHeight, kept, allowResample);
+        videoZoomRect(videoSourceRect(rawWidth, rawHeight, outputWidth, outputHeight, kept, allowResample), zoom);
     if (sourceRect.width == 0 || sourceRect.height == 0)
         throw std::invalid_argument("video output exceeds RAW sensor area");
     reduceCfa_ = sourceRect.reduceCfa;
@@ -92,9 +92,9 @@ VideoDemosaic::VideoDemosaic(const rawr::vk::GpuContext& context, uint32_t rawWi
     cropX_ = sourceRect.x;
     cropY_ = sourceRect.y;
     __android_log_print(ANDROID_LOG_INFO, "RawrNativeVideo",
-                        "VIDEO_RAW_STAGE input=%ux%u crop=%u,%u %ux%u output=%ux%u method=%s", rawWidth_, rawHeight_,
-                        cropX_, cropY_, sourceRect.width, sourceRect.height, outputWidth_, outputHeight_,
-                        method());
+                        "VIDEO_RAW_STAGE input=%ux%u crop=%u,%u %ux%u output=%ux%u method=%s zoom=%.2f", rawWidth_,
+                        rawHeight_, cropX_, cropY_, sourceRect.width, sourceRect.height, outputWidth_, outputHeight_,
+                        method(), double(zoom));
 
     try {
         const VkDevice device = context_.device;
