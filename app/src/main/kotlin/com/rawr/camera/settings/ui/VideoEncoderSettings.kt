@@ -305,7 +305,14 @@ private fun RawVideoConvertRows() {
     val conversion = com.rawr.camera.video.RawVideoConversion
     val state by conversion.state.collectAsState()
     var lj92 by remember { mutableStateOf(conversion.compressed(context)) }
-    val clips = remember(state.running) { conversion.clips(context).take(12) }
+    // The list is read off the main thread: the MediaStore query can take seconds when the media provider is busy
+    // (after large recordings or deletions), and on the main thread it froze the page until Android offered to
+    // close the app.
+    val clips by androidx.compose.runtime.produceState(
+        initialValue = emptyList<com.rawr.camera.video.RawVideoConversion.Clip>(), state.running
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { conversion.clips(context).take(12) }
+    }
     val picker = rememberLauncherForActivityResult(com.rawr.camera.storage.PickFile()) { uri ->
         if (uri != null) conversion.start(context, conversion.clipFromUri(context, uri))
     }

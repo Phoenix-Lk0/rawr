@@ -17,6 +17,13 @@ first and moves to `xiaomi-17u` once verified.
   path" notice: this is a validated decision, not a degradation the user can act on.
 - `Pipeline/Raw16CpuCompatPolicy.h` ships with its host test (`raw16_cpu_compat_policy_test`).
 
+### RAW video: Settings > Video no longer freezes
+
+- With the RAW codec selected, **Settings > Video** could freeze until Android offered to close the app ("isn't
+  responding"): the page listed the `.rraw` clips with a query on the main thread, which takes seconds when the
+  phone's media provider is busy (after long recordings, conversions or large deletions). The list is now read in
+  the background and shows a moment after the page. In 0.5.1-17u.19; seen and checked on the 17U.
+
 ### Xiaomi 15 Ultra: 23mm DCG4 lens
 
 - A **23mm DCG4** lens in the built-in 15 Ultra profile, without root: the main camera's sensor mode 24 (DCG, 14-bit,
