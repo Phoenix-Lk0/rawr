@@ -6,7 +6,7 @@
 
 > **Rawr 17U - unofficial modified version of Rawr.**
 > Based on Rawr 0.5.1 by adityawarmanfw (GPL-3.0-only, see `NOTICE` and `LICENSE`), synced with its main
-> branch up to #165:
+> branch up to #169:
 > [github.com/adityawarmanfw/rawr](https://github.com/adityawarmanfw/rawr)
 >
 > Modified by Paulo Gonçalves ([@utalpt](https://github.com/utalpt)), November 2026. Not affiliated with
@@ -267,7 +267,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   switches of the same logical camera, and RAW10 buffers are probed up front. *(Already in Rawr: Ed's
   #140.)*
 
-**Xiaomi 15 (by the-marox, PRs #2 to #5, #7 to #9, #13 and #14)**
+**Xiaomi 15 (by the-marox, PRs #2 to #5, #7 to #9, #13, #14 and #16)**
 - GLES bridge for RAW16 where the Vulkan driver refuses the camera buffers, and for RAW10, whose packed MIPI
   plane the bridge's compute shader decodes to 16-bit on the GPU (no CPU copy, no downgraded preview); 60 fps
   only where a sensor mode
@@ -278,6 +278,11 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   lens's fps ceiling named in the log (#9), the native build on a Windows host (#13). On the 17 Ultra they change
   nothing by default for HEVC (`debug.rawr.video_encoder_prewarm=1` and `debug.rawr.gles_bridge=1` turn the
   prewarm and the bridge on); the APV encoder always uses the prewarm.
+- The 14 mm at 50 MP (RAW16 4080 wide) through the CPU upload, where the GPU paths gave a black viewfinder (#16).
+
+**Xiaomi 15 Ultra**
+- A **23mm DCG4** lens in the built-in profile, without root: the main camera's DCG sensor mode (14-bit) at
+  4096x2560. From Alessio's lens profile, tested by him on his 15 Ultra.
 
 **Renderer**
 - Sensor CFA (RAW tab): Auto finds a Quad Bayer block mosaic tagged as Bayer (for example 50 MP Xiaomi 15
