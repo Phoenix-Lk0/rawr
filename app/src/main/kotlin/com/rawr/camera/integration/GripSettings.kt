@@ -12,8 +12,10 @@ import androidx.compose.runtime.mutableStateOf
  * preferences (not in the settings backup).
  */
 object GripSettings {
-    enum class Dial(val label: String) { Ev("EV"), Shutter("Shutter"), Iso("ISO"), TeleZoom("Tele zoom"), Off("Nothing") }
-    enum class Lever(val label: String) { LensesAndZoom("Lenses + tele zoom"), ZoomOnly("Tele zoom only"), Off("Nothing") }
+    enum class Dial(val label: String) { Ev("EV"), Shutter("Shutter"), Iso("ISO"), Zoom("Zoom (all lenses)"), TeleZoom("Tele zoom"), Off("Nothing") }
+    enum class Lever(val label: String) {
+        Zoom("Zoom like the stock camera"), LensesAndZoom("Lenses + tele zoom"), ZoomOnly("Tele zoom only"), Off("Nothing")
+    }
     enum class Record(val label: String) { Record("Record"), SwitchMode("Switch Photo / Video"), Off("Nothing") }
     enum class HalfPress(val label: String) { Off("Nothing"), Focus("Focus") }
 
@@ -23,7 +25,7 @@ object GripSettings {
     private val usbState = mutableStateOf(true)
     private val openOnAttachState = mutableStateOf(true)
     private val dialState = mutableStateOf(Dial.Ev)
-    private val leverState = mutableStateOf(Lever.LensesAndZoom)
+    private val leverState = mutableStateOf(Lever.Zoom)
     private val recordState = mutableStateOf(Record.Record)
     private val halfPressState = mutableStateOf(HalfPress.Off)
     private val seenState = mutableStateOf(false)
@@ -48,7 +50,7 @@ object GripSettings {
         usbState.value = p.getBoolean("usb", true)
         seenState.value = p.getBoolean("seen", false)
         dialState.value = Dial.entries.firstOrNull { it.name == p.getString("dial", null) } ?: Dial.Ev
-        leverState.value = Lever.entries.firstOrNull { it.name == p.getString("lever", null) } ?: Lever.LensesAndZoom
+        leverState.value = Lever.entries.firstOrNull { it.name == p.getString("lever", null) } ?: Lever.Zoom
         recordState.value = Record.entries.firstOrNull { it.name == p.getString("record", null) } ?: Record.Record
         halfPressState.value = HalfPress.entries.firstOrNull { it.name == p.getString("half", null) } ?: HalfPress.Off
         openOnAttachState.value = context.packageManager.getComponentEnabledSetting(attachComponent(context)) !=

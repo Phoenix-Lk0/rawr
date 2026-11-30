@@ -43,8 +43,10 @@ internal fun PhotographyKitSettings() {
                 selected = GripSettings.lever,
                 values = GripSettings.Lever.entries,
                 label = { it.label },
-                supportingText = "Lenses + tele zoom: on the tele it moves the optics (75 to 100 mm); elsewhere, or pushed " +
-                    "wide at 75 mm, each press changes lens."
+                supportingText = "Zoom like the stock camera: held, it zooms smoothly from 0.6x up, changing lens on the " +
+                    "way (the picture jumps a little there) and moving the tele's optics from 75 to 100 mm, then " +
+                    "digital zoom. Lenses + tele zoom: on the tele it moves the optics; elsewhere, or pushed wide at " +
+                    "75 mm, each press changes lens."
             ) { GripSettings.setLever(context, it) }
             SettingDivider()
             DropdownChoiceRow(
