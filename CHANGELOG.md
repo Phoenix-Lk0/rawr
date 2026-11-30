@@ -99,19 +99,40 @@ stock camera. Checked on a Xiaomi 17 Ultra Leitzphone with the grip, 30 Nov.
   Fast, and Reverse the ring for either hand. Read while the viewfinder is in front.
 - `STOCK_ZOOM` and `RING` in the log say what each step did.
 
-### Capture screen: values under the picture, matte surfaces (work in progress)
+### Capture screen: values under the picture, a panel beside it held sideways, a recording clock
 
-- In the compact (portrait) layout, the exposure values (ISO, shutter, EV, WB, focus) are **labelled tiles under the picture** instead of
-  a row over it; touching one opens its value tape in place of the lens row. The line under the controls keeps the
-  full read-out (WB, SS, ISO, EV / METER, FOC, FPS, BST).
-- **Surfaces**, Settings > Control Style > Surfaces, applied live: **Matte** (the default) flat neutral grey, no
-  edge, the panels a clear step lighter than the ground; **Matte dark** the same, darker; **Glass** slightly lighter
-  at the top with a thin lit edge. One backing for every panel that opens over the picture. The theme colours are
-  unchanged.
-- The top bar names its last three buttons (WB, VIEW, SETUP); the WB strip sits at the picture's edge; the tele's
-  focal-length tape opens in place of the lens row.
-- Not finished: the FILM and LOOK sheets still open over the picture, and landscape is as before.
-  `adb shell setprop debug.rawr.ui_values_below 0` (then restart the app) brings back the previous layout.
+New layout of the compact capture screen (on by default; feedback welcome). `adb shell setprop
+debug.rawr.ui_values_below 0` (then restart the app) brings back the previous layout.
+
+- **Portrait.** The exposure values (ISO, shutter, EV, WB, focus) are **labelled tiles under the picture** instead of
+  a row over it; touching one opens its value tape in place of the lens row. **FILM, LOOK and the white balance open
+  in the room of those tiles and the lens row**, so the picture stays whole. In video the line under the controls
+  holds what a recording needs (sound, real fps, drops, free storage, heat), and while recording the top bar gives
+  way to the time code and those figures.
+- **Held sideways.** The values, lenses, shutter and PHOTO / VIDEO form **one panel beside the picture**, laid out
+  upright for the side the phone is turned to. FILM / LOOK / WB open **over the picture** at its full length; VIEW
+  and the top bar's other menus open at the top of the picture; the top bar stays at the phone's top edge with each
+  button turned; the compact scope sits in the top corner at the phone's top end.
+  - Photo: multiframe, FILM and LOOK in one row, then the gallery and the shutter.
+  - **Open Gate video: a large time code**, the recording time the free storage allows at this video's data rate
+    (HEVC: the bitrate set; APV: approximate; RAW: the free space), an upright sound meter, the record button and
+    LOOK; FPS, DROP and TEMP under them.
+  - 16:9 video: the time code at the top of the picture, the read-out in the panel's outer corner.
+  - The lens row shows one side's lenses and ends with a **camera switch**; each side remembers its lens, and two or
+    more front entries all show.
+- **While recording** the controls step aside only when the picture runs behind them (16:9 and narrower); in Open
+  Gate they stay.
+- **Video codec in the top bar**: HEVC, APV (with a hardware encoder) or RAW at a tap; a long press opens Settings >
+  Video Encoder.
+- **Lens bar option: a double tap on the lens in use steps to its next variant** (10x, H10x, 20x...), as the Find X9
+  Ultra's stock camera does. Settings > Viewfinder & controls > Double tap for the next variant, off by default (with
+  it on, a single tap on the lens in use opens its variants a moment later). Asked for by iG0Lka; checked on the
+  17U's front variants, not on a Find X9 Ultra.
+- **Surfaces**, Settings > Control Style > Surfaces, applied live: **Matte dark** (the default) flat neutral grey, no
+  edge; **Matte** the same, lighter; **Glass** slightly lighter at the top with a thin lit edge. A surface already
+  chosen is kept. The theme colours are unchanged.
+- The top bar names its last three buttons (WB, VIEW, SETUP); the tele's focal-length tape opens in place of the lens
+  row.
 
 ### Photography Kit settings only while the grip is attached
 
@@ -139,7 +160,7 @@ stock camera. Checked on a Xiaomi 17 Ultra Leitzphone with the grip, 30 Nov.
 - With the RAW codec selected, **Settings > Video** could freeze until Android offered to close the app ("isn't
   responding"): the page listed the `.rraw` clips with a query on the main thread, which takes seconds when the
   phone's media provider is busy (after long recordings, conversions or large deletions). The list is now read in
-  the background and shows a moment after the page. In 0.5.1-17u.19; seen and checked on the 17U.
+  the background and shows a moment after the page. Seen and checked on the 17U.
 
 ### Xiaomi 15 Ultra: 23mm DCG4 lens
 

@@ -174,11 +174,14 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   settings. It opens a **look sheet** in the film sheet's format: the looks as swipeable cards, the parameters
   as tabs (TONE, COLOUR, OUTPUT; AgX RANGE, CURVE, LOOK and ADV) with RESET/UNDO; with Film on it opens the
   film sheet. PHOTO / VIDEO is a capsule.
-- **Capture screen, values under the picture (work in progress):** in portrait the exposure values are labelled
-  tiles under the picture, each opening its value tape in place of the lens row; three surfaces to choose from
-  (Settings > Control Style > Surfaces: Matte, Matte dark, Glass) with one backing for every panel; WB, VIEW and
-  SETUP named in the top bar. `debug.rawr.ui_values_below 0` brings back the
-  previous layout.
+- **Capture screen, values under the picture and a panel beside it held sideways:** in portrait the exposure
+  values are labelled tiles under the picture, each opening its value tape in place of the lens row, and FILM, LOOK
+  and WB open in the room of those tiles and the lens row; held sideways the controls form one panel beside the
+  picture, laid out upright for either side, with the sheets over the picture, a camera switch on the lens row and,
+  in Open Gate video, a large time code with the recording time left; the controls stay while recording Open Gate;
+  the video codec (HEVC / APV / RAW) at a tap in the top bar; an optional double tap on the lens in use for its next
+  variant; three surfaces (Settings > Control Style > Surfaces: Matte dark, Matte, Glass). `debug.rawr.ui_values_below
+  0` brings back the previous layout.
 - **Scopes:** translucent, borderless cards with the mode in the corner (LUMA, RGB, PARADE, VECTOR), lines at
   0/50/100% and clipping in red, and an **RGB PARADE** waveform mode; they hide while a film card is held.
 - **Scrub readout:** a slim capsule near the top of the viewfinder while a control is scrubbed.
@@ -307,7 +310,7 @@ Credits are in the commits and in the code comments.
 | LOFIC exposure at the shutter, gyroscope shutter limit, merged viewfinder | `lofic/LoficSaver.kt` (autoExposure), `lofic/LoficMotion.kt`, `cpp/imaging/LoficViewfinderMerge.h`, `native/raw_ingress/shaders/raw10_unpack.comp` (mergeLofic), `pipeline/RawCpuUploadPool.cpp` (gpuUnpack), `FrameSubmitCoordinator.cpp` (loficView) | de0fa778 | 17U; needs the same module |
 | LOFIC multi-frame (consecutive pairs, stacked) | `cpp/imaging/LoficStack.h`, `cpp/imaging/LoficGrab` (follow), `jni/LoficJni.cpp` (stack*), `lofic/LoficSaver.kt` (Burst, moreFrames) | e9a448c4 | 17U; needs the same module |
 | Digital zoom | `cpp/camera/DigitalZoom.h`, `encoding/jpeg/JpegAspectCrop.h` (zoomCrop, resizePlanes), `JpegCaptureWriter.cpp`, `native/video_pipeline` (videoZoomRect), `settings/model/DigitalZoomSettings.kt`, `ui/CaptureViewfinder.kt`, `ui/FocusControls.kt` | c180a45b | Generic (checked on the 17U only) |
-| Capture screen: values under the picture, surfaces (Matte / Matte dark / Glass) | `ui/CaptureLayout.kt` (ValuesBelowPicture), `ui/CaptureTokens.kt` (CaptureFlat), `ui/StripComponents.kt`, `ui/SliderBar.kt`, `ui/CaptureControls.kt` | 6eca3142 | Generic (checked on the 17U only; work in progress) |
+| Capture screen: values under the picture, panel beside it held sideways, recording clock, camera switch, codec shortcut, surfaces | `ui/CaptureLayout.kt` (ValuesBelowPicture, turnedPanel), `ui/CaptureControls.kt` (RecordingClock), `ui/LensGroups.kt` (CameraSideSwitch), `ui/CaptureTopBar.kt`, `ui/VideoTimingMonitor.kt`, `ui/CaptureTokens.kt` (CaptureFlat), `settings/model/LensDoubleTapSettings.kt` | 6eca3142, 96a073fc | Generic (checked on the 17U only) |
 | Dynamic Range Local (Steve) | `ProcessingRecipe.h`, `StillRenderSequence.cpp`, `RendererEngine.cpp` | a36bfa3e | Generic |
 | S/I Toggle | `model/PriorityToggle.kt`, `PriorityToggleActions.kt`, `CaptureCompactControls.kt` | f98e3548 | Generic |
 | HDR+ Bracketed (Ed's merge, reworked by Steve) | `capture/multiframe/Bracket*`, `MultiframeCaptureCoordinator` | 1e6a6194 | Generic; `-Prawr.hdrb=false` leaves it out |
