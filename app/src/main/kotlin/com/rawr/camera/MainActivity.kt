@@ -520,8 +520,13 @@ class MainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_ZOOM_IN, KeyEvent.KEYCODE_ZOOM_OUT -> {
                 val direction = if (keyCode == KeyEvent.KEYCODE_ZOOM_IN) 1 else -1
                 if (started) {
-                    if (com.rawr.camera.integration.GripSettings.lever == com.rawr.camera.integration.GripSettings.Lever.Zoom) {
+                    if (com.rawr.camera.integration.GripSettings.lever == com.rawr.camera.integration.GripSettings.Lever.Zoom &&
+                        stockZoomDigital()) {
                         gripStockZoom(if (direction > 0) STOCK_ZOOM_STEP else 1.0 / STOCK_ZOOM_STEP)
+                    } else if (com.rawr.camera.integration.GripSettings.lever == com.rawr.camera.integration.GripSettings.Lever.Zoom ||
+                        com.rawr.camera.integration.GripSettings.lever == com.rawr.camera.integration.GripSettings.Lever.LensesAndZoom) {
+                        // Key events repeat on their own while the lever is held: a lens step only on the first.
+                        if (event.repeatCount == 0) gripLensesAndZoom(direction, repeat = false) else gripZoom(direction)
                     } else {
                         gripZoom(direction)
                     }
@@ -564,7 +569,8 @@ class MainActivity : ComponentActivity() {
     private val gripLeverRepeat = object : Runnable {
         override fun run() {
             if (gripLeverDirection == 0 || !started) return
-            if (com.rawr.camera.integration.GripSettings.lever == com.rawr.camera.integration.GripSettings.Lever.Zoom) {
+            if (com.rawr.camera.integration.GripSettings.lever == com.rawr.camera.integration.GripSettings.Lever.Zoom &&
+                stockZoomDigital()) {
                 gripStockZoom(if (gripLeverDirection > 0) STOCK_ZOOM_STEP else 1.0 / STOCK_ZOOM_STEP)
             } else {
                 gripZoom(gripLeverDirection)
@@ -606,6 +612,19 @@ class MainActivity : ComponentActivity() {
                 ?: lens.displayName.trim().substringBefore(' ').removeSuffix("x").toDoubleOrNull())
             base?.takeIf { it > 0.0 }?.let { ZoomOptic(it, lens, movable) }
         }.sortedBy { it.base }
+    }
+
+    /**
+     * Digital zoom can follow the lever: photo, or video before recording on HEVC / APV, with Pinch to zoom on. Without
+     * it (RAW video, Pinch to zoom off) the lever works as "Lenses + tele zoom": a press changes lens at once instead of
+     * zooming unseen up to the next lens.
+     */
+    private fun stockZoomDigital(): Boolean {
+        val state = captureViewModel.controller.state.value
+        val rawVideo = state.captureMode == CaptureMode.Video &&
+            com.rawr.camera.video.VideoCodecSettings.codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw
+        return com.rawr.camera.settings.model.DigitalZoomSettings.enabled.value && !rawVideo &&
+            !captureViewModel.recording.state.value.recording
     }
 
     private fun gripStockZoom(factor: Double) {
@@ -653,8 +672,9 @@ class MainActivity : ComponentActivity() {
         }
         if (digital) com.rawr.camera.settings.model.DigitalZoomSettings.set(target.lens.id, rest.toFloat())
         android.util.Log.i(
-            "RawrGrip", "STOCK_ZOOM zoom=%.2f lens=%s digital=%.2f switch=%b rec=%b".format(
-                java.util.Locale.ROOT, zoom, target.lens.id, if (digital) rest else 1.0, target.lens.id != current.lens.id, recording
+            "RawrGrip", "STOCK_ZOOM zoom=%.2f lens=%s digital=%.2f switch=%b rec=%b mode=%s codec=%s".format(
+                java.util.Locale.ROOT, zoom, target.lens.id, if (digital) rest else 1.0, target.lens.id != current.lens.id, recording,
+                state.captureMode, com.rawr.camera.video.VideoCodecSettings.codec
             )
         )
     }
@@ -673,7 +693,9 @@ class MainActivity : ComponentActivity() {
                     gripExposureSteps(com.rawr.camera.model.ExposureParameter.Shutter, clicks)
                 com.rawr.camera.integration.GripSettings.Dial.Iso ->
                     gripExposureSteps(com.rawr.camera.model.ExposureParameter.Iso, clicks)
-                com.rawr.camera.integration.GripSettings.Dial.Zoom -> gripStockZoom(Math.pow(STOCK_ZOOM_CLICK, clicks.toDouble()))
+                com.rawr.camera.integration.GripSettings.Dial.Zoom ->
+                    if (stockZoomDigital()) gripStockZoom(Math.pow(STOCK_ZOOM_CLICK, clicks.toDouble()))
+                    else gripLensesAndZoom(if (clicks > 0) 1 else -1, repeat = false)
                 com.rawr.camera.integration.GripSettings.Dial.TeleZoom -> gripZoom(clicks)
                 com.rawr.camera.integration.GripSettings.Dial.Off -> Unit
             }
@@ -712,21 +734,31 @@ class MainActivity : ComponentActivity() {
             if (direction == 0 || !started) return
             val setting = com.rawr.camera.integration.GripSettings.lever
             if (setting == com.rawr.camera.integration.GripSettings.Lever.Off) return
-            if (setting == com.rawr.camera.integration.GripSettings.Lever.Zoom) {
+            if (setting == com.rawr.camera.integration.GripSettings.Lever.Zoom && stockZoomDigital()) {
                 gripLeverDirection = direction
                 gripStockZoom(if (direction > 0) STOCK_ZOOM_STEP else 1.0 / STOCK_ZOOM_STEP)
                 gripHandler.postDelayed(gripLeverRepeat, 60)
                 return
             }
-            val state = captureViewModel.controller.state.value
-            val lens = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }
-            val tele = lens != null && com.rawr.camera.model.TeleOpticalZoom.supports(lens)
-            if (!tele || (direction < 0 && state.teleZoomMm <= com.rawr.camera.model.TeleOpticalZoom.MIN_MM)) {
-                if (setting == com.rawr.camera.integration.GripSettings.Lever.LensesAndZoom) gripLensStep(direction)
-                return
-            }
+            gripLensesAndZoom(direction, repeat = true, lenses = setting != com.rawr.camera.integration.GripSettings.Lever.ZoomOnly)
+        }
+    }
+
+    /**
+     * "Lenses + tele zoom": on the tele the optics move (held: a step, then repeats), elsewhere or pushed wide at 75 mm
+     * the lens bar steps one lens. While recording the lens stays.
+     */
+    private fun gripLensesAndZoom(direction: Int, repeat: Boolean, lenses: Boolean = true) {
+        val state = captureViewModel.controller.state.value
+        val lens = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }
+        val tele = lens != null && com.rawr.camera.model.TeleOpticalZoom.supports(lens)
+        if (!tele || (direction < 0 && state.teleZoomMm <= com.rawr.camera.model.TeleOpticalZoom.MIN_MM)) {
+            if (lenses && !captureViewModel.recording.state.value.recording) gripLensStep(direction)
+            return
+        }
+        gripZoom(direction)
+        if (repeat) {
             gripLeverDirection = direction
-            gripZoom(direction)
             gripHandler.postDelayed(gripLeverRepeat, 300)
         }
     }
