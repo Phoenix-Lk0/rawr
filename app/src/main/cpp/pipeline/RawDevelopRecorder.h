@@ -107,6 +107,9 @@ struct RawDevelopRecordInput {
     std::array<float, 4> sceneFocus{};
     // WB sampler rectangle the meter sums RGB in (normalized; empty = none). Rawr 17U fork.
     std::array<float, 4> sceneSample{};
+    // Rawr 17U fork, LOFIC viewfinder: the linear image of a merged frame is this many times darker than the
+    // Long's alone; the scene meter reads it times this, so Rawr AE and the key see what they saw before the merge.
+    float meterScale = 1.0f;
     // Undistort the viewfinder with the lens profile calibration (photo
     // Distortion correction setting), so framing matches the photo.
     bool distortionCorrectionEnabled = false;
@@ -149,7 +152,7 @@ class RawDevelopRecorder final {
                              uint32_t height, const std::array<float, 9>& sensorToSrgb,
                              const std::array<float, 4>& wb, const std::array<float, 4>& spot = {},
                              uint32_t weighting = 0, const std::array<float, 4>& focus = {},
-                             const std::array<float, 4>& sample = {}) const;
+                             const std::array<float, 4>& sample = {}, float inputScale = 1.0f) const;
     void recordVideoScopes(VkCommandBuffer command, uint32_t frameSlot, VkImageView monitorView, VkImage monitorImage,
                            uint32_t width, uint32_t height, int sensorOrientationDegrees,
                            int deviceRotationDegrees, bool compute = true) const;

@@ -32,7 +32,9 @@ class StillCaptureCoordinator(
     private val onDngPublished: () -> Unit = {},
     private val gpsSnapshot: () -> com.rawr.camera.location.CaptureGps?,
     private val levelSnapshot: () -> CaptureLevel? = { null },
-    private val ambientSnapshot: () -> AuxSensorReading? = { null }
+    private val ambientSnapshot: () -> AuxSensorReading? = { null },
+    // Rawr 17U fork: Auto exposure in effect; the LOFIC lens then picks its own exposure at the shutter (LoficSaver).
+    private val autoExposure: () -> Boolean = { false }
 ) {
     data class CompletionEvent(val requestId: Long, val artifact: Artifact, val success: Boolean, val jpegRequested: Boolean = false,
                                 val filmFallbackMemory: Boolean = false, val dngFailed: Boolean = false) {
@@ -157,7 +159,7 @@ class StillCaptureCoordinator(
             // Rawr 17U fork: the "1x LOFIC" lens takes its photo from the viewfinder's Long/Short pair (L2); the
             // app's own still path is left out (it would read the packed Long as RAW16).
             if (com.rawr.camera.lofic.LoficSaver.handles()) {
-                com.rawr.camera.lofic.LoficSaver.capture(application) { message ->
+                com.rawr.camera.lofic.LoficSaver.capture(application, autoExposure()) { message ->
                     Log.i(TAG, message)
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         android.widget.Toast.makeText(application, message, android.widget.Toast.LENGTH_LONG).show()

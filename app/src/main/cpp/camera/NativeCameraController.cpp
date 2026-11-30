@@ -2496,9 +2496,18 @@ struct NativeCameraController::Impl final : CameraEventSink {
         const bool eligible = rawrAeEligibleLocked();
         publishRawrAeContextLocked(eligible);
         const uint64_t pending = rawrAePending.load(std::memory_order_relaxed);
-        const auto exposure = static_cast<int64_t>(pending >> 24);
-        const auto sensitivity = static_cast<int32_t>(pending & 0xFFFFFFu);
-        const bool want = eligible && exposure > 0 && sensitivity > 0;
+        auto exposure = static_cast<int64_t>(pending >> 24);
+        auto sensitivity = static_cast<int32_t>(pending & 0xFFFFFFu);
+        bool want = eligible && exposure > 0 && sensitivity > 0;
+        // Rawr 17U fork, LOFIC exposure at the shutter (imaging/LoficGrab setCaptureExposure): while the shutter holds
+        // one, the camera takes it with AE off (the Rawr AE path), whatever Rawr AE would do; Auto stays Auto in the UI.
+        if (const auto lofic = imaging::LoficGrab::instance().captureExposure();
+            lofic.first > 0 && lofic.second > 0 && imaging::LoficGrab::instance().active() &&
+            control.exposureMode == ExposureControlMode::Auto && !control.videoMode) {
+            exposure = lofic.first;
+            sensitivity = lofic.second;
+            want = true;
+        }
         // A pair solved before eligibility was lost is stale when it returns.
         if (!eligible) rawrAePending.store(0, std::memory_order_relaxed);
         if (!want) {

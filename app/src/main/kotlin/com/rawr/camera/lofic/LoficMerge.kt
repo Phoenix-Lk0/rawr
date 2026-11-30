@@ -108,29 +108,54 @@ internal object LoficMerge {
         else Ratio(LoficSetup.modelK(iso), false, n)
     }
 
+    /** The merge band, in black-subtracted Long values: Long alone below [lo], k x Short above [hi]. */
+    class Ramp(val lo: Double, val hi: Double)
+
+    // Measured 30 Nov (daylight, ISO 50 and 500): the Long/Short ratio holds within 1% up to the Long clip, so the band
+    // sits right under it; at 12000-13000 the noise came out 15-20% lower than with the earlier 11000-14000.
+    const val RAMP_LO = 13000.0
+    const val RAMP_HI = 14800.0
+
+    /**
+     * The merge band in use: 13000-14800, or the test values of debug.rawr.lofic_ramp_lo / debug.rawr.lofic_ramp_hi
+     * (adb only; kept inside 1000..15300 with at least 200 between them), to try a higher band without a new build.
+     */
+    fun ramp(): Ramp {
+        fun prop(key: String): Double? = try {
+            com.rawr.camera.integration.SystemPropertiesUtil.get(key)?.toDoubleOrNull()
+        } catch (e: Throwable) {
+            null
+        }
+        val lo = (prop("debug.rawr.lofic_ramp_lo") ?: RAMP_LO).coerceIn(1000.0, 15100.0)
+        val hi = (prop("debug.rawr.lofic_ramp_hi") ?: RAMP_HI).coerceIn(lo + 200.0, 15300.0)
+        return Ramp(lo, hi)
+    }
+
     /**
      * One merged row on the Long scale, normalised so 1.0 = k x 959 (the Short clip): the Long value below the merge
-     * band, k x Short above it, a linear ramp between 11000 and 14000 (black-subtracted Long values).
+     * band, k x Short above it, a linear ramp between [lo] and [hi] (black-subtracted Long values).
      */
-    fun mergeRow(l: IntArray, s: IntArray, k: Double, out: FloatArray) {
+    fun mergeRow(l: IntArray, s: IntArray, k: Double, out: FloatArray, lo: Double = RAMP_LO, hi: Double = RAMP_HI) {
         val scale = 1.0 / (k * SHORT_RANGE)
+        val span = hi - lo
         for (x in 0 until LoficSetup.RAW_WIDTH) {
             val lv = l[x].toDouble()
-            val w = ((lv - 11000.0) / 3000.0).coerceIn(0.0, 1.0)
+            val w = ((lv - lo) / span).coerceIn(0.0, 1.0)
             out[x] = (((1.0 - w) * lv + w * k * s[x]) * scale).toFloat()
         }
     }
 
     /**
-     * DNG NoiseProfile (S, O) of the merged frame, normalized (1.0 = k x 959 Long DN),
-     * for its Long part: variance = (0.007 x ISO + 0.1) x L + 4 x (ISO / 100)^2 in Long DN,
-     * measured on flat areas of the 27 Nov test DNGs (ISO 51-631). The k x Short part is
-     * noisier than this (a model for it is still to come).
+     * DNG NoiseProfile (S, O) of the merged frame, normalized (1.0 = k x 959 Long DN), for its Long part, in Long DN
+     * with gain = ISO / 50: variance = 0.43 x gain x L + (0.45 + 0.45 x gain)^2. Measured 29 Nov 2026 on dark frames
+     * (read noise 0.88 / 1.40 / 2.34 / 4.20 / 7.56 DN at ISO 50 / 100 / 200 / 400 / 797) and flat frames (shot noise
+     * 0.43 at ISO 50, 3.46 at ISO 400). The k x Short part is noisier than this (the Renderer adds its own term).
      */
     fun noiseProfile(k: Double, iso: Int): DoubleArray {
         val scale = k * SHORT_RANGE
-        val shot = 0.007 * iso + 0.1
-        val read = 4.0 * (iso / 100.0) * (iso / 100.0)
-        return doubleArrayOf(shot / scale, read / (scale * scale))
+        val gain = minOf(iso / 50.0, 15.94)
+        val shot = 0.43 * gain
+        val readSd = 0.45 + 0.45 * gain
+        return doubleArrayOf(shot / scale, readSd * readSd / (scale * scale))
     }
 }

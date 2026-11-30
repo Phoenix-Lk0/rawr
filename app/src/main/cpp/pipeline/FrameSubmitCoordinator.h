@@ -273,6 +273,15 @@ class FrameSubmitCoordinator final {
     std::optional<AcquiredSubmit> acquireSubmitSlot(const SubmitParams& params, pipeline::FrameSlot* slot,
                                                     uint32_t slotIndex);
     RecordedSubmit recordSubmitCommands(const SubmitParams& params, const AcquiredSubmit& acquired);
+    // Rawr 17U fork, LOFIC viewfinder (phase 2): the levels a frame is read with. A frame merged with its Short
+    // (imaging/LoficViewfinderMerge.h) has its own black and white and is lifted back by `headroom`; any other
+    // frame keeps the camera's levels (headroom 1).
+    struct LoficView {
+        std::array<float, 4> black{};
+        float white = 0.0f;
+        float headroom = 1.0f;
+    };
+    static LoficView loficView(const SubmitParams& params, const rawrcam::vulkan::ImportedRaw& raw);
     // Live post gain; tagged one-shot frames (HDR+ bracket dark frames) are
     // lifted to the last repeating frame's exposure so the viewfinder does
     // not flash dark while they pass through.

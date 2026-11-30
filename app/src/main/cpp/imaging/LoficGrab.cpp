@@ -1,6 +1,7 @@
 #include "imaging/LoficGrab.h"
 
 #include <android/log.h>
+#include <sys/system_properties.h>
 
 #include <algorithm>
 #include <atomic>
@@ -60,6 +61,57 @@ void LoficGrab::request() {
     longs.clear();
     shorts.clear();
     wanting = true;
+}
+
+namespace {
+std::atomic<uint64_t> gCaptureExposure{0};  // exposureNs << 24 | iso
+}  // namespace
+
+void LoficGrab::setCaptureExposure(int64_t exposureNs, int32_t iso) {
+    const bool valid = exposureNs > 0 && exposureNs < (int64_t(1) << 40) && iso > 0 && iso <= 0xFFFFFF;
+    gCaptureExposure.store(valid ? (uint64_t(exposureNs) << 24 | uint64_t(iso)) : 0u, std::memory_order_relaxed);
+}
+
+std::pair<int64_t, int32_t> LoficGrab::captureExposure() const {
+    const uint64_t v = gCaptureExposure.load(std::memory_order_relaxed);
+    return {int64_t(v >> 24), int32_t(v & 0xFFFFFFu)};
+}
+
+namespace detail {
+ViewfinderShorts& viewfinderShorts() {
+    static ViewfinderShorts shorts;
+    return shorts;
+}
+}  // namespace detail
+
+namespace {
+std::atomic<int32_t> gViewfinderIso{0};
+}  // namespace
+
+void LoficGrab::keepViewfinderShort(int64_t timestampNs, const uint8_t* data, size_t rowBytes, uint32_t rows) {
+    if (!data || rows == 0 || rowBytes == 0) return;
+    auto& kept = detail::viewfinderShorts();
+    std::lock_guard<std::mutex> lock(kept.mutex);
+    auto& slot = kept.ring[kept.next];
+    kept.next = (kept.next + 1u) % 3u;
+    slot.bytes.resize(rowBytes * rows);
+    std::memcpy(slot.bytes.data(), data, rowBytes * rows);
+    slot.timestampNs = timestampNs;
+    slot.rowBytes = rowBytes;
+    slot.rows = rows;
+}
+
+int32_t LoficGrab::viewfinderIso() const { return gViewfinderIso.load(std::memory_order_relaxed); }
+
+bool LoficGrab::viewfinderMergeEnabled() {
+    static std::atomic<uint32_t> calls{0};
+    static std::atomic<bool> enabled{true};
+    if ((calls.fetch_add(1, std::memory_order_relaxed) % 60u) == 0u) {
+        char value[PROP_VALUE_MAX] = {};
+        enabled.store(!(__system_property_get("debug.rawr.lofic_vf_merge", value) > 0 && value[0] == '0'),
+                      std::memory_order_relaxed);
+    }
+    return enabled.load(std::memory_order_relaxed);
 }
 
 void LoficGrab::setActive(bool active) {
@@ -152,6 +204,7 @@ void LoficGrab::offerShort(int64_t timestampNs, const uint8_t* data, uint32_t wi
 }
 
 void LoficGrab::offerResult(int64_t timestampNs, int32_t iso, int64_t exposureNs, const std::array<float, 3>& neutral) {
+    if (iso > 0) gViewfinderIso.store(iso, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(mutex);
     results.push_back({timestampNs, iso, exposureNs, neutral});
     while (results.size() > kResults) results.pop_front();

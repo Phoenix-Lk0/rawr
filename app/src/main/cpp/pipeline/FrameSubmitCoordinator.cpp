@@ -33,6 +33,7 @@
 #include "pipeline/RawDevelopRecorder.h"
 #include "presentation/SwapchainRenderer.h"
 #include "raw_preview/RawPreview.hpp"
+#include "imaging/LoficViewfinderMerge.h"
 #include "tonemap/TonemapMath.h"
 #include "geometry/Stabilizer.h"
 #include "video/VideoSession.h"
@@ -632,7 +633,20 @@ rawrcam::vulkan::ImportedRaw& FrameSubmitCoordinator::ingestRaw(const SubmitPara
             const uint32_t rowStride = config_.rawWidth / 4u * 7u;
             const auto& camera =
                 resources_.importer()->importRaw10Buffer(params.ahb, config_.rawWidth, config_.rawHeight, rowStride);
-            rawrcam::vulkan::ImportedRaw& raw = cpuUpload_.gpuUnpack(slotIndex, camera, 14u);
+            // debug.rawr.raw10_parity 1: the RAW14 unpack against the CPU's, and the columns' means (RAW14_PARITY).
+            if (raw10ParityEnabled_) {
+                const std::string report = cpuUpload_.takeRaw10ParityReport(slotIndex);
+                if (!report.empty()) {
+                    LOGI("%s", report.c_str());
+                    lifecyclePort_.postDiagnostic(report);
+                }
+                if (cpuUpload_.raw10ParityIdle() && (++raw10ParityFrame_ % 30u) == 0u)
+                    cpuUpload_.armRaw10Parity(slotIndex, params.lease->image(), params.ahb, params.acquireFenceFd, 14u,
+                                              rowStride);
+            }
+            // The gain of the last viewfinder frame sizes the merged range (LoficViewfinderMerge.h).
+            rawrcam::vulkan::ImportedRaw& raw =
+                cpuUpload_.gpuUnpack(slotIndex, camera, 14u, int64_t(params.timestampNs), lastRepeatingGain_);
             if (!packed14GpuUnpackLogged_) {
                 packed14GpuUnpackLogged_ = true;
                 const std::string line = "RAW_INGRESS_GPU_UNPACK format=RAW14_PACKED rowStrideBytes=" + std::to_string(rowStride);
@@ -700,9 +714,10 @@ void FrameSubmitCoordinator::submitSplitVideoAndMonitor(const SubmitParams& para
     frame.rawView = bridgeCopy ? slot->rawCopy.view : acquired.raw->view;
     frame.rawBuffer = directBuffer ? acquired.raw->importBuffer : VK_NULL_HANDLE;
     frame.rawStridePixels = directBuffer ? acquired.raw->importBufferStridePixels : 0u;
-    frame.black = params.black;
+    const LoficView lofic = loficView(params, *acquired.raw);
+    frame.black = lofic.black;
     frame.wb = params.wb;
-    frame.white = params.white;
+    frame.white = lofic.white;
     frame.cfa = config_.cfa;
     frame.cameraToLinearSrgb = params.sensorToSrgb;
     if (config_.lensShadingCorrectionEnabled && !metadata.lensShadingMap.empty()) {
@@ -715,6 +730,7 @@ void FrameSubmitCoordinator::submitSplitVideoAndMonitor(const SubmitParams& para
     auto tone = tonemapParams_;
     tone.aePostGain = previewPostGain(metadata);
     lifecyclePort_.applyAutoKey(tone, metadata);
+    tone.aePostGain = std::min(tonemap::kMaxAePostGain, tone.aePostGain * lofic.headroom);
     const auto cameraToAp1 = RawDevelopRecorder::composeCameraToAp1(params.sensorToSrgb);
 
     // The first submission waits for the camera buffer and the encoder image
@@ -810,7 +826,7 @@ void FrameSubmitCoordinator::submitSplitVideoAndMonitor(const SubmitParams& para
                                      toCrop(diagnosticsPort_.sceneMeteringSpot()),
                                      diagnosticsPort_.sceneMeteringWeighting(),
                                      toCrop(diagnosticsPort_.sceneMeteringFocus()),
-                                     toCrop(diagnosticsPort_.sceneWbSample()));
+                                     toCrop(diagnosticsPort_.sceneWbSample()), lofic.headroom);
                              });
         if (!directBuffer && !bridgeCopy) {
             releaseRawInputImage(current, *acquired.raw, vulkanContext_.queueFamily(),
@@ -949,6 +965,10 @@ FrameSubmitCoordinator::RecordedSubmit FrameSubmitCoordinator::recordSubmitComma
     auto frameTonemapParams = tonemapParams_;
     frameTonemapParams.aePostGain = previewPostGain(metadata);
     lifecyclePort_.applyAutoKey(frameTonemapParams, metadata);
+    // Rawr 17U fork, LOFIC viewfinder: a merged frame is normalised to its own (higher) white, so it is lifted back
+    // by the same factor after the noise-limited key has seen the real gain. Stills keep previewPostGain's value.
+    const LoficView lofic = loficView(params, *acquired.raw);
+    frameTonemapParams.aePostGain = std::min(tonemap::kMaxAePostGain, frameTonemapParams.aePostGain * lofic.headroom);
     trace.record(rawrcam::diagnostics::RuntimeTraceStage::PostGain, params.timestampNs, metadata.frameOrdinal,
                  static_cast<int32_t>(slotIndex), metadata.exposureTimeNs, metadata.sensitivity, 0,
                  static_cast<int64_t>(std::llround(frameTonemapParams.aePostGain * 1000000.0f)));
@@ -974,8 +994,8 @@ FrameSubmitCoordinator::RecordedSubmit FrameSubmitCoordinator::recordSubmitComma
                                                          config_.sensorOrientationDegrees,
                                                          displayRotationDegrees_,
                                                          scopeDeviceRotationDegrees_,
-                                                         params.black,
-                                                         params.white,
+                                                         lofic.black,
+                                                         lofic.white,
                                                          params.wb,
                                                          params.sensorToSrgb,
                                                          metadata,
@@ -987,6 +1007,7 @@ FrameSubmitCoordinator::RecordedSubmit FrameSubmitCoordinator::recordSubmitComma
                                                          2u,
                                                          true,
                                                          {}};
+    recordInput.meterScale = lofic.headroom;
     recordInput.multiframeEnabled = capturePort_.multiframeEnabled();
     recordInput.distortionCorrectionEnabled = distortionCorrectionEnabled_.load(std::memory_order_relaxed);
     recordInput.videoCropOutWidth = videoCropOutWidth_.load(std::memory_order_relaxed);
@@ -1015,9 +1036,9 @@ FrameSubmitCoordinator::RecordedSubmit FrameSubmitCoordinator::recordSubmitComma
             videoFrame.rawBuffer = acquired.raw->importBuffer;
             videoFrame.rawStridePixels = acquired.raw->importBufferStridePixels;
         }
-        videoFrame.black = params.black;
+        videoFrame.black = lofic.black;
         videoFrame.wb = params.wb;
-        videoFrame.white = params.white;
+        videoFrame.white = lofic.white;
         videoFrame.cfa = config_.cfa;
         videoFrame.cameraToLinearSrgb = params.sensorToSrgb;
         if (config_.lensShadingCorrectionEnabled && !metadata.lensShadingMap.empty()) {
@@ -1233,6 +1254,14 @@ void FrameSubmitCoordinator::recoverFailedSubmit(uint32_t slotIndex, bool slotSe
     }
 
     performanceTracker_.recordDropped();
+}
+
+FrameSubmitCoordinator::LoficView FrameSubmitCoordinator::loficView(const SubmitParams& params,
+                                                                    const rawrcam::vulkan::ImportedRaw& raw) {
+    if (!(raw.loficHeadroom > 1.0f) || !raw.loficShortBuffer) return {params.black, params.white, 1.0f};
+    const rawrcam::imaging::LoficViewfinderRange range{raw.loficHeadroom, raw.loficOutScale};
+    return {rawrcam::imaging::loficViewfinderBlack(params.black, range),
+            rawrcam::imaging::loficViewfinderWhite(params.white, range), raw.loficHeadroom};
 }
 
 float FrameSubmitCoordinator::previewPostGain(const rawrcam::metadata::FrameMetadataSnapshot& metadata) {

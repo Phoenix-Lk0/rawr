@@ -4,7 +4,9 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace rawrcam::imaging {
@@ -47,11 +49,62 @@ class LoficGrab {
     void offerLong(int64_t timestampNs, const uint8_t* data, uint32_t width, uint32_t rows);
     void offerShort(int64_t timestampNs, const uint8_t* data, uint32_t width, uint32_t rows);
     void offerResult(int64_t timestampNs, int32_t iso, int64_t exposureNs, const std::array<float, 3>& neutral);
+    // Rawr 17U fork, LOFIC exposure at the shutter (phase 1): in Auto the shutter picks its own exposure (LoficSaver)
+    // and asks the camera for it, AE off, until cleared with (0, 0). Read by the camera lane (NativeCameraController).
+    void setCaptureExposure(int64_t exposureNs, int32_t iso);
+    // {exposureNs, iso}; {0, 0} when none.
+    std::pair<int64_t, int32_t> captureExposure() const;
+    // Rawr 17U fork, LOFIC viewfinder (phase 2, LoficViewfinderMerge.h): the last few Shorts, kept so the viewfinder
+    // upload can merge its Long with the Short of the same frame, and the viewfinder's latest ISO (for k).
+    void keepViewfinderShort(int64_t timestampNs, const uint8_t* data, size_t rowBytes, uint32_t rows);
+    // Runs fn on the kept Short of this frame, or the nearest within 70 ms (under its lock); false when none.
+    template <typename Fn>
+    bool withViewfinderShort(int64_t timestampNs, Fn&& fn) const;
+    int32_t viewfinderIso() const;
+    // The viewfinder merge is on (debug.rawr.lofic_vf_merge, "0" turns it off), re-read every 60th call.
+    static bool viewfinderMergeEnabled();
     // The pair, once both RAWs of one frame are in; waits up to timeout for the frame's result too.
     std::optional<LoficPair> wait(std::chrono::milliseconds timeout);
 
    private:
     LoficGrab() = default;
 };
+
+
+namespace detail {
+struct ViewfinderShorts {
+    struct Short {
+        int64_t timestampNs = 0;
+        size_t rowBytes = 0;
+        uint32_t rows = 0;
+        std::vector<uint8_t> bytes;
+    };
+    mutable std::mutex mutex;
+    Short ring[3];
+    uint32_t next = 0;
+};
+ViewfinderShorts& viewfinderShorts();
+}  // namespace detail
+
+template <typename Fn>
+bool LoficGrab::withViewfinderShort(int64_t timestampNs, Fn&& fn) const {
+    auto& kept = detail::viewfinderShorts();
+    std::lock_guard<std::mutex> lock(kept.mutex);
+    // The Short of the same frame; if it is not in yet (its reader runs on its own thread), the nearest one within
+    // 70 ms, so the viewfinder never shows a frame without the merge (it would flicker).
+    const detail::ViewfinderShorts::Short* best = nullptr;
+    int64_t bestDt = 70'000'000;
+    for (const auto& s : kept.ring) {
+        if (s.rows == 0) continue;
+        const int64_t dt = s.timestampNs > timestampNs ? s.timestampNs - timestampNs : timestampNs - s.timestampNs;
+        if (dt <= bestDt) {
+            bestDt = dt;
+            best = &s;
+        }
+    }
+    if (!best) return false;
+    fn(best->bytes.data(), best->rowBytes, best->rows);
+    return true;
+}
 
 }  // namespace rawrcam::imaging

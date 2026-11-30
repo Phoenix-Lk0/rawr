@@ -12,6 +12,9 @@ internal object LoficNative {
 
     external fun request()
 
+    /** Rawr 17U fork: the shutter's own exposure (AE off) until cleared with (0, 0); see LoficSaver.autoExposure. */
+    external fun setCaptureExposure(exposureNs: Long, iso: Int)
+
     /** Rows the Long fills in the viewfinder, 0 until known: 3072 with the root module, 2304 without it (16:9). */
     external fun viewfinderRows(): Int
 

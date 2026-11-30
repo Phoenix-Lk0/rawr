@@ -17,6 +17,12 @@ extern "C" JNIEXPORT jint JNICALL Java_com_rawr_camera_lofic_LoficNative_viewfin
     return jint(LoficGrab::instance().lastRows());
 }
 
+// Rawr 17U fork: the shutter's own exposure for the LOFIC lens, AE off; (0, 0) gives the camera back to its AE.
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_lofic_LoficNative_setCaptureExposure(JNIEnv*, jobject,
+                                                                                           jlong exposureNs, jint iso) {
+    LoficGrab::instance().setCaptureExposure(exposureNs, iso);
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_lofic_LoficNative_request(JNIEnv*, jobject) {
     LoficGrab::instance().request();
 }
