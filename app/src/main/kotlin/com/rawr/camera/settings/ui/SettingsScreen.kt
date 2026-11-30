@@ -196,6 +196,10 @@ private fun SettingsHome(
     hasChosenLut: Boolean,
     onSearchQueryChange: (String) -> Unit
 ) {
+    val gripContext = androidx.compose.ui.platform.LocalContext.current
+    val gripAttached = androidx.compose.runtime.remember {
+        com.rawr.camera.integration.GripUsbReader.attached(gripContext)
+    }
     // Rawr 17U fork: grouped by what the user wants to do. Photo, Look, RAW development and System are hubs
     // (SettingsHubs.kt) linking to Ed's pages; Video, Viewfinder & controls and Lenses open their page directly.
     val entries =
@@ -208,8 +212,8 @@ private fun SettingsHome(
             SettingsHomeEntry(SettingsSection.Lens, Icons.Rounded.Description, "Lenses", "The lens buttons and each lens's setup"),
             SettingsHomeEntry(SettingsSection.SystemHub, Icons.Rounded.Info, "System", "Renderer, experimental, debug, backup and about")
         ) + listOfNotNull(
-            // Rawr 17U fork: a shortcut to the grip's page, once a Photography Kit grip has been attached to this phone.
-            if (com.rawr.camera.integration.GripSettings.seen) {
+            // Rawr 17U fork: a shortcut to the grip's page while a Photography Kit grip is attached.
+            if (gripAttached) {
                 SettingsHomeEntry(SettingsSection.PhotographyKit, Icons.Rounded.CameraAlt, "Photography Kit", "What the grip's dial and buttons do")
             } else {
                 null

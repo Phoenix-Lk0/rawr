@@ -118,6 +118,12 @@ object GripUsbReader {
         closeReader("stopped")
     }
 
+    /** Rawr 17U fork: a Photography Kit grip is plugged in now (listing USB devices needs no permission). */
+    fun attached(context: Context): Boolean {
+        val manager = context.applicationContext.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return false
+        return runCatching { findGrip(manager) != null }.getOrDefault(false)
+    }
+
     private fun findGrip(manager: UsbManager): UsbDevice? {
         val devices = manager.deviceList.values
         return devices.firstOrNull { it.vendorId == XIAOMI_VENDOR && it.productId == X14U_KIT_PRODUCT }

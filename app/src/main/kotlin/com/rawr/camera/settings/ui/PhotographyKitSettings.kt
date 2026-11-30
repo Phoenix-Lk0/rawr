@@ -28,7 +28,8 @@ internal fun PhotographyKitSettings() {
                     "permission each time."
             ) { GripSettings.setOpenOnAttach(context, it) }
         }
-        SettingsGroup(title = "Controls") {
+        // The dial, lever, red button and half press are read over USB only: no controls to set without it.
+        if (GripSettings.usb) SettingsGroup(title = "Controls") {
             DropdownChoiceRow(
                 title = "Dial",
                 selected = GripSettings.dial,

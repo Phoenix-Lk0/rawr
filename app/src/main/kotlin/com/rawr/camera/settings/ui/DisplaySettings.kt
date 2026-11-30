@@ -82,16 +82,23 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
             SettingDivider()
             LensBarSizeRow(state.values.lensBarSize) { dispatch.invoke(SetLensBarSize(it)) }
             SettingDivider()
-            // Rawr 17U fork: the Xiaomi Photography Kit grip's controls (read over USB).
-            SettingsRow(
-                "Photography Kit",
-                "Grip controls",
-                testTag = SettingsTestTags.row("DisplayControls", "photography_kit"),
-                onClick = {
-                    dispatch.invoke(OpenSection(SettingsSection.PhotographyKit))
-                }
-            )
-            SettingDivider()
+            // Rawr 17U fork: the Xiaomi Photography Kit grip's controls (read over USB), while a grip is attached (as
+            // the shortcut on the settings home).
+            val gripContext = androidx.compose.ui.platform.LocalContext.current
+            val gripAttached = androidx.compose.runtime.remember {
+                com.rawr.camera.integration.GripUsbReader.attached(gripContext)
+            }
+            if (gripAttached) {
+                SettingsRow(
+                    "Photography Kit",
+                    "Grip controls",
+                    testTag = SettingsTestTags.row("DisplayControls", "photography_kit"),
+                    onClick = {
+                        dispatch.invoke(OpenSection(SettingsSection.PhotographyKit))
+                    }
+                )
+                SettingDivider()
+            }
             SettingsRow(
                 "Monitoring",
                 "Focus peaking behavior",
