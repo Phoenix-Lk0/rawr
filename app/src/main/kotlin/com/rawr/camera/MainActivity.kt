@@ -500,8 +500,29 @@ class MainActivity : ComponentActivity() {
         ringListener = null
     }
 
+    private var ringLogAt = 0L
+    private var scrollLogAt = 0L
+
+    // Diagnostics: what else the ring sends (REL_WHEEL from its focus_ring_bridge input arrives as a scroll).
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_SCROLL) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - scrollLogAt > 250) {
+                scrollLogAt = now
+                android.util.Log.i("RawrGrip", "SCROLL device=\"${event.device?.name.orEmpty()}\" v=${event.getAxisValue(android.view.MotionEvent.AXIS_VSCROLL)} h=${event.getAxisValue(android.view.MotionEvent.AXIS_HSCROLL)}")
+            }
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
     private fun ringTurn(delta: Float) {
         val scale = com.rawr.camera.integration.LeitzRing.speed.scale
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - ringLogAt > 250) {
+            ringLogAt = now
+            android.util.Log.i("RawrGrip", "RING use=${com.rawr.camera.integration.LeitzRing.use} delta=$delta " +
+                "reverse=${com.rawr.camera.integration.LeitzRing.reverse}")
+        }
         // Counts per step at Normal; Fine doubles them, Fast halves them.
         fun steps(perStep: Float): Int {
             ringCounts += delta
@@ -589,6 +610,14 @@ class MainActivity : ComponentActivity() {
             }
             KeyEvent.KEYCODE_ZOOM_IN, KeyEvent.KEYCODE_ZOOM_OUT -> {
                 val direction = if (keyCode == KeyEvent.KEYCODE_ZOOM_IN) 1 else -1
+                val device = event.device?.name.orEmpty()
+                if (event.repeatCount == 0) {
+                    android.util.Log.i("RawrGrip", "ZOOM_KEY ${KeyEvent.keyCodeToString(keyCode)} device=\"$device\" source=0x${Integer.toHexString(event.source)}")
+                }
+                // Rawr 17U fork: the Leitzphone's ring also reaches the foreground camera as zoom keys (its
+                // focus_ring_bridge input); Rawr reads the ring itself (LeitzRing), so those keys are dropped and the
+                // ring does what Settings chooses, in the direction chosen there.
+                if (device.contains("ring", ignoreCase = true) || device.contains("optical", ignoreCase = true)) return true
                 if (started) {
                     if (com.rawr.camera.integration.GripSettings.lever == com.rawr.camera.integration.GripSettings.Lever.Zoom &&
                         stockZoomDigital()) {
