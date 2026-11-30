@@ -67,17 +67,47 @@ which sped up the module's development. Measured and checked on a Xiaomi 17 Ultr
 - **Photos:** the JPEG is the zoomed area, resampled (Catmull-Rom); the DNG stays the whole frame, with the zoom in
   the EXIF DigitalZoomRatio (raw editors treat a DNG crop as the image's edge, so none is written).
 - **Video (HEVC and APV):** the zoom set before recording is recorded and stays fixed during the take (1080p and 4K
-  from a 1522x856 window at 2.5x, Open Gate from 1624x1218, Lanczos resampling). RAW video is not zoomed (its frames
-  are stored whole). Gyro stabilisation is not available while zoomed.
+  from a 1522x856 window at 2.5x, Open Gate from 1624x1218, Lanczos resampling); with the grip's or the ring's
+  stock-camera zoom it can also change during the take (below). RAW video is not zoomed (its frames are stored
+  whole). Gyro stabilisation is not available while zoomed.
 - Tap focus, spot metering and the face boxes follow the zoomed picture.
+
+### Zoom like the stock camera: Photography Kit lever and dial, Leitzphone ring
+
+Asked for by rayfon in the Telegram group: the grip's zoom lever zooming gradually across the lenses, as on the
+stock camera. Checked on a Xiaomi 17 Ultra Leitzphone with the grip, 30 Nov.
+
+- **One zoom across every lens**, against the 23 mm main camera: the 0.6x with digital zoom up to 1x, the 1x up to
+  the tele, the tele's optics from 75 to 100 mm (3.2x to 4.3x), then digital zoom on the tele up to 16x of it (68x).
+  At each lens's own zoom the lens changes (the variant each was last left on, as on the lens bar), so the picture
+  jumps a little there, as Rawr's lens changes are not seamless; the lens left behind goes back to 1x.
+- **Photography Kit:** Settings > Viewfinder & controls > Photography Kit > Zoom lever "Zoom like the stock camera"
+  (the new default; the previous choices stay), and Dial "Zoom (all lenses)". Held, the lever zooms 2% every 60 ms
+  (about 6 s from 0.6x to 4.3x); the dial 6% a click. The grip's key events (without USB) follow the same setting.
+- **Without digital zoom** (RAW video, or Pinch to zoom off) the lever changes lens at once and moves the tele's
+  optics, as "Lenses + tele zoom" does.
+- **While recording (HEVC / APV)** the zoom goes on, digitally, on the lens in use (a lens change would restart the
+  session and end the take; on the tele the optics move too): Photography Kit > Zoom while recording, on by default.
+  A recording made so is built to follow the zoom frame by frame (the whole record area demosaiced 1:1 and
+  resampled, each frame's window inside it), so it has no gyro stabilisation and does not take the 17U's fast video
+  path. Off, the zoom stays fixed at the start, as before. Checked at 1080p30 on the 0.6x, 1x and tele.
+- **Leitzphone ring:** on the 17 Ultra Leitzphone the ring around the camera is read too (an optical tracking
+  sensor the system passes only to the stock camera, but any app can read; the same reading as the fork author's
+  Tele Zoom, utalpt/x17u-telezoom). Settings > Viewfinder & controls > Focus ring (only on phones that have it):
+  Zoom like the stock camera (default, about a turn from 0.6x to 4.3x), Manual focus (a turn across the range), EV,
+  Shutter or ISO (12 steps a turn), Tele zoom (half a turn from 75 to 100 mm) or Nothing; speed Fine / Normal /
+  Fast, and Reverse the ring for either hand. Read while the viewfinder is in front.
+- `STOCK_ZOOM` and `RING` in the log say what each step did.
 
 ### Capture screen: values under the picture, matte surfaces (work in progress)
 
 - In the compact (portrait) layout, the exposure values (ISO, shutter, EV, WB, focus) are **labelled tiles under the picture** instead of
   a row over it; touching one opens its value tape in place of the lens row. The line under the controls keeps the
   full read-out (WB, SS, ISO, EV / METER, FOC, FPS, BST).
-- **Matte surfaces:** charcoal ground, slightly lighter panels with a thin light edge, off-white text; one backing
-  for every panel that opens over the picture. The theme colours are unchanged.
+- **Surfaces**, Settings > Control Style > Surfaces, applied live: **Matte** (the default) flat neutral grey, no
+  edge, the panels a clear step lighter than the ground; **Matte dark** the same, darker; **Glass** slightly lighter
+  at the top with a thin lit edge. One backing for every panel that opens over the picture. The theme colours are
+  unchanged.
 - The top bar names its last three buttons (WB, VIEW, SETUP); the WB strip sits at the picture's edge; the tele's
   focal-length tape opens in place of the lens row.
 - Not finished: the FILM and LOOK sheets still open over the picture, and landscape is as before.

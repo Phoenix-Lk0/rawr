@@ -79,7 +79,8 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - **Digital zoom:** pinch the viewfinder for up to 16x on the lens in use (Settings > Photo > Capture > Pinch to
   zoom), each lens with its own zoom. The JPEG is the zoomed area; the DNG stays the whole frame with the zoom in its
   EXIF. In HEVC and APV video the zoom set before recording is recorded (not in RAW video, not with gyro
-  stabilisation). Focus, spot metering and face boxes follow the zoomed picture. No automatic lens change.
+  stabilisation). Focus, spot metering and face boxes follow the zoomed picture. No automatic lens change on a
+  pinch (the grip's and the ring's stock-camera zoom do change lens, below).
 - **Padded raw edges** dropped per lens (`image.cropEdges`), for stills and the viewfinder. *(Already in
   Rawr: Ed's #150.)*
 - **1x 50>25:** the main camera's 50 MP photo resampled to 25 MP (5792x4344) before it is stored and merged,
@@ -124,9 +125,16 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   shutter cell in Auto). Asked for by @iG0Lka_ru.
 - **Xiaomi Photography Kit grip:** read over USB while the viewfinder is open (the grip's USB reading thanks to
   apos-fandango's Rawr X14U): the dial turns both ways (EV by default), the red button records, a long shutter
-  press no longer opens the system camera, and the zoom lever moves the tele's optics or changes lens. Settings
-  > Viewfinder & controls > Photography Kit (also on the settings home; both only while a grip is attached) chooses
-  what the dial, lever, red button and half press do. Without USB permission the shutter and lever work as keys.
+  press no longer opens the system camera, and the zoom lever zooms like the stock camera: one zoom from 0.6x across
+  the lenses and the tele's optics (75-100 mm) to 16x digital on the tele, changing lens on the way (the picture
+  jumps a little there), and on in HEVC / APV recordings on the lens in use (those have no gyro stabilisation).
+  Asked for by rayfon. Settings > Viewfinder & controls > Photography Kit (also on the settings home; both only
+  while a grip is attached) chooses what the dial, lever, red button and half press do (the lever can also step
+  lenses or move only the tele's optics). Without USB permission the shutter and lever work as keys.
+- **Leitzphone ring:** the ring around the camera of the 17 Ultra Leitzphone zooms like the stock camera, focuses
+  manually or sets EV, shutter, ISO or the tele's optics (Settings > Viewfinder & controls > Focus ring, only on
+  phones that have it), with speed and direction settings. The ring's reading comes from the fork author's Tele
+  Zoom (utalpt/x17u-telezoom).
 - Each lens can keep its own frame count, look, tone and film.
 - **Tap focus holds for** (Settings > Photo > Capture): 2, 4, 6, 10, 20 or 30 s, or until the next tap, before
   continuous AF takes over again (4 s, as before, by default). From apos-fandango's Rawr X14U (dd8556fa).
@@ -167,8 +175,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   as tabs (TONE, COLOUR, OUTPUT; AgX RANGE, CURVE, LOOK and ADV) with RESET/UNDO; with Film on it opens the
   film sheet. PHOTO / VIDEO is a capsule.
 - **Capture screen, values under the picture (work in progress):** in portrait the exposure values are labelled
-  tiles under the picture, each opening its value tape in place of the lens row; matte charcoal surfaces with one
-  backing for every panel; WB, VIEW and SETUP named in the top bar. `debug.rawr.ui_values_below 0` brings back the
+  tiles under the picture, each opening its value tape in place of the lens row; three surfaces to choose from
+  (Settings > Control Style > Surfaces: Matte, Matte dark, Glass) with one backing for every panel; WB, VIEW and
+  SETUP named in the top bar. `debug.rawr.ui_values_below 0` brings back the
   previous layout.
 - **Scopes:** translucent, borderless cards with the mode in the corner (LUMA, RGB, PARADE, VECTOR), lines at
   0/50/100% and clipping in red, and an **RGB PARADE** waveform mode; they hide while a film card is held.
@@ -292,12 +301,13 @@ Credits are in the commits and in the code comments.
 | AF-L hold by distance | `NativeCameraController` (`holdLockedFocusLocked`), `StillFocus.h`, `CameraRequestControls.cpp`, `CameraResultState.cpp` | f26ea408 (apos-fandango f0b4127a) | Generic; engages where focus distance is calibrated |
 | APV video | `cpp/video/HevcEncoderSetup`, `MovMuxer`, `ApvLogMetadata.h`, `VideoEncoderPrewarm*` | e8bd1884 | Needs a hardware APV encoder |
 | Photography Kit grip | `GripUsbReader.kt`, `GripSettings.kt`, `GripAttachActivity.kt`, `PhotographyKitSettings.kt` | fccdfd93 | Xiaomi grip over USB (any phone it attaches to) |
+| Zoom like the stock camera (grip lever / dial, Leitzphone ring, zoom while recording) | `MainActivity.kt` (gripStockZoom, ringTurn), `integration/LeitzRing.kt`, `GripSettings.kt`, `cpp/camera/DigitalZoom.h` (videoLiveZoom), `native/video_pipeline` VideoDemosaic (setLiveZoom), `video/VideoRecorder.cpp` | 73fd9eed, 5d1aadb0, dde3e046, a2d75ab6 | Lens zoom factors from the lens ids ("0.6 ...", "1x ..."); ring: 17U Leitzphone |
 | 1x 50>25 | `cpp/capture/ReducedRaw`, `StillBinnedCorner.h`, `profiles/xiaomi_17_ultra.json`, `LensProfileCodec.kt` | be1747d0 | Generic (lens profile photo output Half) |
 | LOFIC lens and LOFIC Camera | `cpp/imaging/LoficGrab`, `jni/LoficJni.cpp`, `kotlin/.../lofic/*` | 537375aa, 4f2e0d98, 75853e98 | 17U; needs Anton Tretiakov's LOFIC RAW root module |
 | LOFIC exposure at the shutter, gyroscope shutter limit, merged viewfinder | `lofic/LoficSaver.kt` (autoExposure), `lofic/LoficMotion.kt`, `cpp/imaging/LoficViewfinderMerge.h`, `native/raw_ingress/shaders/raw10_unpack.comp` (mergeLofic), `pipeline/RawCpuUploadPool.cpp` (gpuUnpack), `FrameSubmitCoordinator.cpp` (loficView) | de0fa778 | 17U; needs the same module |
 | LOFIC multi-frame (consecutive pairs, stacked) | `cpp/imaging/LoficStack.h`, `cpp/imaging/LoficGrab` (follow), `jni/LoficJni.cpp` (stack*), `lofic/LoficSaver.kt` (Burst, moreFrames) | e9a448c4 | 17U; needs the same module |
 | Digital zoom | `cpp/camera/DigitalZoom.h`, `encoding/jpeg/JpegAspectCrop.h` (zoomCrop, resizePlanes), `JpegCaptureWriter.cpp`, `native/video_pipeline` (videoZoomRect), `settings/model/DigitalZoomSettings.kt`, `ui/CaptureViewfinder.kt`, `ui/FocusControls.kt` | c180a45b | Generic (checked on the 17U only) |
-| Capture screen: values under the picture, matte surfaces | `ui/CaptureLayout.kt` (ValuesBelowPicture), `ui/CaptureTokens.kt` (CaptureFlat), `ui/StripComponents.kt`, `ui/SliderBar.kt`, `ui/CaptureControls.kt` | 6eca3142 | Generic (checked on the 17U only; work in progress) |
+| Capture screen: values under the picture, surfaces (Matte / Matte dark / Glass) | `ui/CaptureLayout.kt` (ValuesBelowPicture), `ui/CaptureTokens.kt` (CaptureFlat), `ui/StripComponents.kt`, `ui/SliderBar.kt`, `ui/CaptureControls.kt` | 6eca3142 | Generic (checked on the 17U only; work in progress) |
 | Dynamic Range Local (Steve) | `ProcessingRecipe.h`, `StillRenderSequence.cpp`, `RendererEngine.cpp` | a36bfa3e | Generic |
 | S/I Toggle | `model/PriorityToggle.kt`, `PriorityToggleActions.kt`, `CaptureCompactControls.kt` | f98e3548 | Generic |
 | HDR+ Bracketed (Ed's merge, reworked by Steve) | `capture/multiframe/Bracket*`, `MultiframeCaptureCoordinator` | 1e6a6194 | Generic; `-Prawr.hdrb=false` leaves it out |
