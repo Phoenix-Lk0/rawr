@@ -451,8 +451,9 @@ internal fun ModeSelectorStrip(
             ) {
                 Text(
                     label,
+                    // On the accent fill: black on a light accent (MONO), white on a dark one.
                     color = if (isSelected) {
-                        Color.White.copy(alpha = if (enabled) 1f else .6f)
+                        CaptureColors.OnAccent.copy(alpha = if (enabled) 1f else .6f)
                     } else {
                         Color.White.copy(alpha = if (enabled) .45f else .18f)
                     },

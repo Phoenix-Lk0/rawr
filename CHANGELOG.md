@@ -17,6 +17,11 @@ first and moves to `xiaomi-17u` once verified.
   path" notice: this is a validated decision, not a degradation the user can act on.
 - `Pipeline/Raw16CpuCompatPolicy.h` ships with its host test (`raw16_cpu_compat_policy_test`).
 
+### MONO theme: PHOTO / VIDEO label readable
+
+- With a light accent (the MONO theme) the active mode in the PHOTO / VIDEO capsule was white text on a white
+  fill. It now uses the on-accent colour, as the lens buttons do.
+
 ### RAW video: Settings > Video no longer freezes
 
 - With the RAW codec selected, **Settings > Video** could freeze until Android offered to close the app ("isn't
