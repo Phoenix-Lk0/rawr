@@ -196,6 +196,21 @@ internal fun ControlStyleSettings(state: SettingsUiState, dispatch: SettingsDisp
                 )
             }
         }
+        SettingsGroup(title = "Surfaces", description = "The panels of the capture screen, under and over the picture.") {
+            com.rawr.camera.ui.SurfaceStyle.entries.forEachIndexed { index, style ->
+                if (index > 0) SettingDivider()
+                SettingsSelectionRow(
+                    title = style.label,
+                    selected = palette.surface == style,
+                    supportingText = style.description,
+                    testTag = SettingsTestTags.row("ControlStyle", "surface_${style.name.lowercase()}"),
+                    onClick = {
+                        haptics.detent()
+                        palette.updateSurface(style)
+                    }
+                )
+            }
+        }
         SettingsGroup(title = "Viewfinder values") {
             SettingsSwitchRow(
                 title = "Value backgrounds",

@@ -52,45 +52,38 @@ internal object CaptureColors {
 internal object CaptureFlat {
     val on: Boolean get() = ValuesBelowPicture.enabled
 
-    // Rawr 17U fork, matte look, second pass: dull matte, not glossy. One flat neutral grey per level (no fall from
-    // top to bottom, no lit hairline at the edge, no blue cast), the panels one clear step lighter than the ground.
-    // debug.rawr.ui_matte gloss brings back the first pass (gradient + hairline) for comparison;
-    // debug.rawr.ui_matte_grey "ground,panel" (hex, e.g. 1e1e1e,2b2b2b) tries other greys. Read when the app starts.
-    private fun prop(name: String): String = try {
-        com.rawr.camera.integration.SystemPropertiesUtil.get(name) ?: ""
-    } catch (e: Throwable) {
-        ""
-    }
-    private val gloss: Boolean by lazy { prop("debug.rawr.ui_matte") == "gloss" }
-    private val greys: Pair<Color, Color>? by lazy {
-        val parts = prop("debug.rawr.ui_matte_grey").split(',').map { it.trim().removePrefix("#") }
-        if (parts.size != 2) null else runCatching {
-            Color(0xFF000000 or parts[0].toLong(16)) to Color(0xFF000000 or parts[1].toLong(16))
-        }.getOrNull()
-    }
+    // Rawr 17U fork, matte look: three surfaces to choose from (Settings › Control Style › Surfaces). MATTE: one flat
+    // neutral grey per level, no edge, the panels a clear step lighter than the ground. MATTE DARK: the same, darker.
+    // GLASS (the first pass): a slight fall from top to bottom, a hairline lit at the top, a cool cast.
+    private val style: SurfaceStyle get() = CapturePalette.surface
+    private val glass: Boolean get() = style == SurfaceStyle.Glass
 
-    val Ground: Color by lazy { greys?.first ?: if (gloss) Color(0xFF0E0F11) else Color(0xFF1C1C1C) }
-    val Fill: Color by lazy { greys?.second ?: if (gloss) Color(0xFF1A1B1F) else Color(0xFF2A2A2A) }
+    val Ground: Color get() = when (style) {
+        SurfaceStyle.Matte -> Color(0xFF1C1C1C)
+        SurfaceStyle.MatteDark -> Color(0xFF141414)
+        SurfaceStyle.Glass -> Color(0xFF0E0F11)
+    }
+    val Fill: Color get() = when (style) {
+        SurfaceStyle.Matte -> Color(0xFF2A2A2A)
+        SurfaceStyle.MatteDark -> Color(0xFF222222)
+        SurfaceStyle.Glass -> Color(0xFF1A1B1F)
+    }
     private val FillTop = Color(0xFF1F2024)
     private val FillBottom = Color(0xFF16171A)
-    private val TextColour: Color by lazy { if (gloss) Color(0xFFECE9E2) else Color(0xFFEDEDED) }
-    val text: Color get() = if (on) TextColour else Color.White
+    val text: Color get() = if (!on) Color.White else if (glass) Color(0xFFECE9E2) else Color(0xFFEDEDED)
     fun fill(before: Color): Color = if (on) Fill else before
     fun outline(before: Color): Color = if (on) Color.Transparent else before
-    private val solid: Brush by lazy {
-        if (gloss) Brush.verticalGradient(listOf(FillTop, FillBottom)) else SolidColor(Fill)
+    fun brush(overPicture: Boolean = false): Brush = when {
+        glass && overPicture -> Brush.verticalGradient(listOf(FillTop.copy(alpha = .86f), FillBottom.copy(alpha = .86f)))
+        glass -> Brush.verticalGradient(listOf(FillTop, FillBottom))
+        overPicture -> SolidColor(Fill.copy(alpha = .88f))
+        else -> SolidColor(Fill)
     }
-    private val overPicture: Brush by lazy {
-        if (gloss) Brush.verticalGradient(listOf(FillTop.copy(alpha = .86f), FillBottom.copy(alpha = .86f)))
-        else SolidColor(Fill.copy(alpha = .88f))
-    }
-    fun brush(overPicture: Boolean = false): Brush = if (overPicture) this.overPicture else solid
-    /** The first pass's hairline (the edge of frosted glass); the dull matte has none. */
-    val edge: Brush? by lazy {
-        if (gloss) Brush.verticalGradient(listOf(Color.White.copy(alpha = .11f), Color.White.copy(alpha = .03f))) else null
-    }
+    /** GLASS only: a hairline lighter at the top, the edge of frosted glass. */
+    val edge: Brush? get() =
+        if (glass) Brush.verticalGradient(listOf(Color.White.copy(alpha = .11f), Color.White.copy(alpha = .03f))) else null
     /** Backing of what opens over the picture (film and look sheets, value tape): the ground, not black. */
-    val sheet: Color get() = if (on) Ground.copy(alpha = if (gloss) .70f else .82f) else Color.Black.copy(alpha = .62f)
+    val sheet: Color get() = if (on) Ground.copy(alpha = if (glass) .70f else .82f) else Color.Black.copy(alpha = .62f)
 }
 
 /** Background of a control: the matte panel when [color] is the flat fill, the plain colour otherwise (accent, old look). */

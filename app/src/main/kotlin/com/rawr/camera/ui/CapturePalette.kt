@@ -23,6 +23,13 @@ internal enum class ThemePreset(val label: String, val accent: Long, val accentS
 /** Button corner style: SQUARE is today's Leica look. */
 internal enum class ButtonShapeStyle(val label: String) { Square("Square"), Rounded("Rounded"), Pill("Pill") }
 
+/** Rawr 17U fork: the surfaces of the capture screen's controls (CaptureFlat). */
+internal enum class SurfaceStyle(val label: String, val description: String) {
+    Matte("Matte", "Flat neutral grey, no edge"),
+    MatteDark("Matte dark", "The same, darker"),
+    Glass("Glass", "Lighter at the top, with a lit edge")
+}
+
 /** Editable theme colours; neutrals default to the Leica greys. */
 internal enum class ThemeColor(val label: String, val description: String, val leica: Long) {
     Accent("Accent", "Selected buttons, outlines, sliders", 0xFFE2001A),
@@ -54,6 +61,9 @@ internal object CapturePalette {
     /** A single tap on ISO/SS/EV/WB/focus opens a horizontal slider bar above the row. */
     var tapSliderBar by mutableStateOf(true)
         private set
+    /** Surfaces of the capture screen's controls (Settings › Control Style › Surfaces). */
+    var surface by mutableStateOf(SurfaceStyle.Matte)
+        private set
 
     /** Corner shape for viewfinder buttons; [squareRadius] is the control's own radius in SQUARE. */
     fun shape(squareRadius: androidx.compose.ui.unit.Dp = 10.dp): androidx.compose.ui.graphics.Shape = when (buttonShape) {
@@ -73,6 +83,7 @@ internal object CapturePalette {
     fun updateValueBackgrounds(v: Boolean) { valueBackgrounds = v; save() }
     fun updateDragScale(v: Boolean) { dragScale = v; save() }
     fun updateTapSliderBar(v: Boolean) { tapSliderBar = v; save() }
+    fun updateSurface(v: SurfaceStyle) { surface = v; save() }
 
     fun color(c: ThemeColor): Color = overrides[c] ?: Color(defaultFor(preset, c))
 
@@ -93,6 +104,8 @@ internal object CapturePalette {
         valueBackgrounds = p.getBoolean(KEY_BACKGROUNDS, true)
         dragScale = p.getBoolean(KEY_DRAG_SCALE, true)
         tapSliderBar = p.getBoolean(KEY_TAP_BAR, true)
+        surface = p.getString(KEY_SURFACE, null)?.let { n -> SurfaceStyle.entries.firstOrNull { it.name == n } }
+            ?: SurfaceStyle.Matte
         overrides.clear()
         p.getString(KEY_COLORS, null).orEmpty().split(',').forEach { entry ->
             val (name, hex) = entry.split('=').takeIf { it.size == 2 } ?: return@forEach
@@ -130,6 +143,7 @@ internal object CapturePalette {
             .putBoolean(KEY_BACKGROUNDS, valueBackgrounds)
             .putBoolean(KEY_DRAG_SCALE, dragScale)
             .putBoolean(KEY_TAP_BAR, tapSliderBar)
+            .putString(KEY_SURFACE, surface.name)
             .putString(KEY_COLORS, overrides.entries.joinToString(",") { (k, v) ->
                 k.name + "=" + "%08X".format(v.toArgb())
             })
@@ -151,4 +165,5 @@ internal object CapturePalette {
     private const val KEY_BACKGROUNDS = "value_backgrounds"
     private const val KEY_DRAG_SCALE = "drag_scale"
     private const val KEY_TAP_BAR = "tap_slider_bar"
+    private const val KEY_SURFACE = "surface"
 }
