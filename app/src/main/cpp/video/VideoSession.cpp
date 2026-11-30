@@ -79,7 +79,7 @@ VideoSession::ProcessingKey VideoSession::predictedKey(uint32_t width, uint32_t 
                          desiredConfig_.fccSteps,
                          desiredConfig_.defringeStrength,
                          kept_,
-                         rawrcam::camera::currentDigitalZoom()};
+                         rawrcam::camera::recordingZoomKey()};
 }
 void VideoSession::setProcessingConfig(const VideoProcessingConfig& config) noexcept {
     desiredConfig_ = config;
@@ -118,7 +118,7 @@ bool VideoSession::start(JNIEnv* env, jobject javaSurface, uint32_t width, uint3
                           activeConfig_.fccSteps,
                           activeConfig_.defringeStrength,
                           kept_,
-                          rawrcam::camera::currentDigitalZoom()};
+                          rawrcam::camera::recordingZoomKey()};
         const bool reused = hasProcessing(key);
         if (!reused) {
             resources_.release();

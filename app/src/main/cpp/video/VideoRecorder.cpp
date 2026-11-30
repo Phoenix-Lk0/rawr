@@ -17,6 +17,7 @@
 #include "tonemap_video_rgb10a2.h"
 #include "tonemap_video_rgba8.h"
 #include "geometry/Stabilizer.h"
+#include "camera/DigitalZoom.h"
 #include "video/VideoOutput.h"
 #include "vulkan/VulkanContext.h"
 namespace rawrcam::video {
@@ -190,6 +191,8 @@ void VideoRecorder::record(VkCommandBuffer command, uint32_t frameSlot, uint32_t
     if (!resources_.tonemap_ || imageIndex >= output_.images_.size() || frameSlot >= resources_.monitor_.size() ||
         rawWidth < output_.extent_.width || rawHeight < output_.extent_.height)
         throw std::runtime_error("video output unavailable or RAW geometry invalid");
+    // Rawr 17U fork: a recording built to follow the zoom takes this frame's (before anything reads its geometry).
+    resources_.demosaic_->setLiveZoom(rawrcam::camera::currentDigitalZoom());
     std::array<VkImageMemoryBarrier, 4> begins{};
     uint32_t beginCount = 0;
     auto addBegin = [&](VkImage image, VkImageLayout oldLayout, VkAccessFlags access) {

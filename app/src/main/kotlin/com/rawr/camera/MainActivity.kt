@@ -623,8 +623,10 @@ class MainActivity : ComponentActivity() {
         val state = captureViewModel.controller.state.value
         val rawVideo = state.captureMode == CaptureMode.Video &&
             com.rawr.camera.video.VideoCodecSettings.codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw
+        val recording = captureViewModel.recording.state.value.recording
+        // While recording only a recording built to follow the zoom (Zoom while recording) takes it.
         return com.rawr.camera.settings.model.DigitalZoomSettings.enabled.value && !rawVideo &&
-            !captureViewModel.recording.state.value.recording
+            (!recording || com.rawr.camera.integration.GripSettings.liveVideoZoom)
     }
 
     private fun gripStockZoom(factor: Double) {
@@ -635,7 +637,7 @@ class MainActivity : ComponentActivity() {
         val recording = captureViewModel.recording.state.value.recording
         val rawVideo = state.captureMode == CaptureMode.Video &&
             com.rawr.camera.video.VideoCodecSettings.codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw
-        val digital = com.rawr.camera.settings.model.DigitalZoomSettings.enabled.value && !rawVideo && !recording
+        val digital = !rawVideo && stockZoomDigital()
         val switching = stockZoomSwitchTo != null && now - stockZoomSwitchAt < 1500
         val current = optics.firstOrNull { it.lens.id == (if (switching) stockZoomSwitchTo else state.selectedLensId) }
             ?: return  // the lens in use is not on the bar (front camera): nothing to zoom from

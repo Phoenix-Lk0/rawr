@@ -28,6 +28,7 @@ object GripSettings {
     private val leverState = mutableStateOf(Lever.Zoom)
     private val recordState = mutableStateOf(Record.Record)
     private val halfPressState = mutableStateOf(HalfPress.Off)
+    private val zoomWhileRecordingState = mutableStateOf(true)
     private val seenState = mutableStateOf(false)
 
     val usb: Boolean get() = usbState.value
@@ -36,6 +37,10 @@ object GripSettings {
     val lever: Lever get() = leverState.value
     val record: Record get() = recordState.value
     val halfPress: HalfPress get() = halfPressState.value
+    /** The stock-camera zoom keeps zooming (digitally) while a HEVC / APV video records. */
+    val zoomWhileRecording: Boolean get() = zoomWhileRecordingState.value
+    /** Recordings are built to follow the zoom: the lever or the dial zooms like the stock camera, and this is on. */
+    val liveVideoZoom: Boolean get() = seen && zoomWhileRecording && (lever == Lever.Zoom || dial == Dial.Zoom)
     /** A grip has been attached to this phone at least once: the settings home shows the grip's page. */
     val seen: Boolean get() = seenState.value
 
@@ -53,6 +58,7 @@ object GripSettings {
         leverState.value = Lever.entries.firstOrNull { it.name == p.getString("lever", null) } ?: Lever.Zoom
         recordState.value = Record.entries.firstOrNull { it.name == p.getString("record", null) } ?: Record.Record
         halfPressState.value = HalfPress.entries.firstOrNull { it.name == p.getString("half", null) } ?: HalfPress.Off
+        zoomWhileRecordingState.value = p.getBoolean("zoom_recording", true)
         openOnAttachState.value = context.packageManager.getComponentEnabledSetting(attachComponent(context)) !=
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED
     }
@@ -69,6 +75,10 @@ object GripSettings {
     fun setLever(context: Context, v: Lever) { leverState.value = v; save(context, "lever", v.name) }
     fun setRecord(context: Context, v: Record) { recordState.value = v; save(context, "record", v.name) }
     fun setHalfPress(context: Context, v: HalfPress) { halfPressState.value = v; save(context, "half", v.name) }
+    fun setZoomWhileRecording(context: Context, on: Boolean) {
+        zoomWhileRecordingState.value = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("zoom_recording", on).apply()
+    }
 
     /**
      * Off disables GripAttachActivity, so attaching the grip no longer offers Rawr (nor opens it, if "always" was

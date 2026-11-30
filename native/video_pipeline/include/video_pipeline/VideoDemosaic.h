@@ -22,7 +22,8 @@ class VideoDemosaic final {
     static constexpr uint32_t kFramesInFlight = 3;
 
     // allowResample: the fractional reduction (VideoCrop.h videoResampleRect) may replace the 1:1 crop.
-    // zoom (Rawr 17U fork): digital zoom of the recording (VideoCrop.h videoZoomRect); 1 = none.
+    // zoom (Rawr 17U fork): digital zoom of the recording (VideoCrop.h videoZoomRect); 1 = none; below 0 the
+    // recording follows the zoom live (setLiveZoom each frame).
     VideoDemosaic(const rawr::vk::GpuContext& context, uint32_t rawWidth, uint32_t rawHeight, uint32_t outputWidth,
                   uint32_t outputHeight, const VideoKeptArea& kept = {}, bool allowResample = false,
                   float zoom = 1.0f);
@@ -69,6 +70,10 @@ class VideoDemosaic final {
     uint32_t sourceHeight() const noexcept { return sourceHeight_; }
     // RAW pixels per output pixel across: 1, 2 or the fractional scale.
     float sourceScale() const noexcept { return float(sourceWidth_) / float(outputWidth_); }
+    // Rawr 17U fork, zoom while recording: the window of this frame's zoom (1 to 16) inside the record area; no
+    // effect unless the recording was built to follow the zoom. Call before record() and before reading the geometry.
+    void setLiveZoom(float zoom) noexcept;
+    bool liveZoom() const noexcept { return live_; }
     // Re-reads the 2x reduction filter at recording start. Debug A/B:
     // `adb shell setprop debug.rawr.video_downscale box` restores the former
     // 2x2 box average; anything else uses the anti-aliasing filter.
@@ -98,6 +103,10 @@ class VideoDemosaic final {
     uint32_t rawWidth_ = 0, rawHeight_ = 0;
     uint32_t outputWidth_ = 0, outputHeight_ = 0;
     uint32_t cropX_ = 0, cropY_ = 0;
+    // Rawr 17U fork, zoom while recording: built for the whole record area (base_), resampled; each frame's zoom
+    // picks its window inside it.
+    bool live_ = false;
+    VideoSourceRect base_{};
     bool reduceCfa_ = false;
     bool resample_ = false;
     uint32_t sourceWidth_ = 0, sourceHeight_ = 0;

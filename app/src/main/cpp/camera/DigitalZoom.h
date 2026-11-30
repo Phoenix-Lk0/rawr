@@ -17,4 +17,15 @@ inline float currentDigitalZoom() {
     const float z = digitalZoomSetting().load(std::memory_order_relaxed);
     return (z > 1.001f && z <= kDigitalZoomMax) ? z : 1.0f;
 }
+// Rawr 17U fork: zoom while recording (the Photography Kit's stock-camera zoom). On, an HEVC / APV recording is
+// built to follow the digital zoom frame by frame (video_pipeline VideoDemosaic live zoom: the record area is
+// demosaiced 1:1 and resampled, so gyro stabilisation and the 17U fast path are off for it).
+inline std::atomic<bool>& videoLiveZoom() {
+    static std::atomic<bool> on{false};
+    return on;
+}
+// The zoom a recording is built with: -1 when it follows the zoom live, else the zoom at its start.
+inline float recordingZoomKey() {
+    return videoLiveZoom().load(std::memory_order_relaxed) ? -1.0f : currentDigitalZoom();
+}
 }  // namespace rawrcam::camera

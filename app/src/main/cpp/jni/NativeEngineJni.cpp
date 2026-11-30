@@ -215,6 +215,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreview
                                                                                                      jfloat zoom) {
     rawrcam::camera::digitalZoomSetting().store(zoom, std::memory_order_relaxed);
 }
+// Rawr 17U fork: recordings follow the digital zoom live (camera/DigitalZoom.h videoLiveZoom). Thread-safe.
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setVideoLiveZoom(JNIEnv*, jobject,
+                                                                                                       jboolean on) {
+    rawrcam::camera::videoLiveZoom().store(on == JNI_TRUE, std::memory_order_relaxed);
+}
 // Rawr 17U fork: Settings > Capture > Tap focus holds for (ms; 0 = until the next tap). From apos-fandango's X14U (dd8556fa).
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setTapFocusHold(JNIEnv*, jobject,
                                                                                                      jint holdMs) {

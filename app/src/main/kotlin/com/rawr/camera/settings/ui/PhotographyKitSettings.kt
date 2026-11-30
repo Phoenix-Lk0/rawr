@@ -49,6 +49,14 @@ internal fun PhotographyKitSettings() {
                     "75 mm, each press changes lens."
             ) { GripSettings.setLever(context, it) }
             SettingDivider()
+            SettingsSwitchRow(
+                title = "Zoom while recording",
+                checked = GripSettings.zoomWhileRecording,
+                enabled = GripSettings.lever == GripSettings.Lever.Zoom || GripSettings.dial == GripSettings.Dial.Zoom,
+                supportingText = "With the stock-camera zoom: HEVC and APV keep zooming (digitally, on the lens in use) " +
+                    "while recording. Those recordings have no gyro stabilisation. Off: the zoom is fixed at the start."
+            ) { GripSettings.setZoomWhileRecording(context, it) }
+            SettingDivider()
             DropdownChoiceRow(
                 title = "Red button",
                 selected = GripSettings.record,
