@@ -110,7 +110,7 @@ internal fun CaptureViewfinder(
             val bottom = rightScopeBottom(
                 viewfinderSize.width.toDp(), viewfinderSize.height.toDp(),
                 state.orientation == Orientation.Landscape, state.activeScopes.size,
-                preview.deviceRotationDegrees
+                preview.deviceRotationDegrees, topCorner = PanelPlace.sideways
             )
             if (bottom > 0.dp) bottom + 6.dp else 0.dp
         }
@@ -251,7 +251,9 @@ internal fun CaptureViewfinder(
         val scopeBottomInset = with(density) {
             val frameHeight = slotFrame?.height ?: viewfinderSize.height.toDp()
             // bottomStackPx already includes the slot's bottom padding.
-            (viewfinderSize.height.toDp() - frameHeight).coerceAtLeast(0.dp) + bottomStackPx.toDp() + 6.dp
+            // U6: the controls are beside the picture (PanelPlace): only the corner's margin.
+            if (PanelPlace.below) (viewfinderSize.height.toDp() - frameHeight).coerceAtLeast(0.dp) + 10.dp
+            else (viewfinderSize.height.toDp() - frameHeight).coerceAtLeast(0.dp) + bottomStackPx.toDp() + 6.dp
         }
         ScopeLayer(state, dispatch, preview, scopeTopInset, scopeBottomInset)
         if (state.whiteBalancePickArmed) {
@@ -373,7 +375,8 @@ internal fun CaptureViewfinder(
             // bleeds below it. Keep the wrapper above the full-preview dismiss scrim.
             Box(controlFrameModifier.zIndex(21f)) {
                 val paletteModifier = Modifier.topBarPaletteModifier(state, this)
-                if (state.monitorPanelOpen) {
+                // U6: held sideways with the panel beside the picture, CaptureLayout opens it under the turned top bar.
+                if (state.monitorPanelOpen && !PanelPlace.sideways) {
                     // Scrolls rather than clipping its last row: the stack is taller than a short
                     // control frame once VF CONTROLS carries the lens bar options.
                     Column(
@@ -386,7 +389,9 @@ internal fun CaptureViewfinder(
                         }
                     }
                 }
-                if (state.whiteBalancePanelOpen) {
+                // U5: with the values under the picture the portrait WB strip opens in the controls' room (CompactStripStack).
+                // U6: held sideways the panel beside the picture holds it too (CaptureLayout landscapePanel).
+                if (state.whiteBalancePanelOpen && !PanelPlace.below) {
                     if (state.orientation == Orientation.Landscape) {
                         WhiteBalancePanel(state, dispatch, paletteModifier)
                     } else {
@@ -574,6 +579,16 @@ internal fun ViewfinderBottomSlot(
 }
 
 private fun Modifier.topBarPaletteModifier(state: CaptureUiState, scope: BoxScope): Modifier = with(scope) { when {
+    // Rawr 17U fork, U6: held sideways with the panel beside the picture, what the top bar opens hangs from the top of
+    // the picture as the phone is held, centred.
+    PanelPlace.sideways && state.orientation == Orientation.Landscape -> {
+        if (DeviceLandscapeSide.turnDegrees > 0f) {
+            this@topBarPaletteModifier.align(Alignment.CenterEnd).padding(end = 12.dp)
+        } else {
+            this@topBarPaletteModifier.align(Alignment.CenterStart).padding(start = 12.dp)
+        }
+    }
+
     // Without scopes the palette hangs from the top of the frame (it used to float mid-frame).
     state.activeScopes.isEmpty() -> {
         this@topBarPaletteModifier.align(Alignment.TopCenter).padding(top = 12.dp)

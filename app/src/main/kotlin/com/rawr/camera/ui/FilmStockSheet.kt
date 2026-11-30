@@ -283,8 +283,11 @@ internal fun FilmSheetPanel(
             .alpha(panelAlpha),
         verticalArrangement = Arrangement.spacedBy(CaptureDimens.ControlGap)
     ) {
-        tab.quickGroup?.let { groupCard(it) }
+        // U5: with the values under the picture the group opens from a chip, in the cards' row (PanelPlace).
+        if (!PanelPlace.below) tab.quickGroup?.let { groupCard(it) }
         FilmStockSheet(
+            groupLabel = if (PanelPlace.below) tab.quickGroup else null,
+            groupContent = { tab.quickGroup?.let { groupCard(it) } },
             quick = quick,
             tab = tab,
             onTab = { tab = it },
@@ -316,8 +319,15 @@ internal fun FilmStockSheet(
     /** Rawr 17U fork: opens ALL PARAMS; null hides the chip. */
     onAllParams: (() -> Unit)? = null,
     /** Rawr 17U fork: the PRESETS tab ends with "+ FROM PHOTO", which calls this; null hides it. */
-    onImportPhoto: (() -> Unit)? = null
+    onImportPhoto: (() -> Unit)? = null,
+    /**
+     * Rawr 17U fork, U5: the tab's PARAMS group behind a chip of this name, shown in the cards' row ([groupContent])
+     * instead of above the sheet; null: no chip.
+     */
+    groupLabel: String? = null,
+    groupContent: (@Composable () -> Unit)? = null
 ) {
+    var showGroup by remember(tab) { mutableStateOf(false) }
     val haptics = LocalCaptureHaptics.current
     val showHelp = rememberControlHelp()
     val film = quick.discretes["Film"]?.selectedIndex ?: -1
@@ -435,6 +445,34 @@ internal fun FilmStockSheet(
                     )
                 }
             }
+            if (groupLabel != null && groupContent != null) item(key = "group") {
+                Box(
+                    Modifier
+                        .height(26.dp)
+                        .viewfinderChip(active = showGroup)
+                        .captureCombinedClickable(
+                            shape = CaptureTextRippleShape,
+                            onLongClickLabel = "Explain",
+                            onLongClick = { showHelp("$groupLabel: this tab's settings, in place of the cards. Tap again for the cards.") }
+                        ) {
+                            haptics.selection()
+                            showGroup = !showGroup
+                        }
+                        .padding(horizontal = 8.dp)
+                        .testTag("film_sheet_group"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        tr(groupLabel) + if (showGroup) " ▴" else " ▾",
+                        color = if (showGroup) CaptureColors.Accent else Color.White.copy(alpha = .8f),
+                        fontFamily = CaptureMono,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        style = ViewfinderTextStyle
+                    )
+                }
+            }
             // Rawr 17U fork: the way into ALL PARAMS. Since the LOOK button opens this sheet in place of FILM and
             // PARAMS, the quick card's "ADV ›" (in its FILTERS group) had no tab to show it.
             if (onAllParams != null) item(key = "all_params") {
@@ -476,6 +514,10 @@ internal fun FilmStockSheet(
                     endHold(null)
                 }
             }
+        }
+        if (showGroup && groupContent != null) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) { groupContent() }
+            return@Column
         }
         val cards = cardsFor(tab, quick)
         val start = cards.indexOfFirst { it.selected }.coerceAtLeast(0)

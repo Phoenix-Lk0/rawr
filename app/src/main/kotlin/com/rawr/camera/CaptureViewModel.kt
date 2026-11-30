@@ -1,5 +1,6 @@
 package com.rawr.camera
 
+import kotlinx.coroutines.flow.drop
 import com.rawr.camera.settings.model.withLensSelected
 import com.rawr.camera.settings.model.MultiframeNumericParameter
 import com.rawr.camera.settings.model.activeLensHasOwnLook
@@ -310,6 +311,15 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                     codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw
                 if (on && !rawVideo) zooms[lens] ?: 1f else 1f
             }.distinctUntilChanged().collect { previewCoordinator.setDigitalZoom(it) }
+        }
+        viewModelScope.launch {
+            // Rawr 17U fork: the codec can change from the capture screen's top bar (not only Settings): the video
+            // prewarm follows it (an APV or HEVC encoder, none for RAW).
+            androidx.compose.runtime.snapshotFlow { com.rawr.camera.video.VideoCodecSettings.codec }
+                .distinctUntilChanged().drop(1).collect {
+                    if (!videoSelectionLocked())
+                        settingsSync.updatePreviewCrop(controller.state.value.captureMode, controller.state.value.videoResolution)
+                }
         }
         viewModelScope.launch {
             // Rawr 17U fork: the grip's stock-camera zoom while recording - recordings built to follow the zoom.

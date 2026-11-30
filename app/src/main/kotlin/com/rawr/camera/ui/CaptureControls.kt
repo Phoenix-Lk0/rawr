@@ -1,5 +1,8 @@
 package com.rawr.camera.ui
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
+
 import com.rawr.camera.i18n.tr
 import android.net.Uri
 import android.util.Size
@@ -99,8 +102,12 @@ internal fun CaptureControls(
      * the exposure row under the picture (CaptureLayout, ValuesBelowPicture): 20 dp less in all.
      */
     tight: Boolean = false,
+    /** Rawr 17U fork, U5: a FILM / LOOK sheet is open in the lens row's room (PanelPlace): the row gives way. */
+    panelOpen: Boolean = false,
     /** Lens and mode selectors fade out while recording (17U clean recording view). */
-    selectorsAlpha: Float = 1f
+    selectorsAlpha: Float = 1f,
+    /** Rawr 17U fork, U6: video whose picture ends at the panel (Open Gate): the panel holds the recording clock. */
+    openGatePanel: Boolean = false
 ) {
     val isVideo = state.captureMode == CaptureMode.Video
     // Lens switching and mode switching are disabled while a video recording
@@ -114,7 +121,8 @@ internal fun CaptureControls(
         Column(
             modifier
                 .background(if (overlay) Color.Transparent else CaptureColors.Surface)
-                .padding(horizontal = 12.dp),
+                // U6: the panel beside the picture is narrow; its rows keep 4 dp from its sides.
+                .padding(horizontal = if (PanelPlace.sideways) 4.dp else 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Rawr 17U fork, regrouped capture screen: the tape of the value in hand opens here, in place of the lens
@@ -123,8 +131,13 @@ internal fun CaptureControls(
             val teleTape = tight && SliderBar.spec == null && !TeleZoomSheetState.alwaysOn && TeleZoomSheetState.barShown &&
                 TeleZoomSheetState.style.aboveRow && state.teleZoomAvailable() && !state.whiteBalancePanelOpen &&
                 !LookSheetState.open
-            val tape = (tight && SliderBar.spec != null) || teleTape
-            Box(Modifier.fillMaxWidth().padding(top = if (tight) 4.dp else 10.dp), contentAlignment = Alignment.Center) {
+            val tape = ((tight && SliderBar.spec != null) || teleTape) && !panelOpen
+            Box(
+                Modifier.fillMaxWidth()
+                    .onGloballyPositioned { if (tight) PanelPlace.lensRowPx = it.size.height }
+                    .padding(top = if (tight) 4.dp else 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 LensAndDcpSelector(
                     dcp = dcp,
                     onSelectDcp = onSelectDcp,
@@ -132,8 +145,8 @@ internal fun CaptureControls(
                     state = state,
                     dispatch = dispatch,
                     onOpenLensSettings = onOpenLensSettings,
-                    enabled = !recordingLock && !tape,
-                    modifier = Modifier.graphicsLayer { alpha = if (tape) 0f else selectorsAlpha }
+                    enabled = !recordingLock && !tape && !panelOpen,
+                    modifier = Modifier.graphicsLayer { alpha = if (tape || panelOpen) 0f else selectorsAlpha }
                 )
                 if (tape) {
                     Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } }) {
@@ -142,6 +155,56 @@ internal fun CaptureControls(
                     }
                 }
             }
+            if (PanelPlace.sideways) {
+                // U6, the narrow panel beside the picture. Photo: multiframe, FILM and LOOK in one row, then the
+                // gallery and the shutter. Open Gate video (Paulo's pick, option B): a large time code with the
+                // recording time left, then the sound meter, the record button and LOOK. The PHOTO / VIDEO strip
+                // sits lower, the spare length around the shutter row.
+                val openGateVideo = isVideo && openGatePanel
+                if (!isVideo) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PhotoLookToggles(state, dispatch, onOpenFilmSimSettings, onOpenMultiframeSettings)
+                        LookSheetButton(Modifier.graphicsLayer { alpha = selectorsAlpha })
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                if (openGateVideo) RecordingClock(videoControls)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!isVideo) {
+                        Thumbnail(state = state, imageUri = latestImageUri, onClick = onOpenLatestImage,
+                            onLongClick = onOpenRenderer, modifier = Modifier, size = 52.dp)
+                    } else if (openGateVideo) {
+                        Box(Modifier.width(52.dp).height(100.dp), contentAlignment = Alignment.Center) {
+                            AudioMeter(videoControls.audio, recording = videoControls.recording,
+                                modifier = Modifier.uprightMeter())
+                        }
+                    }
+                    if (isVideo) {
+                        VideoRecordButton(state = videoControls, orientation = state.orientation,
+                            onClick = onToggleVideoRecording, countingDown = state.selfTimerRemainingMs != null)
+                    } else {
+                        Shutter(dispatch = dispatch, modifier = Modifier, countingDown = state.selfTimerRemainingMs != null,
+                            longExposure = state.longExposure)
+                    }
+                    if (isVideo) LookSheetButton(Modifier.graphicsLayer { alpha = selectorsAlpha })
+                    else Spacer(Modifier.size(52.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                ModeSelectorStrip(
+                    state = state,
+                    dispatch = dispatch,
+                    enabled = !recordingLock,
+                    modifier = Modifier.padding(bottom = 2.dp).graphicsLayer { alpha = selectorsAlpha }
+                )
+            } else {
             Row(
                 Modifier.fillMaxWidth().padding(top = if (tight) 6.dp else 12.dp, bottom = if (tight) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -193,6 +256,7 @@ internal fun CaptureControls(
                 enabled = !recordingLock,
                 modifier = Modifier.padding(bottom = if (tight) 2.dp else 6.dp).graphicsLayer { alpha = selectorsAlpha }
             )
+            }
         }
         return
     }
@@ -809,3 +873,41 @@ private fun ThumbnailSuccessGlow() {
             }
     )
 }
+
+
+/**
+ * Rawr 17U fork, U6 (Paulo's option B for Open Gate video): the time code, large, and how long the free storage
+ * lasts at this video's data rate (VideoControlState.dataMbps; RAW has none and shows the free space instead).
+ */
+@Composable
+internal fun RecordingClock(state: com.rawr.camera.model.VideoControlState) {
+    val figures = rememberRecordingFigures()
+    val time = if (state.recording) state.status.removePrefix("REC ").substringBefore(" ·") else "00:00"
+    val left = figures.freeGb?.let { gb ->
+        if (state.dataMbps > 0) {
+            val minutes = (gb * 8000f / state.dataMbps / 60f).toInt()
+            if (minutes >= 60) "~${minutes / 60}h ${minutes % 60}m left" else "~${minutes}m left"
+        } else "%.0f GB free".format(java.util.Locale.ROOT, gb)
+    } ?: ""
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            time,
+            color = if (state.recording) CaptureColors.Danger else Color.White,
+            fontFamily = CaptureMono,
+            fontWeight = FontWeight.Bold,
+            fontSize = 30.sp,
+            maxLines = 1
+        )
+        if (left.isNotEmpty()) {
+            Text(left, color = CaptureColors.Muted, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Rawr 17U fork, U6: the horizontal sound meter stood upright (its box turned with it). */
+private fun Modifier.uprightMeter(): Modifier = this.then(
+    Modifier.layout { measurable, _ ->
+        val p = measurable.measure(androidx.compose.ui.unit.Constraints())
+        layout(p.height, p.width) { p.place((p.height - p.width) / 2, (p.width - p.height) / 2) }
+    }.graphicsLayer { rotationZ = -90f }
+)

@@ -82,6 +82,17 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
             SettingDivider()
             LensBarSizeRow(state.values.lensBarSize) { dispatch.invoke(SetLensBarSize(it)) }
             SettingDivider()
+            // Rawr 17U fork: a double tap on the lens in use steps to its next variant (iG0Lka's request).
+            val doubleTapContext = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.runtime.remember { com.rawr.camera.settings.model.LensDoubleTapSettings.load(doubleTapContext) }
+            SettingsSwitchRow(
+                title = "Double tap for the next variant",
+                checked = com.rawr.camera.settings.model.LensDoubleTapSettings.enabled,
+                supportingText = "A double tap on the lens in use steps through its variants (10x, H10x, 20x...). " +
+                    "A single tap then opens the variants a moment later.",
+                testTag = SettingsTestTags.row("DisplayControls", "lens_double_tap")
+            ) { com.rawr.camera.settings.model.LensDoubleTapSettings.update(it) }
+            SettingDivider()
             // Rawr 17U fork: the Xiaomi Photography Kit grip's controls (read over USB), while a grip is attached (as
             // the shortcut on the settings home).
             val gripContext = androidx.compose.ui.platform.LocalContext.current

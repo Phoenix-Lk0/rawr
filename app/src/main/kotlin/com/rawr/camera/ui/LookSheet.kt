@@ -38,6 +38,19 @@ import com.rawr.camera.ui.icons.outlined.Tune
  * groups as tabs. The button sits in the capture controls and the sheet in the viewfinder strip, so the open state
  * and the button's label live here.
  */
+/**
+ * Rawr 17U fork, capture screen U5: with the values under the picture (ValuesBelowPicture), the FILM and LOOK sheets
+ * open where the value tiles and the lens row are, never over a 4:3 picture: the tiles and the lens row give way
+ * while one is open, and the sheet keeps to their room (the PARAMS groups take the cards' row instead of sitting
+ * above the sheet). [lensRowPx] is the lens row's room as CaptureControls measures it.
+ */
+internal object PanelPlace {
+    var below by mutableStateOf(false)
+    var lensRowPx by mutableStateOf(0)
+    /** U6: inside the panel beside the picture (phone held sideways, about 216 dp across): the narrow arrangement. */
+    var sideways by mutableStateOf(false)
+}
+
 internal object LookSheetState {
     var open by mutableStateOf(false)
 

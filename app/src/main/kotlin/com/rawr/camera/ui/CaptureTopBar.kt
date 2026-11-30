@@ -55,13 +55,20 @@ internal fun CaptureTopBar(
     onOpenSettings: () -> Unit,
     videoLocked: Boolean = false,
     /** Some viewfinder control group is hidden: the eye stays lit so it is easy to bring them back. */
-    vfControlsHidden: Boolean = false
+    vfControlsHidden: Boolean = false,
+    /**
+     * Rawr 17U fork: the bar is turned as a whole (held sideways, along the top of the picture as the phone is held):
+     * its buttons are laid out upright and do not turn on their own.
+     */
+    turned: Boolean = false,
+    background: androidx.compose.ui.graphics.Color = CaptureColors.Surface
 ) {
     val haptics = LocalCaptureHaptics.current
+    val o = if (turned) com.rawr.camera.model.Orientation.Portrait else state.orientation
     Row(
         Modifier
             .fillMaxWidth()
-            .background(CaptureColors.Surface)
+            .background(background, if (turned) androidx.compose.foundation.shape.RoundedCornerShape(12.dp) else androidx.compose.ui.graphics.RectangleShape)
             .height(CaptureDimens.TopBarHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -78,7 +85,7 @@ internal fun CaptureTopBar(
                     description = if (rawCodec) "RAW video records Open Gate."
                     else "Video resolution ${state.videoResolution.label}. Tap to change.",
                     enabled = !videoLocked && !rawCodec,
-                    orientation = state.orientation,
+                    orientation = o,
                     rotateLabel = false,
                     onClick = {
                         haptics.selection()
@@ -87,7 +94,7 @@ internal fun CaptureTopBar(
                 )
             }
             TopBarSlot {
-                VideoAspectTopBarChoice(state = state, dispatch = dispatch, enabled = !videoLocked)
+                VideoAspectTopBarChoice(state = state, dispatch = dispatch, enabled = !videoLocked, turned = turned)
             }
             TopBarSlot {
                 VideoTopBarChoice(
@@ -96,7 +103,7 @@ internal fun CaptureTopBar(
                     testTag = CaptureTestTags.TOPBAR_VIDEO_FPS,
                     description = "Video frame rate ${state.effectiveVideoFps()} fps. Tap to change.",
                     enabled = !videoLocked,
-                    orientation = state.orientation,
+                    orientation = o,
                     onClick = {
                         haptics.selection()
                         dispatch(CycleVideoFps)
@@ -117,14 +124,50 @@ internal fun CaptureTopBar(
                 ) {
                     Text("LOG", fontFamily = CaptureMono, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                         color = if (state.videoLogEnabled) CaptureColors.Accent else CaptureColors.Muted,
-                        modifier = Modifier.uprightInLandscape(state.orientation))
+                        modifier = Modifier.uprightInLandscape(o))
+                }
+            }
+            TopBarSlot {
+                // Rawr 17U fork (Paulo): the video codec at a tap - HEVC, APV (with a hardware encoder), RAW in turn;
+                // a long press opens Settings > Video Encoder.
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val codec = com.rawr.camera.video.VideoCodecSettings.codec
+                val shape = CapturePalette.shape()
+                Box(
+                    Modifier.size(48.dp).testTag("topbar_video_codec")
+                        .then(
+                            if (!videoLocked) Modifier.captureCombinedClickable(
+                                shape = shape,
+                                onLongClickLabel = "Video encoder settings",
+                                onLongClick = {
+                                    haptics.selection()
+                                    context.startActivity(com.rawr.camera.settings.SettingsActivity.openIntent(
+                                        context, com.rawr.camera.settings.model.SettingsSection.VideoEncoder))
+                                }
+                            ) {
+                                haptics.selection()
+                                val codecs = com.rawr.camera.video.VideoCodecSettings.available()
+                                val next = codecs[(codecs.indexOf(codec) + 1).mod(codecs.size)]
+                                com.rawr.camera.video.VideoCodecSettings.setCodec(context, next)
+                            } else Modifier
+                        )
+                        .semantics { contentDescription = "Video codec ${codec.label}. Tap to change, long press for settings." },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(codec.label, fontFamily = CaptureMono, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        color = when {
+                            videoLocked -> CaptureColors.Muted
+                            codec == com.rawr.camera.video.VideoCodecSettings.Codec.Hevc -> CaptureColors.Muted
+                            else -> CaptureColors.Accent
+                        },
+                        modifier = Modifier.uprightInLandscape(o))
                 }
             }
             TopBarSlot {
                 SelfTimerTopBarChoice(
                     state = state,
                     dispatch = dispatch,
-                    orientation = state.orientation
+                    orientation = o
                 )
             }
         } else {
@@ -157,23 +200,23 @@ internal fun CaptureTopBar(
                         fontFamily = CaptureMono,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.uprightInLandscape(state.orientation)
+                        modifier = Modifier.uprightInLandscape(o)
                     )
                 }
             }
             TopBarSlot {
-                PhotoAspectTopBarChoice(state = state, dispatch = dispatch)
+                PhotoAspectTopBarChoice(state = state, dispatch = dispatch, turned = turned)
             }
             TopBarSlot {
                 SelfTimerTopBarChoice(
                     state = state,
                     dispatch = dispatch,
-                    orientation = state.orientation
+                    orientation = o
                 )
             }
             // Rawr 17U fork: the S/I priority switch, when Settings > Photo > Capture > S/I Toggle puts it here.
             if (PriorityToggleState.style == com.rawr.camera.model.PriorityToggleStyle.TOP_BAR && state.priorityToggleAvailable()) {
-                TopBarSlot { PriorityToggleTopBarButton(state, dispatch) }
+                TopBarSlot { PriorityToggleTopBarButton(if (turned) state.copy(orientation = o) else state, dispatch) }
             }
         }
         TopBarSlot {
@@ -193,7 +236,7 @@ internal fun CaptureTopBar(
                         checkedContentColor = CaptureColors.Accent
                     )
             ) {
-                TopBarGlyph(Icons.Outlined.Thermostat, "WB", 22.dp, state.orientation)
+                TopBarGlyph(Icons.Outlined.Thermostat, "WB", 22.dp, o)
             }
         }
         TopBarSlot {
@@ -212,7 +255,7 @@ internal fun CaptureTopBar(
                         checkedContentColor = CaptureColors.Accent
                     )
             ) {
-                TopBarGlyph(Icons.Outlined.Visibility, "VIEW", 22.dp, state.orientation)
+                TopBarGlyph(Icons.Outlined.Visibility, "VIEW", 22.dp, o)
             }
         }
         TopBarSlot {
@@ -226,7 +269,7 @@ internal fun CaptureTopBar(
                     .semantics { contentDescription = "Open Settings" },
                 colors = IconButtonDefaults.iconButtonColors(contentColor = CaptureColors.Muted.copy(alpha = .82f))
             ) {
-                TopBarGlyph(Icons.Outlined.Settings, "SETUP", 21.dp, state.orientation)
+                TopBarGlyph(Icons.Outlined.Settings, "SETUP", 21.dp, o)
             }
         }
     }
@@ -247,7 +290,7 @@ private fun VideoResolutionMode.topBarLabel(): String = when (this) {
 internal data class AspectChoice(val id: String, val label: String, val shortLabel: String, val group: String)
 
 @Composable
-private fun VideoAspectTopBarChoice(state: CaptureUiState, dispatch: CaptureDispatch, enabled: Boolean) {
+private fun VideoAspectTopBarChoice(state: CaptureUiState, dispatch: CaptureDispatch, enabled: Boolean, turned: Boolean = false) {
     val options = com.rawr.camera.video.VideoAspect.entries
     // Rawr 17U fork: RAW video records the whole Open Gate frame; crop it to an aspect when editing. Shown as Full and
     // greyed out (the choice kept for the other codecs).
@@ -262,13 +305,14 @@ private fun VideoAspectTopBarChoice(state: CaptureUiState, dispatch: CaptureDisp
         testPrefix = "topbar_video_aspect",
         current = shown.let { AspectChoice(it.id, it.label, it.shortLabel, it.group) },
         options = options.map { AspectChoice(it.id, it.label, it.shortLabel, it.group) },
-        groups = com.rawr.camera.video.VideoAspect.groups
+        groups = com.rawr.camera.video.VideoAspect.groups,
+        turned = turned
     ) { id -> options.firstOrNull { it.id == id }?.let { dispatch(com.rawr.camera.architecture.SetVideoAspect(it)) } }
 }
 
 /** Photo aspect ratio: crops the JPEG only (the DNG stays full); the viewfinder shows it. */
 @Composable
-private fun PhotoAspectTopBarChoice(state: CaptureUiState, dispatch: CaptureDispatch) {
+private fun PhotoAspectTopBarChoice(state: CaptureUiState, dispatch: CaptureDispatch, turned: Boolean = false) {
     val options = com.rawr.camera.model.PhotoAspect.entries
     AspectTopBarChoice(
         state = state,
@@ -278,7 +322,8 @@ private fun PhotoAspectTopBarChoice(state: CaptureUiState, dispatch: CaptureDisp
         testPrefix = "topbar_photo_aspect",
         current = state.photoAspect.let { AspectChoice(it.id, it.label, it.shortLabel, it.group) },
         options = options.map { AspectChoice(it.id, it.label, it.shortLabel, it.group) },
-        groups = com.rawr.camera.model.PhotoAspect.groups
+        groups = com.rawr.camera.model.PhotoAspect.groups,
+        turned = turned
     ) { id -> options.firstOrNull { it.id == id }?.let { dispatch(com.rawr.camera.architecture.SetPhotoAspect(it)) } }
 }
 
@@ -296,6 +341,7 @@ private fun AspectTopBarChoice(
     current: AspectChoice,
     options: List<AspectChoice>,
     groups: List<String>,
+    turned: Boolean = false,
     onSelect: (String) -> Unit
 ) {
     val haptics = LocalCaptureHaptics.current
@@ -308,7 +354,7 @@ private fun AspectTopBarChoice(
             testTag = testPrefix,
             description = "$kind aspect ratio ${aspect.label}. Tap to choose.",
             enabled = enabled,
-            orientation = state.orientation,
+            orientation = if (turned) com.rawr.camera.model.Orientation.Portrait else state.orientation,
             // "2.39"/"XPan" are wider than the slot: turn the label's layout box, not just its pixels.
             labelTurnsLayout = true,
             onClick = {
@@ -425,12 +471,13 @@ private fun VideoTopBarChoice(
             .semantics { contentDescription = description },
         contentPadding = PaddingValues(0.dp)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Held sideways the icon and its name turn together, so the name stays under the icon.
+        Column(Modifier.uprightInLandscape(orientation), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
                 icon,
                 contentDescription = null,
                 tint = if (enabled) CaptureColors.Accent else CaptureColors.Muted,
-                modifier = Modifier.size(20.dp).uprightInLandscape(orientation)
+                modifier = Modifier.size(20.dp)
             )
             Text(
                 label,
@@ -440,11 +487,7 @@ private fun VideoTopBarChoice(
                 lineHeight = 8.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                modifier = when {
-                    !rotateLabel -> Modifier
-                    labelTurnsLayout -> Modifier.wrapContentWidth(unbounded = true).uprightPanelInLandscape(orientation)
-                    else -> Modifier.uprightInLandscape(orientation)
-                }
+                modifier = if (labelTurnsLayout) Modifier.wrapContentWidth(unbounded = true) else Modifier
             )
         }
     }
@@ -484,12 +527,13 @@ private fun SelfTimerTopBarChoice(
             .semantics { contentDescription = description },
         contentPadding = PaddingValues(0.dp)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Held sideways the icon and its name turn together, so the name stays under the icon.
+        Column(Modifier.uprightInLandscape(orientation), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
                 if (armed) Icons.Outlined.Timer else Icons.Outlined.TimerOff,
                 contentDescription = null,
                 tint = if (armed) CaptureColors.Accent else CaptureColors.Muted,
-                modifier = Modifier.size(20.dp).uprightInLandscape(orientation)
+                modifier = Modifier.size(20.dp)
             )
             Text(
                 label,
@@ -498,8 +542,7 @@ private fun SelfTimerTopBarChoice(
                 fontSize = 8.sp,
                 lineHeight = 8.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                modifier = Modifier.uprightInLandscape(orientation)
+                maxLines = 1
             )
         }
     }
@@ -529,8 +572,9 @@ private fun TopBarGlyph(
         Icon(icon, contentDescription = null, modifier = Modifier.size(size).uprightInLandscape(orientation))
         return
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp).uprightInLandscape(orientation))
+    // Held sideways the icon and its name turn together, so the name stays under the icon.
+        Column(Modifier.uprightInLandscape(orientation), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         Text(
             label,
             color = androidx.compose.material3.LocalContentColor.current,
@@ -538,8 +582,7 @@ private fun TopBarGlyph(
             fontSize = 8.sp,
             lineHeight = 8.sp,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            modifier = Modifier.uprightInLandscape(orientation)
+            maxLines = 1
         )
     }
 }

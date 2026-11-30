@@ -177,7 +177,14 @@ private fun CompactStripStack(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        if (quick.showExposure) {
+        // Rawr 17U fork, U5: with the values under the picture an open sheet takes the tiles' room (PanelPlace).
+        // The portrait WB strip too: in the same room, in place of the tiles.
+        val wbBelow = PanelPlace.below && state.whiteBalancePanelOpen &&
+            state.orientation != com.rawr.camera.model.Orientation.Landscape
+        val panelBelow = (PanelPlace.below && LookSheetState.open && quick.showLook) || wbBelow
+        if (wbBelow) WhiteBalanceSheet(state, dispatch, Modifier.fillMaxWidth().padding(bottom = CaptureDimens.ControlGap))
+        LaunchedEffect(panelBelow) { if (panelBelow) SliderBar.close() }
+        if (quick.showExposure && !panelBelow) {
             // Rawr 17U fork: the TELE sheet (tele optical zoom), above the row like the WB strip.
             if (!(SliderBar.inControls && !TeleZoomSheetState.alwaysOn) && TeleZoomSheetState.barShown && TeleZoomSheetState.style.aboveRow &&
                 state.teleZoomAvailable() && !state.whiteBalancePanelOpen && !LookSheetState.open
@@ -236,6 +243,35 @@ internal fun CompactParamRow(
     onToggleLook: (() -> Unit)? = null
 ) {
     val weights = CaptureDimens.CompactParamColumnWeights
+    // Rawr 17U fork, U6: in the narrow panel beside the picture the five values take two rows (ISO, shutter, EV /
+    // WB, focus, tele).
+    if (PanelPlace.sideways && oneLine) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalCompactParamOneLine provides true) {
+            Column(
+                modifier.fillMaxWidth().padding(horizontal = CaptureDimens.CompactParamRowEdgeInset)
+                    .testTag(CaptureTestTags.COMPACT_PARAM_ROW),
+                verticalArrangement = Arrangement.spacedBy(CaptureDimens.ControlGap)
+            ) {
+                Row(Modifier.fillMaxWidth().height(36.dp), horizontalArrangement = Arrangement.spacedBy(CaptureDimens.ControlGap)) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        CompactExposureButton(ExposureParameter.Iso, state, dispatch, Modifier.fillMaxSize())
+                        PriorityToggleBadge(ExposureParameter.Iso, state, dispatch, Modifier.align(Alignment.TopStart))
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        CompactExposureButton(ExposureParameter.Shutter, state, dispatch, Modifier.fillMaxSize())
+                        PriorityToggleBadge(ExposureParameter.Shutter, state, dispatch, Modifier.align(Alignment.TopStart))
+                    }
+                    CompactExposureButton(ExposureParameter.Ev, state, dispatch, Modifier.weight(1f).fillMaxHeight())
+                }
+                Row(Modifier.fillMaxWidth().height(36.dp), horizontalArrangement = Arrangement.spacedBy(CaptureDimens.ControlGap)) {
+                    CompactWbButton(state, dispatch, Modifier.weight(1f).fillMaxHeight())
+                    CompactFocusButton(state, dispatch, Modifier.weight(1f).fillMaxHeight())
+                    if (state.teleZoomAvailable()) CompactTeleZoomButton(state, dispatch, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        }
+        return
+    }
     // 17U: one thin line (values only) with the LOOK toggle as the last cell.
     androidx.compose.runtime.CompositionLocalProvider(LocalCompactParamOneLine provides oneLine) {
     Row(

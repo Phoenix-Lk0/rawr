@@ -62,7 +62,7 @@ internal object CapturePalette {
     var tapSliderBar by mutableStateOf(true)
         private set
     /** Surfaces of the capture screen's controls (Settings › Control Style › Surfaces). */
-    var surface by mutableStateOf(SurfaceStyle.Matte)
+    var surface by mutableStateOf(SurfaceStyle.MatteDark)
         private set
 
     /** Corner shape for viewfinder buttons; [squareRadius] is the control's own radius in SQUARE. */
@@ -105,7 +105,7 @@ internal object CapturePalette {
         dragScale = p.getBoolean(KEY_DRAG_SCALE, true)
         tapSliderBar = p.getBoolean(KEY_TAP_BAR, true)
         surface = p.getString(KEY_SURFACE, null)?.let { n -> SurfaceStyle.entries.firstOrNull { it.name == n } }
-            ?: SurfaceStyle.Matte
+            ?: SurfaceStyle.MatteDark
         overrides.clear()
         p.getString(KEY_COLORS, null).orEmpty().split(',').forEach { entry ->
             val (name, hex) = entry.split('=').takeIf { it.size == 2 } ?: return@forEach

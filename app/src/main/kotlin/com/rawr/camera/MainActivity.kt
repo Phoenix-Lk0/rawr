@@ -354,12 +354,35 @@ class MainActivity : ComponentActivity() {
                         busy = recording.busy,
                         status = recording.status,
                         timing = recording.timing,
-                        audio = videoAudioInput
+                        audio = videoAudioInput,
+                        dataMbps = recordingDataMbps(selectedVideo.first, selectedVideo.second)
                     ),
                     onToggleVideoRecording = ::toggleVideoRecording,
                     auxSensors = captureViewModel.auxSensors.reading
                 )
             }
+        }
+    }
+
+    /**
+     * Rawr 17U fork: the data rate a recording will write (video + sound), for the panel's "time left" (Open Gate).
+     * HEVC: the bitrate set for the resolution; APV: its bits per pixel at a nominal frame size (approximate);
+     * RAW: 0 (not shown).
+     */
+    private fun recordingDataMbps(mode: com.rawr.camera.video.VideoResolutionMode, fps: Int): Float {
+        val cfg = captureViewModel.videoEncoderConfig()
+        val audio = cfg.audioBitrateKbps / 1000f
+        return when {
+            com.rawr.camera.video.VideoCodecSettings.codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw -> 0f
+            com.rawr.camera.video.VideoCodecSettings.apv() -> {
+                val (w, h) = when (mode) {
+                    com.rawr.camera.video.VideoResolutionMode.HD1080 -> 1920 to 1080
+                    com.rawr.camera.video.VideoResolutionMode.UHD4K -> 3840 to 2160
+                    com.rawr.camera.video.VideoResolutionMode.OPEN_GATE -> 4096 to 3072
+                }
+                com.rawr.camera.video.VideoCodecSettings.apvMbps(w, h, fps) + audio
+            }
+            else -> cfg.bitrateMbps(mode) + audio
         }
     }
 

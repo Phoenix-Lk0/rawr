@@ -41,7 +41,10 @@ internal fun ScopeLayer(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         fun geometry(index: Int, expanded: Boolean): ScopeGeometry = calculateScopeGeometry(
             maxWidth, maxHeight, state.orientation == Orientation.Landscape,
-            activeScopes.size, index, expanded, preview.deviceRotationDegrees, topInset, bottomInset
+            activeScopes.size, index, expanded, preview.deviceRotationDegrees, topInset, bottomInset,
+            // U6: with the controls beside the picture nothing covers its end: the scope goes into the corner.
+            bottomReserve = if (PanelPlace.below) 0.dp else 80.dp,
+            topCorner = PanelPlace.sideways
         )
         val geometries = activeScopes.mapIndexed { index, scope -> geometry(index, state.expandedScope == scope) }
         val presentation = activeScopes.take(3).mapIndexed { index, scope ->

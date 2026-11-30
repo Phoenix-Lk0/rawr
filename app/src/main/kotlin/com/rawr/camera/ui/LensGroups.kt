@@ -188,8 +188,12 @@ internal fun LensGroupSelector(
     val haptics = LocalCaptureHaptics.current
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("rawr_lens_groups", android.content.Context.MODE_PRIVATE) }
+    remember { com.rawr.camera.settings.model.LensDoubleTapSettings.load(context) }
+    val doubleTapVariants = com.rawr.camera.settings.model.LensDoubleTapSettings.enabled
     // Rawr 17U fork: one tele button - the 3.2x lenses are the 4.3x ones at 75 mm (TeleOpticalZoom).
-    val lenses = com.rawr.camera.model.TeleOpticalZoom.visibleLenses(state.capabilities.lenses)
+    // Rawr 17U fork, U6: held sideways only the lenses of the side in use (back or front) are on the row; the camera
+    // switch at its end (LensAndDcpSelector) changes side.
+    val lenses = lensesOnRow(state)
     // Auto keeps every lens on one row while the row still fits, and groups by optics when it would not.
     // The width is the capsule (60 dp scaled) plus the 6 dp gap, against the usable width less the padding
     // the capture layout puts around this row.
@@ -255,7 +259,18 @@ internal fun LensGroupSelector(
                                     onLongClick = {
                                         haptics.selection()
                                         onOpenLensSettings(shown.id)
-                                    }
+                                    },
+                                    // Rawr 17U fork (iG0Lka's request, like the Find X9 Ultra's stock camera): a double tap
+                                    // on the lens in use steps to its next variant (10x -> H10x -> 20x -> 10x). Only on the
+                                    // lens in use with variants, so a tap on another lens still switches at once.
+                                    onDoubleClick = if (doubleTapVariants && isActive && members.size > 1) {
+                                        {
+                                            haptics.selection()
+                                            expandedGroup = null
+                                            val i = members.indexOfFirst { it.id == state.selectedLensId }
+                                            dispatch(SelectLens(members[(i + 1).mod(members.size)].id))
+                                        }
+                                    } else null
                                 ) {
                                     haptics.selection()
                                     if (isActive) {
@@ -350,4 +365,78 @@ internal fun LensGroupSelector(
             }
         }
     }
+}
+
+
+/** Rawr 17U fork: front lenses by the same rule the grip zoom uses (id starting "Front" or group "front"). */
+internal fun LensCapability.isFrontLens(): Boolean =
+    id.startsWith("Front", ignoreCase = true) || group.equals("front", ignoreCase = true)
+
+/** Rawr 17U fork, U6: held sideways the lens row splits by side when the phone has lenses on both. */
+internal fun lensSideSplit(state: CaptureUiState): Boolean {
+    val all = com.rawr.camera.model.TeleOpticalZoom.visibleLenses(state.capabilities.lenses)
+    return PanelPlace.sideways && all.any { it.isFrontLens() } && all.any { !it.isFrontLens() }
+}
+
+internal fun lensesOnRow(state: CaptureUiState): List<LensCapability> {
+    val all = com.rawr.camera.model.TeleOpticalZoom.visibleLenses(state.capabilities.lenses)
+    if (!lensSideSplit(state)) return all
+    val onFront = all.firstOrNull { it.id == state.selectedLensId }?.isFrontLens() ?: false
+    return all.filter { it.isFrontLens() == onFront }
+}
+
+/**
+ * Rawr 17U fork, U6: the camera switch at the end of the lens row held sideways. Each side remembers the lens it was
+ * left on; with two or more front entries the row then shows them all.
+ */
+@Composable
+internal fun CameraSideSwitch(state: CaptureUiState, dispatch: CaptureDispatch, enabled: Boolean) {
+    val haptics = LocalCaptureHaptics.current
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("rawr_lens_groups", android.content.Context.MODE_PRIVATE) }
+    val all = com.rawr.camera.model.TeleOpticalZoom.visibleLenses(state.capabilities.lenses)
+    val current = all.firstOrNull { it.id == state.selectedLensId }
+    val onFront = current?.isFrontLens() ?: false
+    LaunchedEffect(state.selectedLensId) {
+        if (current != null) prefs.edit().putString(if (onFront) "side:front" else "side:back", current.id).apply()
+    }
+    val shape = CapturePalette.shape()
+    Box(
+        Modifier.size(40.dp)
+            .background(if (onFront) CaptureColors.Accent else CaptureFlat.fill(Color(0xFF1E1E1E)), shape)
+            .then(
+                if (enabled) Modifier.captureCombinedClickable(shape = shape) {
+                    haptics.selection()
+                    val other = all.filter { it.isFrontLens() != onFront }
+                    val target = other.firstOrNull { it.id == prefs.getString(if (onFront) "side:back" else "side:front", null) }
+                        ?: other.firstOrNull { it.id.startsWith("1x") } ?: other.firstOrNull()
+                    if (target != null) dispatch(SelectLens(target.id))
+                } else Modifier
+            )
+            .semantics { contentDescription = if (onFront) "Switch to the back camera" else "Switch to the front camera" },
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.material3.Icon(
+            CameraSwitchIcon,
+            contentDescription = null,
+            tint = if (enabled) Color.White else CaptureColors.Muted,
+            modifier = Modifier.size(22.dp)
+        )
+    }
+}
+
+/** Material "cameraswitch" (outlined, 24 dp): a camera body between two turning arrows. */
+private val CameraSwitchIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(
+        name = "CameraSwitch", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f
+    ).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+            "M16,7h-1l-1,-1h-4L9,7H8C6.9,7 6,7.9 6,9v6c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V9C18,7.9 17.1,7 16,7z" +
+                "M16,15H8V9h1.83l1,-1h2.34l1,1H16V15z" +
+                "M12,14c1.1,0 2,-0.9 2,-2c0,-1.1 -0.9,-2 -2,-2s-2,0.9 -2,2C10,13.1 10.9,14 12,14z" +
+                "M8.57,0.52L13.05,5l1.41,-1.41l-1.54,-1.54C17.7,2.46 21.53,6.24 21.94,11h1.5C22.93,4.33 16.06,-0.48 8.57,0.52z" +
+                "M9.54,20.41l1.54,1.54C6.3,21.54 2.47,17.76 2.06,13H0.56c0.51,6.67 7.38,11.48 14.87,10.48L10.95,19L9.54,20.41z"
+        ),
+        fill = androidx.compose.ui.graphics.SolidColor(Color.Black)
+    ).build()
 }

@@ -576,88 +576,91 @@ internal fun LookSheetPanel(
             .padding(bottom = gap),
         verticalArrangement = Arrangement.spacedBy(gap)
     ) {
-        // The open PARAMS group, above the sheet.
-        val toneGroup = LookToneTabs.firstOrNull { it.first == tab }
-        if (toneGroup != null && agxQuick == null && !profiles.log) {
-            BoxWithConstraints(
-                Modifier
-                    .fillMaxWidth()
-                    .flatSheet(RoundedCornerShape(14.dp))
-                    .padding(gap)
-            ) {
-                val widths = paramsCellWidths(maxWidth)
-                LazyRow(
+        // The open PARAMS group: above the sheet, or (U5, values under the picture: PanelPlace) in the cards' row.
+        val groupBlock: @Composable () -> Unit = {
+            val toneGroup = LookToneTabs.firstOrNull { it.first == tab }
+            if (toneGroup != null && agxQuick == null && !profiles.log) {
+                BoxWithConstraints(
                     Modifier
                         .fillMaxWidth()
-                        .height(StripDimens.ParamRowHeight)
-                        .testTag(CaptureTestTags.TONEMAP_STRIP_PARAMS),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(gap)
+                        .flatSheet(RoundedCornerShape(14.dp))
+                        .padding(gap)
                 ) {
-                    itemsIndexed(toneGroup.second, key = { _, item -> item.jsonKey }) { index, descriptor ->
-                        val cell = Modifier.width(widths[index % widths.size])
-                        if (descriptor.param == null) {
-                            RenderExposureParamItem(descriptor, state, dispatch, cell)
-                        } else {
-                            TonemapParamItem(descriptor, state, dispatch, cell)
+                    val widths = paramsCellWidths(maxWidth)
+                    LazyRow(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(StripDimens.ParamRowHeight)
+                            .testTag(CaptureTestTags.TONEMAP_STRIP_PARAMS),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(gap)
+                    ) {
+                        itemsIndexed(toneGroup.second, key = { _, item -> item.jsonKey }) { index, descriptor ->
+                            val cell = Modifier.width(widths[index % widths.size])
+                            if (descriptor.param == null) {
+                                RenderExposureParamItem(descriptor, state, dispatch, cell)
+                            } else {
+                                TonemapParamItem(descriptor, state, dispatch, cell)
+                            }
                         }
                     }
                 }
-            }
-        } else if (agxQuick != null && tab == LOOK_SHEET_ADV) {
-            val section = agxQuick.sections.firstOrNull { it.key == agxSection } ?: agxQuick.sections.firstOrNull()
-            val subsection = section?.let { sec -> sec.subsections.firstOrNull { it.key == agxSubsection } ?: sec.subsections.firstOrNull() }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val widths = paramsCellWidths(maxWidth)
-                val cardWidth = maxWidth
-                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                    FilmAdvCard(
-                        quick = agxQuick,
-                        sectionKey = section?.key,
-                        subsectionKey = subsection?.key,
-                        cardWidth = cardWidth,
-                        onSection = {
-                            agxSection = it
-                            agxSubsection = null
-                        },
-                        onSubsection = { agxSubsection = it },
-                        onBackToQuick = { tab = AgxQuickGroups.first().first },
-                        sectionTag = { "capture_agx_section_$it" },
-                        subsectionTag = { sec, sub -> "capture_agx_subsection_${sec}_$sub" },
-                        backTag = "agx_adv_back"
-                    )
-                    if (subsection != null) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(StripDimens.ParamRowHeight)
-                        ) {
-                            FilmNumericRow(
-                                quick = agxQuick,
-                                items = subsection.items,
-                                widths = widths,
-                                onScrubParam = { key, value -> dispatchAgx(dispatch, key, value) },
-                                onResetParam = { key -> dispatchAgx(dispatch, key, null) },
-                                modifier = Modifier.fillMaxSize(),
-                                helpFor = ::agxHelp
-                            )
+            } else if (agxQuick != null && tab == LOOK_SHEET_ADV) {
+                val section = agxQuick.sections.firstOrNull { it.key == agxSection } ?: agxQuick.sections.firstOrNull()
+                val subsection = section?.let { sec -> sec.subsections.firstOrNull { it.key == agxSubsection } ?: sec.subsections.firstOrNull() }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val widths = paramsCellWidths(maxWidth)
+                    val cardWidth = maxWidth
+                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                        FilmAdvCard(
+                            quick = agxQuick,
+                            sectionKey = section?.key,
+                            subsectionKey = subsection?.key,
+                            cardWidth = cardWidth,
+                            onSection = {
+                                agxSection = it
+                                agxSubsection = null
+                            },
+                            onSubsection = { agxSubsection = it },
+                            onBackToQuick = { tab = AgxQuickGroups.first().first },
+                            sectionTag = { "capture_agx_section_$it" },
+                            subsectionTag = { sec, sub -> "capture_agx_subsection_${sec}_$sub" },
+                            backTag = "agx_adv_back"
+                        )
+                        if (subsection != null) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(StripDimens.ParamRowHeight)
+                            ) {
+                                FilmNumericRow(
+                                    quick = agxQuick,
+                                    items = subsection.items,
+                                    widths = widths,
+                                    onScrubParam = { key, value -> dispatchAgx(dispatch, key, value) },
+                                    onResetParam = { key -> dispatchAgx(dispatch, key, null) },
+                                    modifier = Modifier.fillMaxSize(),
+                                    helpFor = ::agxHelp
+                                )
+                            }
                         }
                     }
                 }
+            } else if (agxQuick != null && tab != LOOK_SHEET_LOOKS) {
+                FilmQuickCard(
+                    quick = agxQuick,
+                    onScrubParam = { key, value -> dispatchAgx(dispatch, key, value) },
+                    onResetParam = { key -> dispatchAgx(dispatch, key, null) },
+                    onToggleFlag = { _, _ -> },
+                    onAdvanced = { tab = LOOK_SHEET_ADV },
+                    groups = AgxQuickGroups.filter { it.first == tab },
+                    tagPrefix = "agx",
+                    advDescription = "All AgX parameters",
+                    helpFor = ::agxHelp
+                )
             }
-        } else if (agxQuick != null && tab != LOOK_SHEET_LOOKS) {
-            FilmQuickCard(
-                quick = agxQuick,
-                onScrubParam = { key, value -> dispatchAgx(dispatch, key, value) },
-                onResetParam = { key -> dispatchAgx(dispatch, key, null) },
-                onToggleFlag = { _, _ -> },
-                onAdvanced = { tab = LOOK_SHEET_ADV },
-                groups = AgxQuickGroups.filter { it.first == tab },
-                tagPrefix = "agx",
-                advDescription = "All AgX parameters",
-                helpFor = ::agxHelp
-            )
         }
+        if (!PanelPlace.below) groupBlock()
         Column(
             Modifier
                 .fillMaxWidth()
@@ -713,6 +716,10 @@ internal fun LookSheetPanel(
                         tab = t
                     }
                 }
+            }
+            if (PanelPlace.below && tab != LOOK_SHEET_LOOKS) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) { groupBlock() }
+                return@Column
             }
             val options = profiles.options
             val start = options.indexOfFirst { it.id == profiles.selectedId }.coerceAtLeast(0)

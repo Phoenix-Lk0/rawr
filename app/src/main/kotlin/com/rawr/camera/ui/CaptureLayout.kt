@@ -1,5 +1,6 @@
 package com.rawr.camera.ui
 
+import androidx.compose.foundation.verticalScroll
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -14,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.delay
@@ -107,7 +110,9 @@ internal fun PhysicalCaptureLayout(
         else com.rawr.camera.video.RecordingDnd.end(dndContext)
         onDispose { if (recordingNow) com.rawr.camera.video.RecordingDnd.end(dndContext) }
     }
-    val cleanRecording = recordingNow && !revealed
+    // Rawr 17U fork: only when the picture runs behind the controls (16:9 and narrower). Open Gate and the photo-box
+    // aspects end where the controls start: hiding them only left the record button in an empty black area.
+    val cleanRecording = recordingNow && !revealed && bleedRatio != null
     val cleanNow = androidx.compose.runtime.rememberUpdatedState(cleanRecording)
     val cleanAlpha by animateFloatAsState(if (cleanRecording) 0f else 1f, tween(150), label = "recordingClean")
     BoxWithConstraints(modifier) {
@@ -121,6 +126,17 @@ internal fun PhysicalCaptureLayout(
         // Rawr 17U fork: with the values under the picture, the readout row above it goes (its figures repeat the
         // exposure row's) and that height, plus the slack under the mode strip, holds the exposure row instead.
         val valuesBelow = compactControls && ValuesBelowPicture.enabled
+        androidx.compose.runtime.SideEffect {
+            PanelPlace.below = valuesBelow
+            PanelPlace.sideways = valuesBelow && state.orientation == com.rawr.camera.model.Orientation.Landscape
+        }
+        // U5: an open FILM / LOOK sheet takes the tiles' and the lens row's room.
+        val landscapePanel = valuesBelow && state.orientation == com.rawr.camera.model.Orientation.Landscape
+        val panelOpen = valuesBelow && !landscapePanel && !cleanRecording && (LookSheetState.open ||
+            (state.whiteBalancePanelOpen && state.orientation != com.rawr.camera.model.Orientation.Landscape))
+        val sheetOverPicture = landscapePanel && !cleanRecording &&
+            (LookSheetState.open || state.whiteBalancePanelOpen)
+        val panelExtra = if (panelOpen) with(androidx.compose.ui.platform.LocalDensity.current) { PanelPlace.lensRowPx.toDp() } else 0.dp
         // 38 dp of row, 4 dp between it and the picture. The lens, shutter and mode rows measure about 189 dp on
         // the 17U, not the 170 dp reserved for them: there they close their gaps by 20 dp (CaptureControls, tight).
         val valuesReserve = if (valuesBelow) CaptureDimens.QuickRowHeight + 4.dp else 0.dp
@@ -130,12 +146,18 @@ internal fun PhysicalCaptureLayout(
             CaptureDimens.VideoMonitorBottomInset)
             .coerceAtLeast(1.dp)
         val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
+        val screenWidth = maxWidth
         // The photo 3:4 frame anchors every mode: the bottom strip sits at its
         // bottom edge and the shutter cluster directly below it, so photo,
         // Open Gate, and 16:9 video share identical control geometry.
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (cleanRecording) {
+            // Held sideways the time code and the recording's figures are in the panel beside the picture: the top bar
+            // stays, its buttons turned one by one.
+            if (recordingNow && valuesBelow && !landscapePanel) {
+                // U4: the time code and the recording's figures in place of the top row.
+                RecordingTopBar(videoControls)
+            } else if (cleanRecording) {
                 Spacer(Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight).background(CaptureColors.Surface))
             } else {
                 Box(Modifier.graphicsLayer { alpha = cleanAlpha }) {
@@ -209,34 +231,7 @@ internal fun PhysicalCaptureLayout(
                     onQuickEvent = onQuickEvent,
                     bottomSlotInside = !valuesBelow
                 )
-                if (valuesBelow) {
-                    // Rawr 17U fork: the exposure row (and what opens above it) in a frame that ends under the
-                    // picture instead of at its bottom edge: a 4:3 picture is no longer covered by it. Empty parts
-                    // of this frame take no touches, so focus taps still reach the viewfinder.
-                    Box(
-                        Modifier.align(Alignment.TopCenter).width(viewfinderWidth)
-                            .height(photoFrame.height + valuesReserve)
-                    ) {
-                        ViewfinderBottomSlot(
-                            state = state,
-                            dispatch = dispatch,
-                            renderProfiles = renderProfiles.copy(locked = isVideo && videoLocked),
-                            onSelectRenderProfile = onSelectRenderProfile,
-                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(
-                                start = CaptureDimens.ViewfinderHorizontalPadding,
-                                end = CaptureDimens.ViewfinderHorizontalPadding,
-                                bottom = 0.dp
-                            ),
-                            forceCompact = isVideo,
-                            forceTonemapStrip = isVideo,
-                            filmQuick = filmQuick,
-                            onFilmEvent = onFilmEvent,
-                            quick = viewfinderQuick,
-                            onQuickEvent = onQuickEvent
-                        )
-                    }
-                }
-                if (isVideo && videoControls.recording) {
+                if (isVideo && videoControls.recording && !valuesBelow) {
                     VideoRecordTimer(
                         status = videoControls.status,
                         dropped = videoControls.timing?.dropped,
@@ -247,33 +242,191 @@ internal fun PhysicalCaptureLayout(
                 // Shutter cluster starts at the photo frame bottom in every
                 // mode. 16:9 video floats it over the preview bleed; photo
                 // and Open Gate paint the surface color down to the monitor row.
-                Column(Modifier.fillMaxSize()) {
-                    Spacer(Modifier.height(photoFrame.height + valuesReserve))
-                    CaptureControls(
-                        state = state,
-                        dispatch = dispatch,
-                        latestImageUri = latestImageUri,
-                        onOpenLatestImage = onOpenLatestImage,
-                        onOpenRenderer = onOpenRenderer,
-                        onOpenFilmSimSettings = onOpenFilmSimSettings,
-                        onOpenMultiframeSettings = onOpenMultiframeSettings,
-                        onOpenLensSettings = onOpenLensSettings,
-                        dcp = quick.dcps.firstOrNull { it.lensId == state.selectedLensId },
-                        onSelectDcp = { file -> onQuickEvent(CaptureQuickEvent.SelectDcp(state.selectedLensId, file)) },
-                        videoControls = videoControls,
-                        onToggleVideoRecording = onToggleVideoRecording,
-                        overlay = bleedRatio != null,
-                        tight = valuesBelow,
-                        selectorsAlpha = cleanAlpha,
-                        modifier = if (compactControls) {
-                            Modifier.fillMaxWidth().weight(1f)
-                        } else {
-                            Modifier.fillMaxWidth().height(CaptureDimens.VideoControlsClassicHeight)
+                // Rawr 17U fork, capture screen U6: held sideways, the values, lenses, shutter and mode strip form one
+                // panel beside the picture, turned to read upright (DeviceLandscapeSide); its parts are laid out as in
+                // portrait inside it, so they do not turn on their own.
+                // Rawr 17U fork, U6: held sideways an open FILM / LOOK / WB sheet opens over the picture, along its
+                // bottom as the phone is held, at the picture's full length: the panel beside it is only ~216 dp across.
+                if (sheetOverPicture) {
+                    Box(Modifier.fillMaxWidth().height(photoFrame.height)) {
+                        Box(Modifier.fillMaxSize().turnedPanel()) {
+                            ViewfinderBottomSlot(
+                                state = state.copy(orientation = com.rawr.camera.model.Orientation.Portrait),
+                                dispatch = dispatch,
+                                renderProfiles = renderProfiles.copy(locked = isVideo && videoLocked),
+                                onSelectRenderProfile = onSelectRenderProfile,
+                                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(
+                                    start = CaptureDimens.ViewfinderHorizontalPadding,
+                                    end = CaptureDimens.ViewfinderHorizontalPadding,
+                                    bottom = 8.dp
+                                ),
+                                forceCompact = isVideo,
+                                forceTonemapStrip = isVideo,
+                                filmQuick = filmQuick,
+                                onFilmEvent = onFilmEvent,
+                                quick = viewfinderQuick,
+                                onQuickEvent = onQuickEvent
+                            )
                         }
-                    )
+                    }
+                }
+                // U6, 16:9 video held sideways (the picture runs behind the panel): while recording, the time code at
+                // the top centre of the picture (Paulo's pick); the read-out is in the panel's outer corner (below).
+                if (landscapePanel && isVideo && bleedRatio != null && videoControls.recording) {
+                    Box(Modifier.fillMaxWidth().height(photoFrame.height)) {
+                        Box(Modifier.fillMaxSize().turnedPanel().padding(10.dp)) {
+                            if (videoControls.recording) {
+                                RecordingTimeChip(videoControls, Modifier.align(Alignment.TopCenter))
+                            }
+                        }
+                    }
+                }
+                // U6: the VIEW panel at the top of the picture as the phone is held, laid out upright in a turned box.
+                if (landscapePanel && state.monitorPanelOpen && !cleanRecording) {
+                    Box(Modifier.fillMaxWidth().height(photoFrame.height)) {
+                        Box(Modifier.fillMaxSize().turnedPanel()) {
+                            Column(
+                                Modifier.align(Alignment.TopCenter).widthIn(max = screenWidth)
+                                    .padding(top = 12.dp, start = 12.dp, end = 12.dp, bottom = 8.dp)
+                                    .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                MonitorPanel(state.copy(orientation = com.rawr.camera.model.Orientation.Portrait), dispatch, Modifier)
+                                if (quick.eyeControls) {
+                                    VfControlsPanel(quick, com.rawr.camera.model.Orientation.Portrait, onQuickEvent)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (landscapePanel) {
+                    val upright = state.copy(orientation = com.rawr.camera.model.Orientation.Portrait)
+                    Column(Modifier.fillMaxSize()) {
+                        Spacer(Modifier.height(photoFrame.height))
+                        Box(
+                            Modifier.fillMaxWidth().weight(1f)
+                                .background(if (bleedRatio != null) Color.Transparent else CaptureColors.Surface)
+                        ) {
+                            Column(
+                                Modifier.turnedPanel().padding(vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
+                            ) {
+                                if (!sheetOverPicture) ViewfinderBottomSlot(
+                                    state = upright,
+                                    dispatch = dispatch,
+                                    renderProfiles = renderProfiles.copy(locked = isVideo && videoLocked),
+                                    onSelectRenderProfile = onSelectRenderProfile,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                    forceCompact = isVideo,
+                                    forceTonemapStrip = isVideo,
+                                    filmQuick = filmQuick,
+                                    onFilmEvent = onFilmEvent,
+                                    quick = viewfinderQuick,
+                                    onQuickEvent = onQuickEvent
+                                )
+                                CaptureControls(
+                                    state = upright,
+                                    dispatch = dispatch,
+                                    latestImageUri = latestImageUri,
+                                    onOpenLatestImage = onOpenLatestImage,
+                                    onOpenRenderer = onOpenRenderer,
+                                    onOpenFilmSimSettings = onOpenFilmSimSettings,
+                                    onOpenMultiframeSettings = onOpenMultiframeSettings,
+                                    onOpenLensSettings = onOpenLensSettings,
+                                    dcp = quick.dcps.firstOrNull { it.lensId == state.selectedLensId },
+                                    onSelectDcp = { file -> onQuickEvent(CaptureQuickEvent.SelectDcp(state.selectedLensId, file)) },
+                                    videoControls = videoControls,
+                                    onToggleVideoRecording = onToggleVideoRecording,
+                                    overlay = true,
+                                    tight = true,
+                                    // An open sheet opens over the picture (below), so the lens row stays.
+                                    panelOpen = false,
+                                    selectorsAlpha = cleanAlpha,
+                                    openGatePanel = isVideo && bleedRatio == null,
+                                    // Takes the panel's spare length: the shutter row and the PHOTO / VIDEO strip spread
+                                    // out in it (CaptureControls, sideways).
+                                    modifier = Modifier.fillMaxWidth().weight(1f)
+                                )
+                                // The read-out line in the panel, in two lines (it would read along the edge), at its far
+                                // end with the time code over it in Open Gate (Paulo's picks). Over a 16:9 picture it is a
+                                // small box in the panel's outer corner; its time code is at the top of the picture.
+                                androidx.compose.runtime.CompositionLocalProvider(LocalMonitorTwoRows provides true) {
+                                    if (isVideo) {
+                                        // Open Gate: the time code and the sound meter are in the controls (option B).
+                                        if (bleedRatio == null) VideoTimingMonitor(videoControls, compactLine = true)
+                                        else VideoTimingMonitor(
+                                            videoControls,
+                                            modifier = Modifier.align(
+                                                if (DeviceLandscapeSide.turnDegrees > 0f) Alignment.End else Alignment.Start
+                                            ).padding(horizontal = 8.dp).width(IntrinsicSize.Max),
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+                                        )
+                                    } else if (quick.showInfoBar) monitor()
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        Spacer(Modifier.height(photoFrame.height + valuesReserve))
+                        CaptureControls(
+                            state = state,
+                            dispatch = dispatch,
+                            latestImageUri = latestImageUri,
+                            onOpenLatestImage = onOpenLatestImage,
+                            onOpenRenderer = onOpenRenderer,
+                            onOpenFilmSimSettings = onOpenFilmSimSettings,
+                            onOpenMultiframeSettings = onOpenMultiframeSettings,
+                            onOpenLensSettings = onOpenLensSettings,
+                            dcp = quick.dcps.firstOrNull { it.lensId == state.selectedLensId },
+                            onSelectDcp = { file -> onQuickEvent(CaptureQuickEvent.SelectDcp(state.selectedLensId, file)) },
+                            videoControls = videoControls,
+                            onToggleVideoRecording = onToggleVideoRecording,
+                            overlay = bleedRatio != null,
+                            tight = valuesBelow,
+                            panelOpen = panelOpen,
+                            selectorsAlpha = cleanAlpha,
+                            modifier = if (compactControls) {
+                                Modifier.fillMaxWidth().weight(1f)
+                            } else {
+                                Modifier.fillMaxWidth().height(CaptureDimens.VideoControlsClassicHeight)
+                            }
+                        )
+                    }
+                    // U5: drawn after the controls, so a sheet that takes the lens row's room is not painted over.
+                    if (valuesBelow) {
+                        // Rawr 17U fork: the exposure row (and what opens above it) in a frame that ends under the
+                        // picture instead of at its bottom edge: a 4:3 picture is no longer covered by it. Empty parts
+                        // of this frame take no touches, so focus taps still reach the viewfinder.
+                        Box(
+                            Modifier.align(Alignment.TopCenter).width(viewfinderWidth)
+                                .height(photoFrame.height + valuesReserve + panelExtra)
+                        ) {
+                            ViewfinderBottomSlot(
+                                state = state,
+                                dispatch = dispatch,
+                                renderProfiles = renderProfiles.copy(locked = isVideo && videoLocked),
+                                onSelectRenderProfile = onSelectRenderProfile,
+                                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(
+                                    start = CaptureDimens.ViewfinderHorizontalPadding,
+                                    end = CaptureDimens.ViewfinderHorizontalPadding,
+                                    bottom = 0.dp
+                                ),
+                                forceCompact = isVideo,
+                                forceTonemapStrip = isVideo,
+                                filmQuick = filmQuick,
+                                onFilmEvent = onFilmEvent,
+                                quick = viewfinderQuick,
+                                onQuickEvent = onQuickEvent
+                            )
+                        }
+                    }
                 }
             }
-            if (isVideo) {
+            if (landscapePanel) {
+                // U6: the read-out is in the panel beside the picture, and the panel takes this row's room too (and the
+                // inset below): across it the panel is only ~200 dp, and its rows ran into the grey strip at the bottom.
+            } else if (isVideo) {
                 VideoTimingMonitor(videoControls)
             } else if (valuesBelow && quick.showInfoBar) {
                 // Rawr 17U fork: the readout (VF CONTROLS > info bar) in the row that was blank in photo mode.
@@ -286,7 +439,7 @@ internal fun PhysicalCaptureLayout(
                         .background(CaptureColors.Surface)
                 )
             }
-            Spacer(Modifier.height(CaptureDimens.VideoMonitorBottomInset))
+            if (!landscapePanel) Spacer(Modifier.height(CaptureDimens.VideoMonitorBottomInset))
         }
     }
 }
@@ -345,3 +498,17 @@ private fun StabilizerEffect(isVideo: Boolean) {
         onDispose { sensor.close() }
     }
 }
+
+
+/**
+ * Rawr 17U fork, U6: the content laid out in the region's turned size (its width is the region's height) and turned a
+ * quarter towards the device's side, so it fills the region and reads upright with the phone held sideways.
+ */
+internal fun Modifier.turnedPanel(): Modifier = this.then(
+    Modifier.layout { measurable, constraints ->
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(h, w))
+        layout(w, h) { placeable.place((w - h) / 2, (h - w) / 2) }
+    }.graphicsLayer { rotationZ = DeviceLandscapeSide.turnDegrees }
+)
