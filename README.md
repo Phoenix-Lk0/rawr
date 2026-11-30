@@ -76,14 +76,22 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - **Photo aspect ratios:** 3:2 (35 mm), 5:4, 1:1, 16:9, 2.39:1 Scope and XPan 65:24, from the picker in
   the top bar. The JPEG and its gain map are cropped, the DNG stays full; 3:2 and 16:9 fill the screen width
   in the viewfinder, like 16:9 video.
+- **Digital zoom:** pinch the viewfinder for up to 16x on the lens in use (Settings > Photo > Capture > Pinch to
+  zoom), each lens with its own zoom. The JPEG is the zoomed area; the DNG stays the whole frame with the zoom in its
+  EXIF. In HEVC and APV video the zoom set before recording is recorded (not in RAW video, not with gyro
+  stabilisation). Focus, spot metering and face boxes follow the zoomed picture. No automatic lens change.
 - **Padded raw edges** dropped per lens (`image.cropEdges`), for stills and the viewfinder. *(Already in
   Rawr: Ed's #150.)*
 - **1x 50>25:** the main camera's 50 MP photo resampled to 25 MP (5792x4344) before it is stored and merged,
   like the tele's 200>25: faster merges and half-size DNGs (photo output **Half (25 MP)** in the lens editor).
-- **LOFIC on the main camera** (needs Anton Tretiakov's X17U LOFIC RAW root module; from his specification and
-  demo app): a **1x LOFIC** lens (Settings > Photo > Capture > LOFIC Lens, off by default) whose photo merges the
-  LOFIC Long and Short of one frame into a float DNG and a JPEG through the Renderer, with adaptive exposure for
-  the Short's headroom, and a separate **LOFIC Camera** screen with his three setups.
+- **LOFIC on the main camera** (needs Anton Tretiakov's X17U LOFIC RAW root module; from his specification, demo
+  app and feedback): a **1x LOFIC** lens (Settings > Photo > Capture > LOFIC Lens, off by default) whose photo merges
+  the LOFIC Long and Short of one frame into a float DNG and a JPEG through the Renderer, and a separate **LOFIC
+  Camera** screen with his three setups. In Auto the photo takes its own exposure for the two readouts: shutter
+  until the Short's highlights sit 0.75 EV under its clip, ISO above 50 only when the shutter is at its limit, and
+  that limit from the gyroscope (up to 1/8 s when the phone is still, the camera's own when it is moving; the
+  steadiest of up to three frames is kept). The viewfinder shows the Long and the Short merged, so highlights above
+  the Long's clip keep their colour. Noise model, merge gain and merge band from measurements on the 17U.
 - **Long exposure up to 120 s** (Settings > Lenses > a lens > Advanced; 25 s before): the 17U takes 30, 60 and 120 s
   in full. The countdown ends with the photo (the 17U reports a frame's start when it ends, so the countdown ran
   about 25 s past a 30 s photo), and the notification reads "Taking photos" while the exposure runs.
@@ -116,7 +124,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - **Xiaomi Photography Kit grip:** read over USB while the viewfinder is open (the grip's USB reading thanks to
   apos-fandango's Rawr X14U): the dial turns both ways (EV by default), the red button records, a long shutter
   press no longer opens the system camera, and the zoom lever moves the tele's optics or changes lens. Settings
-  > Viewfinder & controls > Photography Kit (also on the settings home once a grip has been attached) chooses
+  > Viewfinder & controls > Photography Kit (also on the settings home; both only while a grip is attached) chooses
   what the dial, lever, red button and half press do. Without USB permission the shutter and lever work as keys.
 - Each lens can keep its own frame count, look, tone and film.
 - **Tap focus holds for** (Settings > Photo > Capture): 2, 4, 6, 10, 20 or 30 s, or until the next tap, before
@@ -157,6 +165,10 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   settings. It opens a **look sheet** in the film sheet's format: the looks as swipeable cards, the parameters
   as tabs (TONE, COLOUR, OUTPUT; AgX RANGE, CURVE, LOOK and ADV) with RESET/UNDO; with Film on it opens the
   film sheet. PHOTO / VIDEO is a capsule.
+- **Capture screen, values under the picture (work in progress):** in portrait the exposure values are labelled
+  tiles under the picture, each opening its value tape in place of the lens row; matte charcoal surfaces with one
+  backing for every panel; WB, VIEW and SETUP named in the top bar. `debug.rawr.ui_values_below 0` brings back the
+  previous layout.
 - **Scopes:** translucent, borderless cards with the mode in the corner (LUMA, RGB, PARADE, VECTOR), lines at
   0/50/100% and clipping in red, and an **RGB PARADE** waveform mode; they hide while a film card is held.
 - **Scrub readout:** a slim capsule near the top of the viewfinder while a control is scrubbed.
@@ -281,6 +293,9 @@ Credits are in the commits and in the code comments.
 | Photography Kit grip | `GripUsbReader.kt`, `GripSettings.kt`, `GripAttachActivity.kt`, `PhotographyKitSettings.kt` | fccdfd93 | Xiaomi grip over USB (any phone it attaches to) |
 | 1x 50>25 | `cpp/capture/ReducedRaw`, `StillBinnedCorner.h`, `profiles/xiaomi_17_ultra.json`, `LensProfileCodec.kt` | be1747d0 | Generic (lens profile photo output Half) |
 | LOFIC lens and LOFIC Camera | `cpp/imaging/LoficGrab`, `jni/LoficJni.cpp`, `kotlin/.../lofic/*` | 537375aa, 4f2e0d98, 75853e98 | 17U; needs Anton Tretiakov's LOFIC RAW root module |
+| LOFIC exposure at the shutter, gyroscope shutter limit, merged viewfinder | `lofic/LoficSaver.kt` (autoExposure), `lofic/LoficMotion.kt`, `cpp/imaging/LoficViewfinderMerge.h`, `native/raw_ingress/shaders/raw10_unpack.comp` (mergeLofic), `pipeline/RawCpuUploadPool.cpp` (gpuUnpack), `FrameSubmitCoordinator.cpp` (loficView) | de0fa778 | 17U; needs the same module |
+| Digital zoom | `cpp/camera/DigitalZoom.h`, `encoding/jpeg/JpegAspectCrop.h` (zoomCrop, resizePlanes), `JpegCaptureWriter.cpp`, `native/video_pipeline` (videoZoomRect), `settings/model/DigitalZoomSettings.kt`, `ui/CaptureViewfinder.kt`, `ui/FocusControls.kt` | c180a45b | Generic (checked on the 17U only) |
+| Capture screen: values under the picture, matte surfaces | `ui/CaptureLayout.kt` (ValuesBelowPicture), `ui/CaptureTokens.kt` (CaptureFlat), `ui/StripComponents.kt`, `ui/SliderBar.kt`, `ui/CaptureControls.kt` | 6eca3142 | Generic (checked on the 17U only; work in progress) |
 | Dynamic Range Local (Steve) | `ProcessingRecipe.h`, `StillRenderSequence.cpp`, `RendererEngine.cpp` | a36bfa3e | Generic |
 | S/I Toggle | `model/PriorityToggle.kt`, `PriorityToggleActions.kt`, `CaptureCompactControls.kt` | f98e3548 | Generic |
 | HDR+ Bracketed (Ed's merge, reworked by Steve) | `capture/multiframe/Bracket*`, `MultiframeCaptureCoordinator` | 1e6a6194 | Generic; `-Prawr.hdrb=false` leaves it out |

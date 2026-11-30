@@ -6,6 +6,74 @@ first and moves to `xiaomi-17u` once verified.
 
 ## Unreleased (on the `debug` build, not in a release yet)
 
+### LOFIC lens: its own exposure, the merged picture in the viewfinder, a stripe fix
+
+For the **1x LOFIC** lens (needs Anton Tretiakov's X17U LOFIC RAW root module; from his specification and his
+feedback on the first version: auto exposure, merge point). Anton thanks JohnTheFarmer for MTM (Mod Tile Manager),
+which sped up the module's development. Measured and checked on a Xiaomi 17 Ultra, 29-30 Nov.
+
+- **Measurements** the rest is built on (ISO 50-800): black levels Long 1024 / Short 64; Long read noise 0.88 DN at
+  ISO 50 to 7.56 DN at ISO 800 (about 0.45 + 0.45 x gain, gain = ISO / 50); Short read noise 0.72 DN at every ISO (its
+  gain is fixed, ISO only moves the Long); Long shot noise 0.43 x gain DN^2 per DN; Long/Short gain 207 x gain; the
+  Long is linear up to its clip (ratio to the Short within 0.4% up to 15000 DN at ISO 50, within 1% at ISO 500). The
+  DNG's noise profile and the merge gain use these.
+- **Merge band 13000-14800** (Long DN above black; was 11000-14000): the Long is used right up to its clip. In the
+  12000-13000 zone the noise is 15-20% lower, with no step at the transition.
+- **Exposure at the shutter (Auto):** the camera's AE, made for one exposure, left the Short far from full (in
+  daylight about 2.9 EV less than it can hold). In Auto the photo now measures the Long/Short pair it has and takes
+  its own: the shutter is lengthened until the Short's 99.9th percentile sits 0.75 EV under its clip; ISO goes above
+  50 only if the shutter reached its limit, and only until the Long reaches its clip (ISO 800 at most). Window scene:
+  1/1244 -> 1/266 at ISO 50 (+2.2 EV). It adds about 0.3 s to the shot. The DNG's BaselineExposure is lowered by the
+  same amount, so the photo is as bright as the viewfinder showed. Manual, S and I are as before.
+- **The longest shutter comes from the gyroscope** (was a fixed 1/30 s): what keeps the picture within 2 pixels at
+  the phone's turn rate in the half second before the shot, never shorter than the camera's own exposure, 1/8 s at
+  most. A steady turn (a pan) counts in full; the shake around it is divided by 4 for the lens stabiliser (2 stops:
+  a cautious figure, not a measured one). The photo then takes up to three frames at that exposure and keeps the
+  one the phone turned least in, measured over the frame's own exposure; the first within 2 pixels is taken at once.
+  Checked: resting 1/14 s, hand-held 1/20 s and a slow pan shortened to about 1/33 s, all sharp; a shaken phone
+  shortened down to the camera's own exposure. (Before the frames were chosen, one hand-held photo at 1/20 s came
+  out soft.) `LOFIC_AE` in the log says what was measured, asked for and kept.
+- **The viewfinder shows the Long and the Short merged** (GPU, in the RAW14 unpack, same band as the photo), read as
+  one exposure with a higher white level: highlights above the Long's clip keep their colour instead of clipping to
+  white, up to 3.7 EV above it at ISO 50 (4 EV at most). Still 30 fps (1-4 ms per frame to bring the Short in). The
+  scene meter reads the frame as before, so Rawr AE, the key and the WB sampler are unchanged. With a fixed manual
+  exposure the screen still clips what is brighter than its white. `debug.rawr.lofic_vf_merge 0` turns the merge off.
+- **Fix: faint stripes and a colour cast in deep shadows in the LOFIC viewfinder.** The GPU RAW14 unpack read the six
+  low bits wrong on the 17U's Adreno whenever their three bytes spanned two 32-bit words: 29% of the pixels, in
+  columns 5, 6, 7, 10 and 11 of every 16. The bits are now read by position; the probe (`debug.rawr.raw10_parity 1`,
+  line `RAW14_PARITY`) finds no differing pixel. Photos were never affected (they are unpacked on the CPU).
+- The LOFIC DNG is stored on the Short's scale, with its brightness in BaselineExposure: apps that ignore that tag
+  show it several EV dark (raise the exposure there; nothing is lost).
+
+### Digital zoom
+
+- **Pinch the viewfinder** for up to 16x on the lens in use (Settings > Photo > Capture > Pinch to zoom). Each lens
+  keeps its own zoom; a chip on the viewfinder shows it, and a pinch that ends under 1.05x goes back to 1x. There is
+  no automatic lens change (Rawr's lens switches are not seamless).
+- **Photos:** the JPEG is the zoomed area, resampled (Catmull-Rom); the DNG stays the whole frame, with the zoom in
+  the EXIF DigitalZoomRatio (raw editors treat a DNG crop as the image's edge, so none is written).
+- **Video (HEVC and APV):** the zoom set before recording is recorded and stays fixed during the take (1080p and 4K
+  from a 1522x856 window at 2.5x, Open Gate from 1624x1218, Lanczos resampling). RAW video is not zoomed (its frames
+  are stored whole). Gyro stabilisation is not available while zoomed.
+- Tap focus, spot metering and the face boxes follow the zoomed picture.
+
+### Capture screen: values under the picture, matte surfaces (work in progress)
+
+- In the compact (portrait) layout, the exposure values (ISO, shutter, EV, WB, focus) are **labelled tiles under the picture** instead of
+  a row over it; touching one opens its value tape in place of the lens row. The line under the controls keeps the
+  full read-out (WB, SS, ISO, EV / METER, FOC, FPS, BST).
+- **Matte surfaces:** charcoal ground, slightly lighter panels with a thin light edge, off-white text; one backing
+  for every panel that opens over the picture. The theme colours are unchanged.
+- The top bar names its last three buttons (WB, VIEW, SETUP); the WB strip sits at the picture's edge; the tele's
+  focal-length tape opens in place of the lens row.
+- Not finished: the FILM and LOOK sheets still open over the picture, and landscape is as before.
+  `adb shell setprop debug.rawr.ui_values_below 0` (then restart the app) brings back the previous layout.
+
+### Photography Kit settings only while the grip is attached
+
+- The Photography Kit entries (settings home, Viewfinder & controls) show only while a grip is attached (they stayed
+  after the first time one was seen), and the Controls group only when the grip is read over USB.
+
 ### Xiaomi 15: the 14 mm at 50 MP (RAW16 4080 wide) - the-marox, PR #16
 
 - The 14 mm 50 MP viewfinder is black on the Xiaomi 15 (dada): the driver refuses every RAW16 AHB, and the GLES
