@@ -118,8 +118,16 @@ internal fun PhysicalCaptureLayout(
         } else {
             CaptureDimens.VideoControlsClassicHeight
         }
+        // Rawr 17U fork: with the values under the picture, the readout row above it goes (its figures repeat the
+        // exposure row's) and that height, plus the slack under the mode strip, holds the exposure row instead.
+        val valuesBelow = compactControls && ValuesBelowPicture.enabled
+        // 38 dp of row, 4 dp between it and the picture. The lens, shutter and mode rows measure about 189 dp on
+        // the 17U, not the 170 dp reserved for them: there they close their gaps by 20 dp (CaptureControls, tight).
+        val valuesReserve = if (valuesBelow) CaptureDimens.QuickRowHeight + 4.dp else 0.dp
+        val monitorRows = if (valuesBelow) 1 else 2
         val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight -
-            CaptureDimens.MonitorHeight * 2 - controlsHeight - CaptureDimens.VideoMonitorBottomInset)
+            CaptureDimens.MonitorHeight * monitorRows - controlsHeight - valuesReserve -
+            CaptureDimens.VideoMonitorBottomInset)
             .coerceAtLeast(1.dp)
         val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
         // The photo 3:4 frame anchors every mode: the bottom strip sits at its
@@ -136,7 +144,9 @@ internal fun PhysicalCaptureLayout(
                 }
             }
             // The info bar can be hidden (VF CONTROLS); its row keeps its height so the frame never moves.
-            if (quick.showInfoBar) monitor() else Spacer(Modifier.fillMaxWidth().height(CaptureDimens.MonitorHeight))
+            if (!valuesBelow) {
+                if (quick.showInfoBar) monitor() else Spacer(Modifier.fillMaxWidth().height(CaptureDimens.MonitorHeight))
+            }
             Box(
                 Modifier.fillMaxWidth().weight(1f).pointerInput(recordingNow) {
                     if (!recordingNow) return@pointerInput
@@ -175,6 +185,13 @@ internal fun PhysicalCaptureLayout(
                     }
                 }
             ) {
+                val viewfinderQuick = quick.copy(
+                    locked = isVideo && videoLocked,
+                    // Rawr 17U fork: the look sheet hides only for clean recording (no VF CONTROLS switch).
+                    showLook = !cleanRecording,
+                    showExposure = quick.showExposure && !cleanRecording,
+                    lightMeterEnabled = quick.lightMeterEnabled && !cleanRecording
+                )
                 CaptureViewfinder(
                     state = state,
                     dispatch = dispatch,
@@ -188,15 +205,37 @@ internal fun PhysicalCaptureLayout(
                     forceTonemapStrip = isVideo,
                     filmQuick = filmQuick,
                     onFilmEvent = onFilmEvent,
-                    quick = quick.copy(
-                        locked = isVideo && videoLocked,
-                        // Rawr 17U fork: the look sheet hides only for clean recording (no VF CONTROLS switch).
-                        showLook = !cleanRecording,
-                        showExposure = quick.showExposure && !cleanRecording,
-                        lightMeterEnabled = quick.lightMeterEnabled && !cleanRecording
-                    ),
-                    onQuickEvent = onQuickEvent
+                    quick = viewfinderQuick,
+                    onQuickEvent = onQuickEvent,
+                    bottomSlotInside = !valuesBelow
                 )
+                if (valuesBelow) {
+                    // Rawr 17U fork: the exposure row (and what opens above it) in a frame that ends under the
+                    // picture instead of at its bottom edge: a 4:3 picture is no longer covered by it. Empty parts
+                    // of this frame take no touches, so focus taps still reach the viewfinder.
+                    Box(
+                        Modifier.align(Alignment.TopCenter).width(viewfinderWidth)
+                            .height(photoFrame.height + valuesReserve)
+                    ) {
+                        ViewfinderBottomSlot(
+                            state = state,
+                            dispatch = dispatch,
+                            renderProfiles = renderProfiles.copy(locked = isVideo && videoLocked),
+                            onSelectRenderProfile = onSelectRenderProfile,
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(
+                                start = CaptureDimens.ViewfinderHorizontalPadding,
+                                end = CaptureDimens.ViewfinderHorizontalPadding,
+                                bottom = 0.dp
+                            ),
+                            forceCompact = isVideo,
+                            forceTonemapStrip = isVideo,
+                            filmQuick = filmQuick,
+                            onFilmEvent = onFilmEvent,
+                            quick = viewfinderQuick,
+                            onQuickEvent = onQuickEvent
+                        )
+                    }
+                }
                 if (isVideo && videoControls.recording) {
                     VideoRecordTimer(
                         status = videoControls.status,
@@ -209,7 +248,7 @@ internal fun PhysicalCaptureLayout(
                 // mode. 16:9 video floats it over the preview bleed; photo
                 // and Open Gate paint the surface color down to the monitor row.
                 Column(Modifier.fillMaxSize()) {
-                    Spacer(Modifier.height(photoFrame.height))
+                    Spacer(Modifier.height(photoFrame.height + valuesReserve))
                     CaptureControls(
                         state = state,
                         dispatch = dispatch,
@@ -224,6 +263,7 @@ internal fun PhysicalCaptureLayout(
                         videoControls = videoControls,
                         onToggleVideoRecording = onToggleVideoRecording,
                         overlay = bleedRatio != null,
+                        tight = valuesBelow,
                         selectorsAlpha = cleanAlpha,
                         modifier = if (compactControls) {
                             Modifier.fillMaxWidth().weight(1f)
@@ -235,6 +275,9 @@ internal fun PhysicalCaptureLayout(
             }
             if (isVideo) {
                 VideoTimingMonitor(videoControls)
+            } else if (valuesBelow && quick.showInfoBar) {
+                // Rawr 17U fork: the readout (VF CONTROLS > info bar) in the row that was blank in photo mode.
+                monitor()  // the whole readout: its meter reading (manual exposure) and applied values are not on the tiles
             } else {
                 // Same height and color as the video timing row, so nothing
                 // above it shifts between modes.
@@ -244,6 +287,21 @@ internal fun PhysicalCaptureLayout(
                 )
             }
             Spacer(Modifier.height(CaptureDimens.VideoMonitorBottomInset))
+        }
+    }
+}
+
+/**
+ * Rawr 17U fork: the exposure row under the picture instead of on it (compact layout). On by default;
+ * `adb shell setprop debug.rawr.ui_values_below 0` (then restart the app) brings back the row on the picture, to
+ * compare. Where the property cannot be read (host tests) the layout is the one before.
+ */
+internal object ValuesBelowPicture {
+    val enabled: Boolean by lazy {
+        try {
+            com.rawr.camera.integration.SystemPropertiesUtil.get("debug.rawr.ui_values_below") != "0"
+        } catch (e: Throwable) {
+            false
         }
     }
 }

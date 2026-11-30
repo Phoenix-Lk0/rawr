@@ -1,7 +1,12 @@
 package com.rawr.camera.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -22,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.rawr.camera.architecture.ActivateSpotAe
 import com.rawr.camera.architecture.CancelSelfTimer
@@ -49,6 +55,11 @@ internal fun CaptureViewfinder(
      * the viewfinder box itself is taller. Null = this box.
      */
     slotFrame: DpSize? = null,
+    /**
+     * Rawr 17U fork: false when the layout draws the bottom slot itself, under the picture (CaptureLayout,
+     * ValuesBelowPicture); this box then holds no exposure row.
+     */
+    bottomSlotInside: Boolean = true,
     /** Video mode hides the film strip (tonemap strip stays); film engine itself is untouched. */
     forceTonemapStrip: Boolean = false,
     /** Forces the compact strip content (used by the video overlay regardless of layout). */
@@ -104,6 +115,20 @@ internal fun CaptureViewfinder(
             if (bottom > 0.dp) bottom + 6.dp else 0.dp
         }
         val popupOpen = focusOnly || modalOpen
+        // Rawr 17U fork: digital zoom, GCam style (settings/model/DigitalZoomSettings.kt): a pinch crops the lens in
+        // use, 1x to 16x. Taps for focus, spot AE and the WB pick map back through the crop.
+        val pinchOn by com.rawr.camera.settings.model.DigitalZoomSettings.enabled.collectAsState()
+        val zooms by com.rawr.camera.settings.model.DigitalZoomSettings.zooms.collectAsState()
+        // Video too (HEVC / APV), not RAW video; set before recording and fixed while it records (the recording reads
+        // it at its start).
+        val rawVideo = state.captureMode == CaptureMode.Video &&
+            com.rawr.camera.video.VideoCodecSettings.codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw
+        val zoomApplies = pinchOn && !rawVideo
+        val recordingNow = state.captureMode == CaptureMode.Video && quick.locked
+        val pinchActive = zoomApplies && !recordingNow
+        val digitalZoom = if (zoomApplies) zooms[state.selectedLensId] ?: 1f else 1f
+        val latestZoom by rememberUpdatedState(digitalZoom)
+        val latestLens by rememberUpdatedState(state.selectedLensId)
         var quickPanelOpen by remember { mutableStateOf(false) }
         var sheetTab by remember { mutableStateOf(QuickSheetTab.Exposure) }
         var sheetHeightPx by remember { mutableStateOf(0) }
@@ -130,7 +155,34 @@ internal fun CaptureViewfinder(
                 .onSizeChanged { viewfinderSize = it }
                 .then(
                     if (!popupOpen) {
-                        Modifier.pointerInput(swipePx, openSwipePx, state.orientation) {
+                        Modifier.pointerInput(pinchActive) {
+                            if (!pinchActive) return@pointerInput
+                            // Two fingers: zoom. Seen before the drag and tap detectors (Initial pass) and consumed,
+                            // so a pinch neither opens the top sheet nor focuses.
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                do {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.changes.count { it.pressed } >= 2) {
+                                        val factor = event.calculateZoom()
+                                        if (factor != 1f && factor.isFinite()) {
+                                            val max = com.rawr.camera.settings.model.DigitalZoomSettings.MAX
+                                            val before = com.rawr.camera.settings.model.DigitalZoomSettings.zoomOf(latestLens)
+                                            val after = (before * factor).coerceIn(1f, max)
+                                            com.rawr.camera.settings.model.DigitalZoomSettings.set(latestLens, after)
+                                            // A click at each whole step and at both ends.
+                                            if (kotlin.math.floor(before) != kotlin.math.floor(after) ||
+                                                (after == 1f && before > 1f) || (after == max && before < max)
+                                            ) haptics.detent()
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                } while (event.changes.any { it.pressed })
+                                // A pinch that ends under 1.05x goes back to 1x (no "1.0x" chip over a 3% crop).
+                                if (com.rawr.camera.settings.model.DigitalZoomSettings.zoomOf(latestLens) < 1.05f)
+                                    com.rawr.camera.settings.model.DigitalZoomSettings.set(latestLens, 1f)
+                            }
+                        }.pointerInput(swipePx, openSwipePx, state.orientation) {
                             // Swipe down from the top third opens the top sheet, swipe up closes it. In landscape
                             // "down" as the phone is held runs from the screen's right edge to the left.
                             val landscape = state.orientation == Orientation.Landscape
@@ -171,7 +223,7 @@ internal fun CaptureViewfinder(
                                     }
                                     if (viewfinderSize.width > 0 && viewfinderSize.height > 0) {
                                         haptics.selection()
-                                        val point = offset.toNormalized(viewfinderSize)
+                                        val point = offset.toNormalized(viewfinderSize).unzoomed(latestZoom)
                                         dispatch(if (state.whiteBalancePickArmed) PickWhiteBalanceAt(point) else FocusAt(point))
                                     }
                                 },
@@ -180,7 +232,7 @@ internal fun CaptureViewfinder(
                                         viewfinderSize.width > 0 && viewfinderSize.height > 0
                                     ) {
                                         haptics.longPress()
-                                        dispatch(ActivateSpotAe(offset.toNormalized(viewfinderSize)))
+                                        dispatch(ActivateSpotAe(offset.toNormalized(viewfinderSize).unzoomed(latestZoom)))
                                     }
                                 }
                             )
@@ -214,9 +266,11 @@ internal fun CaptureViewfinder(
             )
         }
         Box(Modifier.matchParentSize().then(if (popupOpen) Modifier else Modifier.zIndex(2f))) {
-            if (preview.nativeContent) preview.faceOverlay() else FaceBoxes(state.faceDetections)
-            AfTarget(state, dispatch)
-            SpotAeTarget(state, dispatch)
+            CompositionLocalProvider(LocalViewfinderZoom provides digitalZoom) {
+                if (preview.nativeContent) preview.faceOverlay() else FaceBoxes(state.faceDetections)
+                AfTarget(state, dispatch)
+                SpotAeTarget(state, dispatch)
+            }
         }
 
         // Wrapper stays a direct child so the focus-only zIndex still lifts the
@@ -224,32 +278,64 @@ internal fun CaptureViewfinder(
         val controlFrameModifier = Modifier
             .align(Alignment.TopCenter)
             .then(if (slotFrame != null) Modifier.size(slotFrame) else Modifier.matchParentSize())
-        Box(
-            controlFrameModifier
-                .then(if (focusOnly) Modifier.zIndex(21f) else Modifier)
-        ) {
-            ViewfinderBottomSlot(
-                state = state,
-                dispatch = dispatch,
-                renderProfiles = renderProfiles,
-                onSelectRenderProfile = onSelectRenderProfile,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .onSizeChanged { bottomStackPx = it.height }
-                    .padding(
-                        start = CaptureDimens.ViewfinderHorizontalPadding,
-                        end = CaptureDimens.ViewfinderHorizontalPadding,
-                        bottom = CaptureDimens.ViewfinderBottomPadding
-                    ),
-                forceCompact = forceCompact,
-                forceTonemapStrip = forceTonemapStrip,
-                filmQuick = filmQuick,
-                onFilmEvent = onFilmEvent,
-                quick = quick,
-                onQuickEvent = onQuickEvent,
-                railTopLimit = railTopLimit
-            )
+        // Rawr 17U fork: the digital zoom in use, at the bottom of the picture; a tap goes back to 1x.
+        if (digitalZoom > 1.001f && !state.whiteBalancePanelOpen && !LookSheetState.open) {
+            Box(controlFrameModifier.zIndex(2f), contentAlignment = Alignment.BottomCenter) {
+                val zoomShape = CapturePalette.shape(14.dp)
+                androidx.compose.material3.Text(
+                    if (digitalZoom < 10f) "%.1fx".format(java.util.Locale.ROOT, digitalZoom)
+                    else "%.0fx".format(java.util.Locale.ROOT, digitalZoom),
+                    color = CaptureFlat.text,
+                    fontFamily = CaptureMono,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .padding(
+                            bottom = if (bottomSlotInside) {
+                                CaptureDimens.ViewfinderBottomPadding + StripDimens.ParamRowHeight + 14.dp
+                            } else {
+                                12.dp
+                            }
+                        )
+                        .flatSheet(zoomShape)
+                        .clickable(enabled = !recordingNow) {
+                            haptics.selection()
+                            com.rawr.camera.settings.model.DigitalZoomSettings.set(state.selectedLensId, 1f)
+                        }
+                        .testTag("digital_zoom_chip")
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                        .uprightInLandscape(state.orientation)
+                )
+            }
+        }
+        if (bottomSlotInside) {
+            Box(
+                controlFrameModifier
+                    .then(if (focusOnly) Modifier.zIndex(21f) else Modifier)
+            ) {
+                ViewfinderBottomSlot(
+                    state = state,
+                    dispatch = dispatch,
+                    renderProfiles = renderProfiles,
+                    onSelectRenderProfile = onSelectRenderProfile,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .onSizeChanged { bottomStackPx = it.height }
+                        .padding(
+                            start = CaptureDimens.ViewfinderHorizontalPadding,
+                            end = CaptureDimens.ViewfinderHorizontalPadding,
+                            bottom = CaptureDimens.ViewfinderBottomPadding
+                        ),
+                    forceCompact = forceCompact,
+                    forceTonemapStrip = forceTonemapStrip,
+                    filmQuick = filmQuick,
+                    onFilmEvent = onFilmEvent,
+                    quick = quick,
+                    onQuickEvent = onQuickEvent,
+                    railTopLimit = railTopLimit
+                )
+            }
         }
 
         if (popupOpen) {
@@ -314,8 +400,14 @@ internal fun CaptureViewfinder(
                                 .padding(
                                     start = CaptureDimens.ViewfinderHorizontalPadding,
                                     end = CaptureDimens.ViewfinderHorizontalPadding,
-                                    bottom = CaptureDimens.ViewfinderBottomPadding + StripDimens.ParamRowHeight +
+                                    // The exposure row under the picture (regrouped screen): the strip sits at
+                                    // the picture's bottom edge, not above a row that is no longer there.
+                                    bottom = if (bottomSlotInside) {
+                                        CaptureDimens.ViewfinderBottomPadding + StripDimens.ParamRowHeight +
+                                            CaptureDimens.ControlGap
+                                    } else {
                                         CaptureDimens.ControlGap
+                                    }
                                 )
                         )
                     }
@@ -509,3 +601,7 @@ private fun Offset.toNormalized(size: androidx.compose.ui.unit.IntSize) = Normal
     x = x / size.width,
     y = y / size.height
 )
+
+/** Rawr 17U fork: a point on the zoomed viewfinder in whole-frame coordinates (the crop is centred). */
+private fun NormalizedPoint.unzoomed(zoom: Float): NormalizedPoint =
+    if (zoom <= 1.001f) this else NormalizedPoint(x = .5f + (x - .5f) / zoom, y = .5f + (y - .5f) / zoom)

@@ -193,11 +193,7 @@ internal fun CaptureTopBar(
                         checkedContentColor = CaptureColors.Accent
                     )
             ) {
-                Icon(
-                    Icons.Outlined.Thermostat,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp).uprightInLandscape(state.orientation)
-                )
+                TopBarGlyph(Icons.Outlined.Thermostat, "WB", 22.dp, state.orientation)
             }
         }
         TopBarSlot {
@@ -216,11 +212,7 @@ internal fun CaptureTopBar(
                         checkedContentColor = CaptureColors.Accent
                     )
             ) {
-                Icon(
-                    Icons.Outlined.Visibility,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp).uprightInLandscape(state.orientation)
-                )
+                TopBarGlyph(Icons.Outlined.Visibility, "VIEW", 22.dp, state.orientation)
             }
         }
         TopBarSlot {
@@ -234,11 +226,7 @@ internal fun CaptureTopBar(
                     .semantics { contentDescription = "Open Settings" },
                 colors = IconButtonDefaults.iconButtonColors(contentColor = CaptureColors.Muted.copy(alpha = .82f))
             ) {
-                Icon(
-                    Icons.Outlined.Settings,
-                    contentDescription = null,
-                    modifier = Modifier.size(21.dp).uprightInLandscape(state.orientation)
-                )
+                TopBarGlyph(Icons.Outlined.Settings, "SETUP", 21.dp, state.orientation)
             }
         }
     }
@@ -523,5 +511,35 @@ private fun RowScope.TopBarSlot(content: @Composable () -> Unit) {    Box(
         contentAlignment = Alignment.Center
     ) {
         content()
+    }
+}
+
+/**
+ * Rawr 17U fork, regrouped capture screen: the icon-only buttons (white balance, view, settings) get a name under
+ * the icon, like the format, aspect and timer buttons beside them. The old look keeps the bare icon.
+ */
+@Composable
+private fun TopBarGlyph(
+    icon: ImageVector,
+    label: String,
+    size: androidx.compose.ui.unit.Dp,
+    orientation: com.rawr.camera.model.Orientation
+) {
+    if (!CaptureFlat.on) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(size).uprightInLandscape(orientation))
+        return
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp).uprightInLandscape(orientation))
+        Text(
+            label,
+            color = androidx.compose.material3.LocalContentColor.current,
+            fontFamily = CaptureMono,
+            fontSize = 8.sp,
+            lineHeight = 8.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.uprightInLandscape(orientation)
+        )
     }
 }

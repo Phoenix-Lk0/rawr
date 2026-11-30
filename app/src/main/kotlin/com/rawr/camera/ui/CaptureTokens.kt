@@ -1,6 +1,12 @@
 package com.rawr.camera.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -8,8 +14,11 @@ import androidx.compose.ui.unit.dp
 // Leica palette (matches Tele Zoom) by default: pure black, neutral greys, Leica red as the only accent.
 // Accent and the main neutrals come from the user theme (CapturePalette, Settings › Control Style).
 internal object CaptureColors {
-    val Background: Color get() = CapturePalette.color(ThemeColor.Background)
-    val Surface = Color(0xFF080808)
+    // Rawr 17U fork, matte look (CaptureFlat): charcoal instead of black behind the controls, unless the user
+    // picked a background colour of their own.
+    val Background: Color
+        get() = CapturePalette.color(ThemeColor.Background).let { if (CaptureFlat.on && it == Color.Black) CaptureFlat.Ground else it }
+    val Surface: Color get() = if (CaptureFlat.on) CaptureFlat.Ground else Color(0xFF080808)
     val Panel: Color get() = CapturePalette.color(ThemeColor.Panel)
     val Accent: Color get() = CapturePalette.color(ThemeColor.Accent)
     // Values changed from default / selected: a lighter Leica red that stays readable as small text on black.
@@ -34,6 +43,43 @@ internal object CaptureColors {
     val StrongLine = Color.White.copy(alpha = .14f)
     val Muted = Color.White.copy(alpha = .46f)
 }
+
+/**
+ * Rawr 17U fork, regrouped capture screen (ValuesBelowPicture): flat controls - one dark fill and no outline on the
+ * value tiles, lens buttons, the buttons beside the shutter and the mode strip; the theme colour fills what is on.
+ */
+internal object CaptureFlat {
+    val on: Boolean get() = ValuesBelowPicture.enabled
+    /** Matte look: charcoal ground, panels one step lighter with a slight top-to-bottom fall, off-white text. */
+    val Ground = Color(0xFF0E0F11)
+    val Fill = Color(0xFF1A1B1F)
+    val FillTop = Color(0xFF1F2024)
+    val FillBottom = Color(0xFF16171A)
+    private val OffWhite = Color(0xFFECE9E2)
+    val text: Color get() = if (on) OffWhite else Color.White
+    fun fill(before: Color): Color = if (on) Fill else before
+    fun outline(before: Color): Color = if (on) Color.Transparent else before
+    private val solid = Brush.verticalGradient(listOf(FillTop, FillBottom))
+    private val overPicture = Brush.verticalGradient(listOf(FillTop.copy(alpha = .86f), FillBottom.copy(alpha = .86f)))
+    fun brush(overPicture: Boolean = false): Brush = if (overPicture) this.overPicture else solid
+    /** Hairline on a panel, lighter at the top: the edge of frosted glass, without a grey outline. */
+    val edge = Brush.verticalGradient(listOf(Color.White.copy(alpha = .11f), Color.White.copy(alpha = .03f)))
+    /** Backing of what opens over the picture (film and look sheets, value tape): charcoal, not black. */
+    val sheet: Color get() = if (on) Ground.copy(alpha = .70f) else Color.Black.copy(alpha = .62f)
+}
+
+/** Background of a control: the matte panel when [color] is the flat fill, the plain colour otherwise (accent, old look). */
+internal fun Modifier.flatPanel(color: Color, shape: Shape = RectangleShape, overPicture: Boolean = false): Modifier =
+    if (CaptureFlat.on && color == CaptureFlat.Fill) {
+        background(CaptureFlat.brush(overPicture), shape).border(.75.dp, CaptureFlat.edge, shape)
+    } else {
+        background(color, shape)
+    }
+
+/** Backing of a sheet over the picture, with the same hairline as the panels in the matte look. */
+internal fun Modifier.flatSheet(shape: Shape, before: Color = Color.Black.copy(alpha = .62f)): Modifier =
+    if (CaptureFlat.on) background(CaptureFlat.sheet, shape).border(.75.dp, CaptureFlat.edge, shape) else background(before, shape)
+
 
 internal object CaptureDimens {
     val TopBarHeight = 48.dp
@@ -100,4 +146,7 @@ internal object CaptureDimens {
     val CompactPillMinWidth = 56.dp
 }
 
-internal val CaptureMono = FontFamily.Monospace
+// Rawr 17U fork: with the regrouped capture screen (ValuesBelowPicture) the capture texts are set in the system
+// sans-serif, whose figures are of one width too; the monospace face otherwise, as before.
+internal val CaptureMono: FontFamily
+    get() = if (ValuesBelowPicture.enabled) FontFamily.SansSerif else FontFamily.Monospace

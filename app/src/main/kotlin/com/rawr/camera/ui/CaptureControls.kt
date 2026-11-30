@@ -94,6 +94,11 @@ internal fun CaptureControls(
     onToggleVideoRecording: () -> Unit = {},
     /** Transparent background for floating over a bleeding viewfinder (16:9 video, 3:2/16:9 photo). */
     overlay: Boolean = false,
+    /**
+     * Rawr 17U fork: smaller gaps around the lens, shutter and mode rows (compact layout), for the layout that keeps
+     * the exposure row under the picture (CaptureLayout, ValuesBelowPicture): 20 dp less in all.
+     */
+    tight: Boolean = false,
     /** Lens and mode selectors fade out while recording (17U clean recording view). */
     selectorsAlpha: Float = 1f
 ) {
@@ -112,18 +117,33 @@ internal fun CaptureControls(
                 .padding(horizontal = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            LensAndDcpSelector(
-                dcp = dcp,
-                onSelectDcp = onSelectDcp,
-                grouped = true,
-                state = state,
-                dispatch = dispatch,
-                onOpenLensSettings = onOpenLensSettings,
-                enabled = !recordingLock,
-                modifier = Modifier.padding(top = 10.dp).graphicsLayer { alpha = selectorsAlpha }
-            )
+            // Rawr 17U fork, regrouped capture screen: the tape of the value in hand opens here, in place of the lens
+            // row (which keeps its room, hidden), so the picture stays whole.
+            androidx.compose.runtime.SideEffect { SliderBar.inControls = tight }
+            val teleTape = tight && SliderBar.spec == null && !TeleZoomSheetState.alwaysOn && TeleZoomSheetState.barShown &&
+                TeleZoomSheetState.style.aboveRow && state.teleZoomAvailable() && !state.whiteBalancePanelOpen &&
+                !LookSheetState.open
+            val tape = (tight && SliderBar.spec != null) || teleTape
+            Box(Modifier.fillMaxWidth().padding(top = if (tight) 4.dp else 10.dp), contentAlignment = Alignment.Center) {
+                LensAndDcpSelector(
+                    dcp = dcp,
+                    onSelectDcp = onSelectDcp,
+                    grouped = true,
+                    state = state,
+                    dispatch = dispatch,
+                    onOpenLensSettings = onOpenLensSettings,
+                    enabled = !recordingLock && !tape,
+                    modifier = Modifier.graphicsLayer { alpha = if (tape) 0f else selectorsAlpha }
+                )
+                if (tape) {
+                    Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } }) {
+                        if (teleTape) TeleZoomSheet(state, dispatch, Modifier.fillMaxSize(), inPlace = true)
+                        else SliderBarView(Modifier.fillMaxSize(), inPlace = true)
+                    }
+                }
+            }
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(top = if (tight) 6.dp else 12.dp, bottom = if (tight) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -171,7 +191,7 @@ internal fun CaptureControls(
                 state = state,
                 dispatch = dispatch,
                 enabled = !recordingLock,
-                modifier = Modifier.padding(bottom = 6.dp).graphicsLayer { alpha = selectorsAlpha }
+                modifier = Modifier.padding(bottom = if (tight) 2.dp else 6.dp).graphicsLayer { alpha = selectorsAlpha }
             )
         }
         return
@@ -291,16 +311,16 @@ internal fun LensSelector(
                     .then(
                         if (buttons) {
                             Modifier
-                                .background(
+                                .flatPanel(
                                     if (lensSelected) {
                                         CaptureColors.Accent.copy(alpha = if (enabled) 1f else .45f)
                                     } else {
-                                        Color(0xFF141414)
+                                        CaptureFlat.fill(Color(0xFF141414))
                                     },
                                     buttonShape
                                 ).border(
                                     1.dp,
-                                    if (lensSelected) Color.Transparent else Color(0xFF262626),
+                                    if (lensSelected) Color.Transparent else CaptureFlat.outline(Color(0xFF262626)),
                                     buttonShape
                                 )
                         } else {
@@ -405,7 +425,7 @@ internal fun ModeSelectorStrip(
     Row(
         modifier
             .testTag(CaptureTestTags.MODE_SELECTOR)
-            .background(Color(0xFF1A1A1A), RoundedCornerShape(50))
+            .flatPanel(CaptureFlat.fill(Color(0xFF1A1A1A)), RoundedCornerShape(50))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically

@@ -68,6 +68,11 @@ internal fun Modifier.viewfinderChip(active: Boolean = false): Modifier {
     if (!CapturePalette.valueBackgrounds) {
         return if (active) this.border(1.dp, CaptureColors.Accent, shape) else this
     }
+    // Rawr 17U fork, flat controls (CaptureFlat): one dark fill, an outline only on the control in hand.
+    if (CaptureFlat.on) {
+        return this.flatPanel(CaptureFlat.Fill, shape, overPicture = true)
+            .border(1.dp, if (active) CaptureColors.Accent else Color.Transparent, shape)
+    }
     return this
         .background(Color.Black.copy(alpha = .55f), shape)
         .border(1.dp, if (active) CaptureColors.Accent else CaptureColors.Outline, shape)

@@ -174,18 +174,27 @@ internal object TeleZoomSheetState {
  * (the TELE cell closes it).
  */
 @Composable
-internal fun TeleZoomSheet(state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier = Modifier) {
+internal fun TeleZoomSheet(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    modifier: Modifier = Modifier,
+    /** In place of the lens row (regrouped capture screen): the FOCAL tape alone, at the row's height. */
+    inPlace: Boolean = false
+) {
     val mm = state.teleZoomMm.coerceIn(TeleOpticalZoom.MIN_MM, TeleOpticalZoom.MAX_MM)
     Column(
         modifier
-            .background(Color.Black.copy(alpha = .66f), RoundedCornerShape(14.dp))
+            .then(
+                if (inPlace) Modifier.flatPanel(CaptureFlat.Fill, CapturePalette.shape(14.dp))
+                else Modifier.flatSheet(RoundedCornerShape(14.dp), Color.Black.copy(alpha = .66f))
+            )
             .pointerInput(Unit) { detectTapGestures(onTap = {}) }  // taps inside never reach the viewfinder
             .testTag("tele_zoom_sheet")
-            .padding(8.dp),
+            .padding(if (inPlace) 3.dp else 8.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         // ✕ at the start, like the WB strip; the presets centred over the FOCAL rail, like its mark.
-        if (TeleZoomSheetState.style != com.rawr.camera.model.TeleZoomStyle.TAPE) Box(Modifier.fillMaxWidth()) {
+        if (!inPlace && TeleZoomSheetState.style != com.rawr.camera.model.TeleZoomStyle.TAPE) Box(Modifier.fillMaxWidth()) {
             if (!TeleZoomSheetState.alwaysOn) Box(Modifier.align(Alignment.CenterStart)) {
                 SheetTabChip("✕", active = false, tag = "tele_sheet_close") { TeleZoomSheetState.open = false }
             }
@@ -204,7 +213,8 @@ internal fun TeleZoomSheet(state: CaptureUiState, dispatch: CaptureDispatch, mod
         FocalRail(
             mm = mm,
             onSelect = { dispatch(SetTeleZoomMm(it)) },
-            modifier = Modifier.fillMaxWidth().height(CaptureDimens.ExposureControlHeight)
+            modifier = if (inPlace) Modifier.fillMaxWidth().weight(1f)
+            else Modifier.fillMaxWidth().height(CaptureDimens.ExposureControlHeight)
         )
     }
 }

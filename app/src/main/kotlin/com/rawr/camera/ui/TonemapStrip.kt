@@ -215,7 +215,7 @@ private fun TonemapFixedRow(
             Column(
                 Modifier
                     .width(gridWidth)
-                    .background(Color.Black.copy(alpha = .62f), RoundedCornerShape(14.dp))
+                    .flatSheet(RoundedCornerShape(14.dp))
                     .padding(gap),
                 verticalArrangement = Arrangement.spacedBy(gap)
             ) {
@@ -582,7 +582,7 @@ internal fun LookSheetPanel(
             BoxWithConstraints(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = .62f), RoundedCornerShape(14.dp))
+                    .flatSheet(RoundedCornerShape(14.dp))
                     .padding(gap)
             ) {
                 val widths = paramsCellWidths(maxWidth)
@@ -661,7 +661,7 @@ internal fun LookSheetPanel(
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = .62f), RoundedCornerShape(14.dp))
+                .flatSheet(RoundedCornerShape(14.dp))
                 .padding(vertical = 6.dp)
                 .testTag(CaptureTestTags.TONEMAP_STRIP),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -842,8 +842,8 @@ private fun LookCard(top: String, name: String, selected: Boolean, enabled: Bool
             .width(84.dp)
             .height(46.dp)
             .clip(shape)
-            .background(Color(0xFF1C1C1C))
-            .border(if (selected) 2.dp else 1.dp, if (selected) CaptureColors.Accent else CaptureColors.Outline, shape)
+            .flatPanel(CaptureFlat.fill(Color(0xFF1C1C1C)))
+            .border(if (selected) 2.dp else 1.dp, if (selected) CaptureColors.Accent else CaptureFlat.outline(CaptureColors.Outline), shape)
             .captureClickable(shape = CaptureTextRippleShape, enabled = enabled) { onTap() }
             .semantics {
                 contentDescription = "Render profile $name" + if (selected) ", active" else ""

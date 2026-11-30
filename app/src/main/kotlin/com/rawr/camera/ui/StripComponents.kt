@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -389,16 +390,72 @@ internal fun CompactParamShell(
     // icon + text only, accent carries the locked state.
     // Gesture exclusion keeps edge columns (ISO left, Focus right) scrubbing
     // instead of losing outward strokes to system navigation.
+    // Rawr 17U fork, regrouped capture screen (ValuesBelowPicture): a filled tile with the value's name over it,
+    // filled with the theme colour while it is being set, instead of an outlined chip with the bare value.
+    val tile = ValuesBelowPicture.enabled && LocalCompactParamOneLine.current
+    // The tile whose tape is open (in place of the lens row) stays filled, as while it is scrubbed.
+    // Six tiles (TELE in the row) leave no room for "7300K +26" at the full size: a narrow tile sets long values smaller.
+    var tileWidthPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val narrowTile = with(LocalDensity.current) { tileWidthPx > 0 && tileWidthPx.toDp() < 68.dp }
+    val lit = scrubbing || (tile && SliderBar.inControls && SliderBar.spec?.tag == testTag)
     Box(
         modifier
             .testTag(testTag)
             .systemGestureExclusion()
             .observeScrub(testTag)
-            .viewfinderChip(active = scrubbing)
+            .then(if (tile) Modifier.onSizeChanged { tileWidthPx = it.width } else Modifier)
+            .then(
+                if (tile) {
+                    Modifier.flatPanel(
+                        if (lit) CaptureColors.Accent else CaptureFlat.Fill,
+                        CapturePalette.shape(12.dp),
+                        overPicture = true
+                    )
+                } else {
+                    Modifier.viewfinderChip(active = scrubbing)
+                }
+            )
             .semantics { contentDescription = semanticsDescription },
         contentAlignment = Alignment.Center
     ) {
-        if (LocalCompactParamOneLine.current) {
+        if (tile) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 3.dp)
+            ) {
+                Text(
+                    tr(if (title == "SS") "SHUTTER" else title).uppercase(),
+                    color = when {
+                        lit -> CaptureColors.OnAccentSoft
+                        locked -> CaptureColors.Accent
+                        else -> Color.White.copy(alpha = .5f)
+                    },
+                    fontFamily = CaptureMono,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 7.5.sp,
+                    lineHeight = 9.sp,
+                    letterSpacing = .8.sp,
+                    maxLines = 1
+                )
+                Text(
+                    valueText,
+                    color = when {
+                        lit -> CaptureColors.OnAccent
+                        locked -> CaptureColors.AccentSoft
+                        else -> CaptureFlat.text
+                    },
+                    fontFamily = CaptureMono,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = if (narrowTile && valueText.length > 7) 9.5.sp else 12.sp,
+                    lineHeight = 14.sp,
+                    letterSpacing = if (narrowTile && valueText.length > 7) (-.2).sp else 0.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
+                )
+            }
+        } else if (LocalCompactParamOneLine.current) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -507,8 +564,8 @@ internal fun CompactSidePill(
             .height(52.dp)
             .then(
                 if (!boxed) Modifier else Modifier
-                    .background(if (active) CaptureColors.Accent else Color(0xFF141414), shape)
-                    .border(1.dp, if (active) CaptureColors.Accent else Color(0xFF262626), shape)
+                    .flatPanel(if (active) CaptureColors.Accent else CaptureFlat.fill(Color(0xFF141414)), shape)
+                    .border(1.dp, if (active) CaptureColors.Accent else CaptureFlat.outline(Color(0xFF262626)), shape)
             )
             .testTag(testTag)
             .captureCombinedClickable(

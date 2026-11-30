@@ -64,6 +64,8 @@ internal object SliderBar {
     var touchSeq by mutableIntStateOf(0)
         private set
     var dragging = false
+    /** Rawr 17U fork, regrouped capture screen: the bar opens in place of the lens row (CaptureControls), not over the picture. */
+    var inControls by mutableStateOf(false)
 
     fun toggle(next: SliderBarSpec, currentIndex: Int) {
         if (spec?.tag == next.tag) {
@@ -94,7 +96,7 @@ internal object SliderBar {
 }
 
 @Composable
-internal fun SliderBarView(modifier: Modifier = Modifier) {
+internal fun SliderBarView(modifier: Modifier = Modifier, inPlace: Boolean = false) {
     val spec = SliderBar.spec ?: return
     val haptics = LocalCaptureHaptics.current
     LaunchedEffect(SliderBar.touchSeq, spec.tag) {
@@ -103,13 +105,16 @@ internal fun SliderBarView(modifier: Modifier = Modifier) {
     }
     val shape = CapturePalette.shape(14.dp)
     Row(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = CaptureDimens.CompactParamRowEdgeInset)
-            .padding(bottom = CaptureDimens.ControlGap)
-            .height(56.dp)
-            .background(Color.Black.copy(alpha = .62f), shape)
-            .testTag("slider_bar_${spec.tag}"),
+        (if (inPlace) {
+            modifier.flatPanel(CaptureFlat.Fill, shape)
+        } else {
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = CaptureDimens.CompactParamRowEdgeInset)
+                .padding(bottom = CaptureDimens.ControlGap)
+                .height(56.dp)
+                .flatSheet(shape)
+        }).testTag("slider_bar_${spec.tag}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -118,8 +123,8 @@ internal fun SliderBarView(modifier: Modifier = Modifier) {
                 Modifier
                     .padding(start = 6.dp)
                     .width(56.dp)
-                    .height(40.dp)
-                    .viewfinderChip()
+                    .height(if (inPlace) 34.dp else 40.dp)
+                    .then(if (inPlace) Modifier.background(CaptureFlat.Ground, CapturePalette.shape()) else Modifier.viewfinderChip())
                     .captureClickable(shape = CaptureTextRippleShape) {
                         haptics.selection()
                         SliderBar.touch()
@@ -131,12 +136,12 @@ internal fun SliderBarView(modifier: Modifier = Modifier) {
                     fontSize = 11.sp, style = ViewfinderTextStyle)
             }
         }
-        SliderRuler(spec, Modifier.weight(1f).fillMaxHeight()) { haptics.detent() }
+        SliderRuler(spec, Modifier.weight(1f).fillMaxHeight(), compact = inPlace) { haptics.detent() }
     }
 }
 
 @Composable
-private fun SliderRuler(spec: SliderBarSpec, modifier: Modifier, onDetent: () -> Unit) {
+private fun SliderRuler(spec: SliderBarSpec, modifier: Modifier, compact: Boolean = false, onDetent: () -> Unit) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val spacingPx = with(density) { spec.spacingDp.dp.toPx() }
@@ -186,7 +191,8 @@ private fun SliderRuler(spec: SliderBarSpec, modifier: Modifier, onDetent: () ->
     ) {
         Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
             val cx = size.width / 2f
-            val baseY = size.height * .70f
+            // In place of the lens row the bar is lower: the value itself is on its tile, so only the scale is drawn.
+            val baseY = size.height * (if (compact) .52f else .70f)
             val index = SliderBar.index
             val range = (size.width / spacingPx / 2f).toInt() + 2
             for (k in -range..range) {
@@ -211,7 +217,7 @@ private fun SliderRuler(spec: SliderBarSpec, modifier: Modifier, onDetent: () ->
                 close()
             }
             drawPath(tri, accent)
-            if (index in spec.labels.indices) {
+            if (!compact && index in spec.labels.indices) {
                 val current = measurer.measure(spec.labels[index], currentStyle)
                 drawText(current, topLeft = Offset(cx - current.size.width / 2f, baseY - 20.dp.toPx() - current.size.height))
             }

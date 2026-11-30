@@ -300,7 +300,7 @@ internal fun ViewfinderQuickPanel(
     val shown = if (tab in tabs) tab else tabs.first()
     androidx.compose.foundation.layout.Column(
         modifier
-            .background(Color.Black.copy(alpha = .66f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .flatSheet(androidx.compose.foundation.shape.RoundedCornerShape(14.dp), Color.Black.copy(alpha = .66f))
             .pointerInput(Unit) { detectTapGestures(onTap = {}) }  // taps inside never focus the viewfinder
             .testTag("quick_sheet")
             .padding(8.dp),

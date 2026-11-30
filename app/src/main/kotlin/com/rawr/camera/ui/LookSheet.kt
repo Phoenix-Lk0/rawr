@@ -77,8 +77,8 @@ internal fun LookSheetButton(modifier: Modifier = Modifier) {
             .size(52.dp)
             .then(
                 if (!boxed) Modifier else Modifier
-                    .background(if (open) CaptureColors.Accent else Color(0xFF141414), shape)
-                    .border(1.dp, if (open) CaptureColors.Accent else Color(0xFF262626), shape)
+                    .flatPanel(if (open) CaptureColors.Accent else CaptureFlat.fill(Color(0xFF141414)), shape)
+                    .border(1.dp, if (open) CaptureColors.Accent else CaptureFlat.outline(Color(0xFF262626)), shape)
             )
             .testTag("capture_look_sheet_button")
             .captureCombinedClickable(

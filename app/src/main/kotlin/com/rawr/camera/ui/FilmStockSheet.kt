@@ -331,7 +331,7 @@ internal fun FilmStockSheet(
     Column(
         modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = .62f), RoundedCornerShape(14.dp))
+            .flatSheet(RoundedCornerShape(14.dp))
             .padding(vertical = 6.dp)
             .testTag("film_stock_sheet"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -518,8 +518,8 @@ internal fun FilmStockSheet(
                         .width(84.dp)
                         .height(46.dp)
                         .clip(shape)
-                        .background(Color(0xFF1C1C1C))
-                        .border(1.dp, CaptureColors.Outline, shape)
+                        .flatPanel(CaptureFlat.fill(Color(0xFF1C1C1C)))
+                        .border(1.dp, CaptureFlat.outline(CaptureColors.Outline), shape)
                         .captureCombinedClickable(
                             shape = CaptureTextRippleShape,
                             onLongClickLabel = "Explain",
@@ -556,8 +556,8 @@ private fun CardView(card: Card, onTap: () -> Unit, onHold: (Boolean) -> Unit) {
             .width(84.dp)
             .height(46.dp)
             .clip(shape)
-            .background(Color(0xFF1C1C1C))
-            .border(if (on) 2.dp else 1.dp, if (on) CaptureColors.Accent else CaptureColors.Outline, shape)
+            .flatPanel(CaptureFlat.fill(Color(0xFF1C1C1C)))
+            .border(if (on) 2.dp else 1.dp, if (on) CaptureColors.Accent else CaptureFlat.outline(CaptureColors.Outline), shape)
             .pointerInput(card.key) {
                 var held = false
                 detectTapGestures(

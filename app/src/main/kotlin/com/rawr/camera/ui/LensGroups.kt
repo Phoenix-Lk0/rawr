@@ -87,13 +87,13 @@ internal fun LensButtonFace(
             .height(44.dp * scale)
             .then(
                 if (!boxed) Modifier else Modifier
-                    .background(if (filled) CaptureColors.Accent.copy(alpha = dim) else Color(0xFF141414), shape)
+                    .flatPanel(if (filled) CaptureColors.Accent.copy(alpha = dim) else CaptureFlat.fill(Color(0xFF141414)), shape)
                     .border(
                         1.dp,
                         when {
                             filled -> Color.Transparent
                             selected -> CaptureColors.Accent
-                            else -> Color(0xFF262626)
+                            else -> CaptureFlat.outline(Color(0xFF262626))
                         },
                         shape
                     )

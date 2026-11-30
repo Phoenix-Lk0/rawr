@@ -179,7 +179,7 @@ private fun CompactStripStack(
         }
         if (quick.showExposure) {
             // Rawr 17U fork: the TELE sheet (tele optical zoom), above the row like the WB strip.
-            if (TeleZoomSheetState.barShown && TeleZoomSheetState.style.aboveRow &&
+            if (!(SliderBar.inControls && !TeleZoomSheetState.alwaysOn) && TeleZoomSheetState.barShown && TeleZoomSheetState.style.aboveRow &&
                 state.teleZoomAvailable() && !state.whiteBalancePanelOpen && !LookSheetState.open
             ) {
                 TeleZoomSheet(
@@ -190,7 +190,7 @@ private fun CompactStripStack(
                 )
             }
             // Single-tap slider bar (ISO / SS / EV / WB / focus) sits right above the row it edits.
-            SliderBarView()
+            if (!SliderBar.inControls) SliderBarView()
             CompactParamRow(
                 state = state,
                 dispatch = dispatch,
