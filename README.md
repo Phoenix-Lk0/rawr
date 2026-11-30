@@ -17,10 +17,18 @@
 
 <table align="center">
   <tr>
-    <td align="center"><img src="docs/assets/screens/film-sheet.jpg" alt="Film sheet" width="200"><br><sub>Film looks</sub></td>
-    <td align="center"><img src="docs/assets/screens/lens-modes-wb.jpg" alt="Lens modes and white balance" width="200"><br><sub>Lens modes and WB</sub></td>
-    <td align="center"><img src="docs/assets/screens/tele-bar.jpg" alt="Tele zoom bar" width="200"><br><sub>Tele zoom 75-100 mm</sub></td>
-    <td align="center"><img src="docs/assets/screens/tele-dial.jpg" alt="Tele zoom dial" width="200"><br><sub>Tele zoom dial</sub></td>
+    <td align="center"><img src="docs/assets/screens/capture-photo.jpg" alt="Photo" width="200"><br><sub>Photo: values under the picture</sub></td>
+    <td align="center"><img src="docs/assets/screens/capture-film.jpg" alt="Film looks" width="200"><br><sub>Film looks in the controls' room</sub></td>
+    <td align="center"><img src="docs/assets/screens/capture-video.jpg" alt="Video" width="200"><br><sub>Video</sub></td>
+  </tr>
+</table>
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/assets/screens/capture-landscape-photo.jpg" alt="Held sideways: photo" width="400"><br><sub>Held sideways: one panel beside the picture</sub></td>
+    <td align="center"><img src="docs/assets/screens/capture-landscape-video.jpg" alt="Held sideways: Open Gate video" width="400"><br><sub>Open Gate video: time code and time left</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/assets/screens/capture-landscape-look.jpg" alt="Held sideways: look sheet" width="400"><br><sub>Looks over the picture</sub></td>
   </tr>
 </table>
 
