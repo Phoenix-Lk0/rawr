@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         com.rawr.camera.i18n.I18n.init(this) // Rawr 17U fork: UI language
         com.rawr.camera.integration.GripSettings.load(this)  // Rawr 17U fork: Photography Kit settings
+        com.rawr.camera.integration.LeitzRing.load(this)  // Rawr 17U fork: the Leitzphone's ring
         com.rawr.camera.video.VideoCodecSettings.load(this)  // Rawr 17U fork: HEVC or APV
         com.rawr.camera.lofic.LoficLensSwitch.load(this)  // Rawr 17U fork: the "1x LOFIC" lens is opt-in
         // Rawr 17U fork: the "1x LOFIC" lens says when the X17U LOFIC RAW module is not active.
@@ -474,6 +475,74 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         captureViewModel.foreground.resume(this)
         captureViewModel.setUiPresentationActive(true)
+        ringStart()
+    }
+
+    // Rawr 17U fork: the Leitzphone's ring (integration/LeitzRing.kt), read while the viewfinder is in front. Its
+    // counts become what Settings > Viewfinder & controls > Focus ring chooses: the stock-camera zoom (Normal: about a
+    // turn from 0.6x to 4.3x), manual focus (Normal: a turn across the whole range), EV / shutter / ISO (Normal: 12
+    // steps a turn) or the tele's optics (Normal: half a turn from 75 to 100 mm).
+    private var ringListener: android.hardware.SensorEventListener? = null
+    private var ringCounts = 0f
+    private var ringFocus = Float.NaN
+    private var ringFocusAt = 0L
+
+    private fun ringStart() {
+        ringStop()
+        val use = com.rawr.camera.integration.LeitzRing.use
+        if (use == com.rawr.camera.integration.LeitzRing.Use.Off) return
+        ringCounts = 0f
+        ringListener = com.rawr.camera.integration.LeitzRing.listen(this) { d -> if (started) ringTurn(d) }
+    }
+
+    private fun ringStop() {
+        com.rawr.camera.integration.LeitzRing.stop(this, ringListener)
+        ringListener = null
+    }
+
+    private fun ringTurn(delta: Float) {
+        val scale = com.rawr.camera.integration.LeitzRing.speed.scale
+        // Counts per step at Normal; Fine doubles them, Fast halves them.
+        fun steps(perStep: Float): Int {
+            ringCounts += delta
+            val n = (ringCounts / (perStep * scale)).toInt()
+            ringCounts -= n * perStep * scale
+            return n
+        }
+        when (com.rawr.camera.integration.LeitzRing.use) {
+            com.rawr.camera.integration.LeitzRing.Use.Zoom ->
+                if (stockZoomDigital()) {
+                    gripStockZoom(Math.pow(STOCK_ZOOM_STEP, delta / (30.0 * scale)))
+                } else {
+                    // No digital zoom (RAW video, recording without Zoom while recording): the tele's optics move a
+                    // millimetre at a time, elsewhere a quarter turn changes lens.
+                    val state = captureViewModel.controller.state.value
+                    val lens = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }
+                    val tele = lens != null && com.rawr.camera.model.TeleOpticalZoom.supports(lens)
+                    val n = steps(if (tele) 60f else 750f)
+                    if (n != 0) repeat(kotlin.math.abs(n)) { gripLensesAndZoom(if (n > 0) 1 else -1, repeat = false) }
+                }
+            com.rawr.camera.integration.LeitzRing.Use.TeleZoom -> steps(60f).let { if (it != 0) gripZoom(it) }
+            com.rawr.camera.integration.LeitzRing.Use.Ev -> steps(250f).let { if (it != 0) gripEvSteps(it) }
+            com.rawr.camera.integration.LeitzRing.Use.Shutter ->
+                steps(250f).let { if (it != 0) gripExposureSteps(com.rawr.camera.model.ExposureParameter.Shutter, it) }
+            com.rawr.camera.integration.LeitzRing.Use.Iso ->
+                steps(250f).let { if (it != 0) gripExposureSteps(com.rawr.camera.model.ExposureParameter.Iso, it) }
+            com.rawr.camera.integration.LeitzRing.Use.Focus -> {
+                val state = captureViewModel.controller.state.value
+                val capability = state.capabilities.manualFocus
+                if (!capability.supported) return
+                val now = android.os.SystemClock.uptimeMillis()
+                // From the last value the ring asked for while it turns (the state lags), else the focus shown.
+                val from = if (now - ringFocusAt < 1000 && !ringFocus.isNaN()) ringFocus else state.focus.mfNormalized
+                val to = (from + delta / (com.rawr.camera.integration.LeitzRing.COUNTS_PER_TURN * scale))
+                    .coerceIn(capability.minNormalized, capability.maxNormalized)
+                ringFocus = to
+                ringFocusAt = now
+                if (to != from) captureViewModel.controller.dispatch(com.rawr.camera.architecture.SetManualFocus(to))
+            }
+            com.rawr.camera.integration.LeitzRing.Use.Off -> Unit
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -482,6 +551,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        ringStop()
         captureViewModel.setUiPresentationActive(false)
         captureViewModel.foreground.pause(this)
         super.onPause()

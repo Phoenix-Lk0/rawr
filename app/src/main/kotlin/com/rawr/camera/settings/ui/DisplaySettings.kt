@@ -99,6 +99,38 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 )
                 SettingDivider()
             }
+            // Rawr 17U fork: the Leitzphone's ring (integration/LeitzRing.kt), only on phones that have its sensor.
+            val ringAvailable = androidx.compose.runtime.remember {
+                com.rawr.camera.integration.LeitzRing.available(gripContext)
+            }
+            if (ringAvailable) {
+                val ring = com.rawr.camera.integration.LeitzRing
+                DropdownChoiceRow(
+                    title = "Focus ring",
+                    selected = ring.use,
+                    values = com.rawr.camera.integration.LeitzRing.Use.entries,
+                    label = { it.label },
+                    supportingText = "The Leitzphone's ring around the camera. Zoom like the stock camera: about a turn " +
+                        "from 0.6x to 4.3x, changing lens on the way. Manual focus: a turn across the whole range.",
+                    testTag = SettingsTestTags.row("DisplayControls", "leitz_ring")
+                ) { ring.setUse(gripContext, it) }
+                SettingDivider()
+                DropdownChoiceRow(
+                    title = "Focus ring speed",
+                    selected = ring.speed,
+                    values = com.rawr.camera.integration.LeitzRing.Speed.entries,
+                    label = { it.label },
+                    enabled = ring.use != com.rawr.camera.integration.LeitzRing.Use.Off,
+                    supportingText = "Fine: twice the turn for the same change. Fast: half."
+                ) { ring.setSpeed(gripContext, it) }
+                SettingDivider()
+                SettingsSwitchRow(
+                    title = "Reverse the ring",
+                    checked = ring.reverse,
+                    enabled = ring.use != com.rawr.camera.integration.LeitzRing.Use.Off
+                ) { ring.setReverse(gripContext, it) }
+                SettingDivider()
+            }
             SettingsRow(
                 "Monitoring",
                 "Focus peaking behavior",
