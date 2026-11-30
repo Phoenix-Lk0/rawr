@@ -32,6 +32,10 @@ class LoficGrab {
     static LoficGrab& instance();
     // Starts a new grab; any frame offered after this can complete it.
     void request();
+    // Rawr 17U fork, LOFIC multi-frame: with depth > 0, once a pair is taken the frames after it are kept (up to
+    // depth pairs, 4 at most) and wait() gives them in order, with no request() in between (request() starts over).
+    // follow(0) ends it: until then every frame is copied.
+    void follow(uint32_t depth);
     // A LOFIC session is running (set by the camera session).
     void setActive(bool active);
     bool active() const;

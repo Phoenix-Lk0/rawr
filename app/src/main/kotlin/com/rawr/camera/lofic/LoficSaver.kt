@@ -40,15 +40,20 @@ internal object LoficSaver {
         }
         busy = true
         val app = context.applicationContext
+        // Multi-frame: the frames after the first one taken are kept, so the burst is consecutive frames.
+        runCatching { LoficNative.follow(if (frameCount() > 1) frameCount() else 0) }
         LoficNative.request()
         worker.execute {
             try {
-                val (pair, extraEv) = if (autoExposure) autoExposure(app) else LoficNative.waitPair(1500) to 0.0
-                onDone(save(app, pair, extraEv))
+                val frames = frameCount()
+                val shot = if (autoExposure) autoExposure(app, frames) else fixedExposure(app, frames)
+                onDone(save(app, shot.pair, shot.extraEv, shot.stackReference))
             } catch (e: Throwable) {
                 Log.w(TAG, "LOFIC photo", e)
                 onDone("LOFIC photo failed: ${e.message}")
             } finally {
+                runCatching { LoficNative.follow(0) }
+                runCatching { LoficNative.stackEnd() }
                 busy = false
             }
         }
@@ -143,18 +148,125 @@ internal object LoficSaver {
         return p999(shortHist) to p999(longHist)
     }
 
+    // Rawr 17U fork, LOFIC multi-frame (native imaging/LoficStack.h): a photo is FRAMES pairs at one exposure, stacked
+    // onto the steadiest of them (the gyroscope over each frame's own exposure). debug.rawr.lofic_frames sets the
+    // number for tests (1 = one frame, as before; 8 at most: each frame waits in memory, 50 MB).
+    private const val FRAMES = 4
+
+    private fun frameCount(): Int = (property("debug.rawr.lofic_frames")?.toInt() ?: FRAMES).coerceIn(1, 8)
+
+    /** What the shutter took: the pair that carries the photo's data and, with a stack, its index in it (else -1). */
+    private class Shot(val pair: Array<Any>?, val extraEv: Double, val stackReference: Int = -1)
+
+    /** The frames of one photo: each goes to the native stack; the steadiest is kept here as the reference. */
+    private class Burst(context: Context, private val wanted: Int) {
+        private val focal = focalPixels(context)
+        // debug.rawr.lofic_dump 1: every pair of the photo to <external files>/lofic_dump (L<n>.bin, S<n>.bin), to
+        // tune the stack against real frames.
+        private val dump = if ((property("debug.rawr.lofic_dump") ?: 0.0) >= 1.0) {
+            runCatching {
+                java.io.File(context.getExternalFilesDir(null), "lofic_dump").apply { deleteRecursively(); mkdirs() }
+            }.getOrNull()
+        } else null
+        private var dumped = 0
+        private val gain = (property("debug.rawr.lofic_ois_gain") ?: OIS_GAIN).coerceIn(1.0, 16.0)
+        private val swings = StringBuilder()
+        private val gaps = StringBuilder()
+        private var lastStamp = 0L
+        private var held = 0
+        var best: Array<Any>? = null
+            private set
+        var bestIndex = -1
+            private set
+        var bestPx = Double.MAX_VALUE
+            private set
+        var count = 0
+            private set
+
+        /** False when the gyroscope does not cover the frame (nothing to choose by). */
+        fun add(pair: Array<Any>): Boolean {
+            val stamp = (pair[3] as LongArray)[0]
+            val exposure = (pair[3] as LongArray)[1]
+            val swing = LoficMotion.swing(stamp, stamp + exposure)
+            val px = swing?.let { it * focal / gain }
+            dump?.let { dir ->
+                runCatching {
+                    java.io.File(dir, "L$dumped.bin").writeBytes(pair[0] as ByteArray)
+                    java.io.File(dir, "S$dumped.bin").writeBytes(pair[1] as ByteArray)
+                    Log.i(TAG, "LOFIC_DUMP $dumped long=${(pair[0] as ByteArray).size} short=${(pair[1] as ByteArray).size} " +
+                        "size=${(pair[2] as IntArray).joinToString(",")} times=${(pair[3] as LongArray).joinToString(",")}")
+                }
+                dumped++
+            }
+            swings.append(if (px == null) " ?" else " %.1f".format(Locale.ROOT, px))
+            if (lastStamp != 0L) gaps.append(" ${(stamp - lastStamp) / 1_000_000}")
+            lastStamp = stamp
+            if (wanted > 1) {
+                if (count == 0) LoficNative.stackBegin((pair[2] as IntArray)[0], (pair[2] as IntArray)[1])
+                val now = LoficNative.stackAdd(pair[0] as ByteArray, pair[1] as ByteArray)
+                if (now <= held) return swing != null  // not taken (size, memory): it is not part of the stack
+                held = now
+            }
+            if (best == null || (px != null && px < bestPx)) {
+                best = pair
+                bestIndex = if (wanted > 1) held - 1 else 0
+                if (px != null) bestPx = px
+            }
+            count++
+            return swing != null
+        }
+
+        /** The frames after the last one taken are being kept ([LoficNative.follow]). */
+        val follows: Boolean get() = wanted > 1
+
+        /** Enough frames: the number asked for, or with one frame the first within BLUR_PX (three at most). */
+        fun complete(): Boolean = if (wanted > 1) count >= wanted else bestPx <= BLUR_PX || count >= STEADY_TRIES
+
+        val stacked: Boolean get() = wanted > 1 && held > 1
+        fun describe(): String =
+            "frames=$count gapMs=[${gaps.toString().trim()}] swingPx=[${swings.toString().trim()}] kept=${if (bestPx < Double.MAX_VALUE) "%.1f".format(Locale.ROOT, bestPx) else "-"}"
+        fun shot(extraEv: Double) = Shot(best, extraEv, if (stacked) bestIndex else -1)
+    }
+
+    /** More frames like [first], at the exposure the camera already has (Manual, S, I, or Auto that needs no change). */
+    private fun moreFrames(burst: Burst, first: Array<Any>, budgetNs: Long) {
+        val t = (first[3] as LongArray)[1]
+        val iso = (first[2] as IntArray)[2]
+        val start = System.nanoTime()
+        while (!burst.complete() && System.nanoTime() - start < budgetNs) {
+            if (!burst.follows) LoficNative.request()  // else the next frame is already waiting, or on its way
+            val pair = LoficNative.waitPair(1500) ?: continue
+            val e = (pair[3] as LongArray)[1]
+            val i = (pair[2] as IntArray)[2]
+            // The camera's AE may move between frames: only frames at the first one's exposure stack with it.
+            if (kotlin.math.abs(e - t) > t / 25 || kotlin.math.abs(i - iso) > maxOf(2, iso / 20)) continue
+            if (!burst.add(pair)) break
+        }
+    }
+
+    /** Manual, S and I: the exposure is the user's; the frames are taken as they come. */
+    private fun fixedExposure(context: Context, frames: Int): Shot {
+        val first = LoficNative.waitPair(1500) ?: return Shot(null, 0.0)
+        if (frames <= 1 || (first[2] as IntArray)[1] < LoficSetup.RAW_HEIGHT) return Shot(first, 0.0)
+        val burst = Burst(context, frames)
+        val start = System.nanoTime()
+        if (burst.add(first)) moreFrames(burst, first, 3_000_000_000L)
+        Log.i(TAG, "LOFIC_BURST ${burst.describe()} took=${(System.nanoTime() - start) / 1_000_000}ms")
+        return burst.shot(0.0)
+    }
+
     /**
      * The pair to save and the EV it took above the camera's AE (time x gain): the DNG's BaselineExposure takes that
      * much off, so the photo renders as bright as the AE meant (what the viewfinder shows), with the cleaner data.
      */
-    private fun autoExposure(context: Context): Pair<Array<Any>?, Double> {
-        val first = LoficNative.waitPair(1500) ?: return null to 0.0
+    private fun autoExposure(context: Context, frames: Int): Shot {
+        val first = LoficNative.waitPair(1500) ?: return Shot(null, 0.0)
         val ints = first[2] as IntArray
         val longs = first[3] as LongArray
         val rows = ints[1]
         val iso0 = ints[2]
         val t0 = longs[1]
-        if (rows < LoficSetup.RAW_HEIGHT || iso0 <= 0 || t0 <= 0) return first to 0.0
+        if (rows < LoficSetup.RAW_HEIGHT || iso0 <= 0 || t0 <= 0) return Shot(first, 0.0)
         val (shortTop, longTop) = brightEnds(first[0] as ByteArray, first[1] as ByteArray, rows)
         val headroom = log2(LoficMerge.SHORT_RANGE / maxOf(shortTop, 1.0))
         val (tMax, tMaxFrom) = longestShutter(context, t0)
@@ -168,56 +280,41 @@ internal object LoficSaver {
         else ISO_BASE
         val line = ("LOFIC_AE t0=$t0 iso0=$iso0 shortP999=%.0f headroomEv=%.2f longP999=%.0f -> t1=$t1 iso1=$iso1 " +
             "capped=$capped tMax=$tMax from=$tMaxFrom").format(Locale.ROOT, shortTop, headroom, longTop)
-        if (kotlin.math.abs(log2(t1.toDouble() / t0)) < 0.15 && iso1 == iso0) {
-            Log.i(TAG, "$line kept")
-            return first to 0.0
-        }
         val start = System.nanoTime()
+        val burst = Burst(context, frames)
+        fun done(asked: Boolean, e: Long, iso: Int): Shot {
+            val extra = log2(e.toDouble() * iso / (t0.toDouble() * iso0))
+            Log.i(TAG, ("$line took=${(System.nanoTime() - start) / 1_000_000}ms got=$e iso=$iso asked=$asked " +
+                "${burst.describe()} extraEv=%.2f").format(Locale.ROOT, extra))
+            return burst.shot(extra)
+        }
+        if (kotlin.math.abs(log2(t1.toDouble() / t0)) < 0.15 && iso1 == iso0) {
+            // The camera's exposure is already the one wanted: more frames of it, when frames are stacked.
+            if (burst.add(first) && frames > 1) moreFrames(burst, first, 3_000_000_000L)
+            Log.i(TAG, "$line kept ${burst.describe()} took=${(System.nanoTime() - start) / 1_000_000}ms")
+            return burst.shot(0.0)
+        }
         LoficNative.setCaptureExposure(t1, iso1)
         try {
             var last: Array<Any>? = null
             var settled = 0
-            // Phase 3: of up to STEADY_TRIES frames at the new exposure, the one the phone turned least in (the
-            // gyroscope over each frame's own exposure); the first that stays within BLUR_PX is taken at once.
-            var best: Array<Any>? = null
-            var bestPx = Double.MAX_VALUE
-            val swings = StringBuilder()
-            val focal = focalPixels(context)
-            val gain = (property("debug.rawr.lofic_ois_gain") ?: OIS_GAIN).coerceIn(1.0, 16.0)
-            var tries = 0
-            fun done(pair: Array<Any>, asked: Boolean): Pair<Array<Any>?, Double> {
-                val e = (pair[3] as LongArray)[1]
-                val iso = (pair[2] as IntArray)[2]
-                val extra = log2(e.toDouble() * iso / (t0.toDouble() * iso0))
-                Log.i(TAG, ("$line took=${(System.nanoTime() - start) / 1_000_000}ms got=$e iso=$iso asked=$asked " +
-                    "swingPx=[${swings.toString().trim()}] kept=${if (pair === best) "%.1f".format(Locale.ROOT, bestPx) else "-"} " +
-                    "extraEv=%.2f").format(Locale.ROOT, extra))
-                return pair to extra
-            }
-            while (System.nanoTime() - start < 3_000_000_000L) {
-                LoficNative.request()
+            var gotE = t1
+            var gotIso = iso1
+            while (System.nanoTime() - start < 4_000_000_000L) {
+                // Until the exposure asked for is in, the newest frame each time; then the frames that follow it.
+                if (burst.count == 0 || !burst.follows) LoficNative.request()
                 val pair = LoficNative.waitPair(1500) ?: continue
-                val stamp = (pair[3] as LongArray)[0]
                 val e = (pair[3] as LongArray)[1]
                 val iso = (pair[2] as IntArray)[2]
                 val asked = kotlin.math.abs(e - t1) <= t1 / 25 && kotlin.math.abs(iso - iso1) <= maxOf(2, iso1 / 20)
                 if (asked) {
-                    tries++
-                    val swing = LoficMotion.swing(stamp, stamp + e)
-                    if (swing == null) {
-                        swings.append(" ?")
-                        return done(best ?: pair, true)  // no gyroscope over this frame: nothing to choose by
-                    }
-                    val px = swing * focal / gain
-                    swings.append(" %.1f".format(Locale.ROOT, px))
-                    if (px < bestPx) {
-                        bestPx = px
-                        best = pair
-                    }
-                    if (bestPx <= BLUR_PX || tries >= STEADY_TRIES) return done(best ?: pair, true)
+                    gotE = e
+                    gotIso = iso
+                    // No gyroscope over this frame: nothing to choose by, the frames so far are the photo.
+                    if (!burst.add(pair) || burst.complete()) return done(true, gotE, gotIso)
                     continue
                 }
-                best?.let { return done(it, true) }  // the exposure moved on: keep what was good
+                if (burst.count > 0) return done(true, gotE, gotIso)  // the exposure moved on: keep what was good
                 // The camera may not give the shutter asked for (a mode's longest exposure): an exposure that left
                 // the AE's (not its own small steps) and then stays the same for four pairs, at least 0.6 s after
                 // the request, is what it gives, and is taken as it is.
@@ -226,18 +323,21 @@ internal object LoficSaver {
                 settled = if (moved && previous != null && (previous[3] as LongArray)[1] == e &&
                     (previous[2] as IntArray)[2] == iso) settled + 1 else 0
                 last = pair
-                if (settled >= 3 && System.nanoTime() - start > 600_000_000L) return done(pair, false)
+                if (settled >= 3 && System.nanoTime() - start > 600_000_000L) {
+                    burst.add(pair)
+                    return done(false, e, iso)
+                }
             }
-            best?.let { return done(it, true) }
+            if (burst.count > 0) return done(true, gotE, gotIso)
             Log.w(TAG, "$line timeout: last exposure ${(last?.get(3) as? LongArray)?.get(1)} iso ${(last?.get(2) as? IntArray)?.get(2)}")
             val l = last ?: first
-            return l to log2((l[3] as LongArray)[1].toDouble() * (l[2] as IntArray)[2] / (t0.toDouble() * iso0))
+            return Shot(l, log2((l[3] as LongArray)[1].toDouble() * (l[2] as IntArray)[2] / (t0.toDouble() * iso0)))
         } finally {
             LoficNative.setCaptureExposure(0, 0)
         }
     }
 
-    private fun save(context: Context, pair: Array<Any>?, extraEv: Double = 0.0): String {
+    private fun save(context: Context, pair: Array<Any>?, extraEv: Double = 0.0, stackReference: Int = -1): String {
         if (pair == null) return "LOFIC: no Long/Short pair from the camera".also {
             Log.w(TAG, "LOFIC_PHOTO_FAILED reason=no_pair")
         }
@@ -270,6 +370,14 @@ internal object LoficSaver {
         }
         val ratio = LoficMerge.estimateK(longBytes, shortBytes, rows, iso)
         val model = LoficSetup.modelK(iso)
+        // Rawr 17U fork, LOFIC multi-frame: the frames of this photo stacked onto this pair (native LoficStack).
+        val stackStart = System.nanoTime()
+        val stackReport = if (stackReference >= 0) runCatching { LoficNative.stackMerge(stackReference, iso) }.getOrNull() else null
+        val stackFrames = if (stackReport != null) LoficNative.stackMeanFrames().coerceAtLeast(1f) else 1f
+        if (stackReference >= 0) {
+            Log.i(TAG, "LOFIC_STACK ${stackReport ?: "failed: the reference frame alone"} " +
+                "ms=${(System.nanoTime() - stackStart) / 1_000_000}")
+        }
         // Rawr 17U fork, LOFIC AE: less the EV the shutter's own exposure took above the camera's AE (autoExposure).
         val baseline = log2(ratio.k * LoficMerge.SHORT_RANGE / LoficMerge.LONG_CLIP) - extraEv
         val c = (context.getSystemService(Context.CAMERA_SERVICE) as CameraManager).getCameraCharacteristics(CAMERA_ID)
@@ -301,7 +409,8 @@ internal object LoficSaver {
             illuminant1 = c.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1),
             illuminant2 = c.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2)?.toInt(),
             asShotNeutral = neutral,
-            noiseProfile = LoficMerge.noiseProfile(ratio.k, iso)
+            // The stack averages stackFrames frames per pixel: that much less noise variance.
+            noiseProfile = LoficMerge.noiseProfile(ratio.k, iso).map { it / stackFrames }.toDoubleArray()
         )
         val name = "RAWR_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.ROOT).format(Date()) + "_LOFIC.dng"
         val resolver = context.contentResolver
@@ -318,9 +427,13 @@ internal object LoficSaver {
         (resolver.openOutputStream(uri) ?: error("no output stream")).use { raw ->
             BufferedOutputStream(raw, 1 shl 20).use { out ->
                 writer.write(out) { y, row ->
-                    LoficMerge.unpackLong(longBytes, y, l)
-                    LoficMerge.unpackShort(shortBytes, y, sh)
-                    LoficMerge.mergeRow(l, sh, ratio.k, row, ramp.lo, ramp.hi)
+                    val stacked = stackReport != null &&
+                        LoficNative.stackRow(y, ratio.k.toFloat(), ramp.lo.toFloat(), ramp.hi.toFloat(), row)
+                    if (!stacked) {
+                        LoficMerge.unpackLong(longBytes, y, l)
+                        LoficMerge.unpackShort(shortBytes, y, sh)
+                        LoficMerge.mergeRow(l, sh, ratio.k, row, ramp.lo, ramp.hi)
+                    }
                 }
             }
         }
@@ -332,7 +445,7 @@ internal object LoficSaver {
         val module = ratio.measured && ratio.k > 0.75 * model && ratio.k < 1.25 * model
         Log.i(TAG, ("LOFIC_PHOTO_SAVED name=$name rows=$rows k=%.1f measured=${ratio.measured} samples=${ratio.samples} " +
             "model=%.1f iso=$iso exposureNs=$exposureNs headroom=%.2f aeExtraEv=${"%.2f".format(Locale.ROOT, extraEv)} module=$module result=${if (matched) "matched" else "nearest"} " +
-            "jpeg=$jpeg neutral=${neutralValues.joinToString(",") { "%.3f".format(Locale.ROOT, it) }}")
+            "frames=${"%.2f".format(Locale.ROOT, stackFrames)} jpeg=$jpeg neutral=${neutralValues.joinToString(",") { "%.3f".format(Locale.ROOT, it) }}")
             .format(Locale.ROOT, ratio.k, model, headroom))
         return "LOFIC: saved $name (%.1f stops above the Long clip). ".format(Locale.ROOT, headroom) +
             if (jpeg.startsWith("queued")) LoficJpegQueue.userHint(context) else "JPEG $jpeg"

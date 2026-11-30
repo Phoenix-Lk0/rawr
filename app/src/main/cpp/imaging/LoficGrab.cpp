@@ -36,7 +36,37 @@ std::deque<Frame> longs, shorts;  // a few recent frames of each while a grab is
 std::deque<Result> results;       // recent results, always (they arrive about a frame after the RAWs)
 
 constexpr size_t kFrames = 3;
+// Rawr 17U fork, LOFIC multi-frame: after a pair is taken the frames that follow it are kept too (up to followDepth
+// pairs, oldest first), so a burst is made of consecutive frames instead of one in three.
+constexpr size_t kFollowMax = 4;
+size_t followDepth = 0;
+bool following = false;
+
+bool hasFrame(const std::deque<Frame>& list, int64_t timestampNs) {
+    for (const auto& f : list)
+        if (f.timestampNs == timestampNs) return true;
+    return false;
+}
 constexpr size_t kResults = 16;
+
+// A burst's frame: kept in order while there is room. A full list makes room only by dropping a front frame whose
+// other half never came (lost on the way), once 150 ms have gone by.
+void followKeep(std::deque<Frame>& list, const std::deque<Frame>& other, int64_t timestampNs, const uint8_t* data,
+                size_t bytes, uint32_t width, uint32_t rows) {
+    if (hasFrame(list, timestampNs)) return;
+    if (list.size() >= followDepth) {
+        if (list.empty() || hasFrame(other, list.front().timestampNs) ||
+            timestampNs - list.front().timestampNs < 150'000'000)
+            return;
+        list.pop_front();
+    }
+    Frame f;
+    f.timestampNs = timestampNs;
+    f.width = width;
+    f.rows = rows;
+    f.bytes.assign(data, data + bytes);
+    list.push_back(std::move(f));
+}
 
 void keep(std::deque<Frame>& list, int64_t timestampNs, const uint8_t* data, size_t bytes, uint32_t width,
           uint32_t rows) {
@@ -61,6 +91,18 @@ void LoficGrab::request() {
     longs.clear();
     shorts.clear();
     wanting = true;
+    following = false;
+}
+
+void LoficGrab::follow(uint32_t depth) {
+    std::lock_guard<std::mutex> lock(mutex);
+    followDepth = std::min<size_t>(depth, kFollowMax);
+    if (followDepth == 0 && following) {
+        following = false;
+        wanting = false;
+        longs.clear();
+        shorts.clear();
+    }
 }
 
 namespace {
@@ -118,7 +160,13 @@ void LoficGrab::setActive(bool active) {
     std::lock_guard<std::mutex> lock(mutex);
     sessionActive = active;
     viewfinderRows = 0;
-    if (!active) wanting = false;
+    if (!active) {
+        wanting = false;
+        following = false;
+        followDepth = 0;
+        longs.clear();
+        shorts.clear();
+    }
 }
 
 void LoficGrab::noteRows(uint32_t rows) {
@@ -184,6 +232,11 @@ bool LoficGrab::wanted() const {
 void LoficGrab::offerLong(int64_t timestampNs, const uint8_t* data, uint32_t width, uint32_t rows) {
     std::lock_guard<std::mutex> lock(mutex);
     if (!wanting || !data) return;
+    if (following) {
+        followKeep(longs, shorts, timestampNs, data, size_t(rows) * width / 4u * 7u, width, rows);
+        changed.notify_all();
+        return;
+    }
     keep(longs, timestampNs, data, size_t(rows) * width / 4u * 7u, width, rows);
     changed.notify_all();
 }
@@ -195,6 +248,11 @@ void LoficGrab::offerShort(int64_t timestampNs, const uint8_t* data, uint32_t wi
     // several frames behind (the debug build's unoptimised native code: "no Long/Short pair" there, never in the
     // optimised builds). So the first Shorts after the request are kept for their Long to catch up; they are
     // replaced only once a newer Long shows that theirs was dropped.
+    if (following) {
+        followKeep(shorts, longs, timestampNs, data, size_t(rows) * width / 4u * 5u, width, rows);
+        changed.notify_all();
+        return;
+    }
     if (shorts.size() >= kFrames) {
         if (longs.empty() || longs.back().timestampNs <= shorts.back().timestampNs) return;
         shorts.clear();
@@ -215,6 +273,12 @@ std::optional<LoficPair> LoficGrab::wait(std::chrono::milliseconds timeout) {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     std::unique_lock<std::mutex> lock(mutex);
     const auto findPair = [&]() -> std::optional<std::pair<size_t, size_t>> {
+        if (following) {  // the oldest pair: the frames in the order they were taken
+            for (size_t l = 0; l < longs.size(); ++l)
+                for (size_t s = 0; s < shorts.size(); ++s)
+                    if (shorts[s].timestampNs == longs[l].timestampNs) return std::make_pair(l, s);
+            return std::nullopt;
+        }
         for (size_t l = longs.size(); l-- > 0;)
             for (size_t s = 0; s < shorts.size(); ++s)
                 if (shorts[s].timestampNs == longs[l].timestampNs) return std::make_pair(l, s);
@@ -229,7 +293,7 @@ std::optional<LoficPair> LoficGrab::wait(std::chrono::milliseconds timeout) {
                             longs.empty() ? 0LL : (long long)longs.back().timestampNs, shorts.size(),
                             shorts.empty() ? 0LL : (long long)shorts.front().timestampNs,
                             shorts.empty() ? 0LL : (long long)shorts.back().timestampNs);
-        wanting = false;
+        wanting = following;  // a burst goes on waiting for its next frame
         longs.clear();
         shorts.clear();
         return std::nullopt;
@@ -242,9 +306,17 @@ std::optional<LoficPair> LoficGrab::wait(std::chrono::milliseconds timeout) {
     pair.rows = std::min(l.rows, s.rows);
     pair.longBytes = std::move(l.bytes);
     pair.shortBytes = std::move(s.bytes);
-    wanting = false;
-    longs.clear();
-    shorts.clear();
+    if (followDepth > 0) {
+        // The frames after this one stay (and keep coming) for the next wait.
+        following = true;
+        const auto older = [&](const Frame& f) { return f.timestampNs <= pair.timestampNs; };
+        longs.erase(std::remove_if(longs.begin(), longs.end(), older), longs.end());
+        shorts.erase(std::remove_if(shorts.begin(), shorts.end(), older), shorts.end());
+    } else {
+        wanting = false;
+        longs.clear();
+        shorts.clear();
+    }
     // The frame's result follows its RAWs by about a frame: wait for it, up to 500 ms more.
     const auto resultDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
     const auto findResult = [&]() -> const Result* {
