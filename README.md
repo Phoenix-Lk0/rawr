@@ -89,8 +89,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   the LOFIC Long and Short of one frame into a float DNG and a JPEG through the Renderer, and a separate **LOFIC
   Camera** screen with his three setups. In Auto the photo takes its own exposure for the two readouts: shutter
   until the Short's highlights sit 0.75 EV under its clip, ISO above 50 only when the shutter is at its limit, and
-  that limit from the gyroscope (up to 1/8 s when the phone is still, the camera's own when it is moving; the
-  steadiest of up to three frames is kept). The viewfinder shows the Long and the Short merged, so highlights above
+  that limit from the gyroscope (up to 1/8 s when the phone is still, the camera's own when it is moving). A photo
+  is four consecutive pairs stacked onto the steadiest one, the Long and the Short with the same alignment, averaged
+  only where they agree within the noise (less noise in smooth areas, no ghosts, detail untouched). The viewfinder shows the Long and the Short merged, so highlights above
   the Long's clip keep their colour. Noise model, merge gain and merge band from measurements on the 17U.
 - **Long exposure up to 120 s** (Settings > Lenses > a lens > Advanced; 25 s before): the 17U takes 30, 60 and 120 s
   in full. The countdown ends with the photo (the 17U reports a frame's start when it ends, so the countdown ran
@@ -294,6 +295,7 @@ Credits are in the commits and in the code comments.
 | 1x 50>25 | `cpp/capture/ReducedRaw`, `StillBinnedCorner.h`, `profiles/xiaomi_17_ultra.json`, `LensProfileCodec.kt` | be1747d0 | Generic (lens profile photo output Half) |
 | LOFIC lens and LOFIC Camera | `cpp/imaging/LoficGrab`, `jni/LoficJni.cpp`, `kotlin/.../lofic/*` | 537375aa, 4f2e0d98, 75853e98 | 17U; needs Anton Tretiakov's LOFIC RAW root module |
 | LOFIC exposure at the shutter, gyroscope shutter limit, merged viewfinder | `lofic/LoficSaver.kt` (autoExposure), `lofic/LoficMotion.kt`, `cpp/imaging/LoficViewfinderMerge.h`, `native/raw_ingress/shaders/raw10_unpack.comp` (mergeLofic), `pipeline/RawCpuUploadPool.cpp` (gpuUnpack), `FrameSubmitCoordinator.cpp` (loficView) | de0fa778 | 17U; needs the same module |
+| LOFIC multi-frame (consecutive pairs, stacked) | `cpp/imaging/LoficStack.h`, `cpp/imaging/LoficGrab` (follow), `jni/LoficJni.cpp` (stack*), `lofic/LoficSaver.kt` (Burst, moreFrames) | e9a448c4 | 17U; needs the same module |
 | Digital zoom | `cpp/camera/DigitalZoom.h`, `encoding/jpeg/JpegAspectCrop.h` (zoomCrop, resizePlanes), `JpegCaptureWriter.cpp`, `native/video_pipeline` (videoZoomRect), `settings/model/DigitalZoomSettings.kt`, `ui/CaptureViewfinder.kt`, `ui/FocusControls.kt` | c180a45b | Generic (checked on the 17U only) |
 | Capture screen: values under the picture, matte surfaces | `ui/CaptureLayout.kt` (ValuesBelowPicture), `ui/CaptureTokens.kt` (CaptureFlat), `ui/StripComponents.kt`, `ui/SliderBar.kt`, `ui/CaptureControls.kt` | 6eca3142 | Generic (checked on the 17U only; work in progress) |
 | Dynamic Range Local (Steve) | `ProcessingRecipe.h`, `StillRenderSequence.cpp`, `RendererEngine.cpp` | a36bfa3e | Generic |

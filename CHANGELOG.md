@@ -6,10 +6,10 @@ first and moves to `xiaomi-17u` once verified.
 
 ## Unreleased (on the `debug` build, not in a release yet)
 
-### LOFIC lens: its own exposure, the merged picture in the viewfinder, a stripe fix
+### LOFIC lens: its own exposure, four frames stacked, the merged picture in the viewfinder, a stripe fix
 
 For the **1x LOFIC** lens (needs Anton Tretiakov's X17U LOFIC RAW root module; from his specification and his
-feedback on the first version: auto exposure, merge point). Anton thanks JohnTheFarmer for MTM (Mod Tile Manager),
+feedback on the first version: auto exposure, merge point, multi-frame). Anton thanks JohnTheFarmer for MTM (Mod Tile Manager),
 which sped up the module's development. Measured and checked on a Xiaomi 17 Ultra, 29-30 Nov.
 
 - **Measurements** the rest is built on (ISO 50-800): black levels Long 1024 / Short 64; Long read noise 0.88 DN at
@@ -28,11 +28,25 @@ which sped up the module's development. Measured and checked on a Xiaomi 17 Ultr
 - **The longest shutter comes from the gyroscope** (was a fixed 1/30 s): what keeps the picture within 2 pixels at
   the phone's turn rate in the half second before the shot, never shorter than the camera's own exposure, 1/8 s at
   most. A steady turn (a pan) counts in full; the shake around it is divided by 4 for the lens stabiliser (2 stops:
-  a cautious figure, not a measured one). The photo then takes up to three frames at that exposure and keeps the
-  one the phone turned least in, measured over the frame's own exposure; the first within 2 pixels is taken at once.
-  Checked: resting 1/14 s, hand-held 1/20 s and a slow pan shortened to about 1/33 s, all sharp; a shaken phone
+  a cautious figure, not a measured one). The frames of the photo are then compared by how far the phone turned
+  during each one's own exposure, and the steadiest is the one the others are stacked onto (next point).
+  Checked with one frame per photo: resting 1/14 s, hand-held 1/20 s and a slow pan shortened to about 1/33 s, all sharp; a shaken phone
   shortened down to the camera's own exposure. (Before the frames were chosen, one hand-held photo at 1/20 s came
   out soft.) `LOFIC_AE` in the log says what was measured, asked for and kept.
+- **Multi-frame: four pairs stacked** (Anton's suggestion: the Long and the Short stacked with the same alignment).
+  A photo takes 4 consecutive pairs at one exposure (33 ms apart; the burst takes 0.15-0.45 s, in Auto counting its
+  change of exposure), in Auto, Manual, S and I. Each frame is aligned to the steadiest one on the Long, in whole
+  Bayer cells so every pixel keeps its colour: one shift for the frame, one per 256-pixel zone (a hand turns the
+  phone as well as moving it: 16 pixels of difference from corner to corner between frames 0.3 s apart), one per
+  64-pixel tile; the Short takes the same shift. A frame joins the average only where it agrees with the reference
+  within the noise (over 3x3 cells; on the Short where the Long is clipped), elsewhere the reference stands alone.
+  Measured: noise in flat shadows 0.56 of one frame's (0.50 would be all four frames everywhere); a hand moving
+  through the frame leaves no ghost; fine detail that does not match to the pixel stays the reference's, so it is not
+  softened, and is not denoised either (in a detailed interior about 55% of each extra frame joins). The stack takes
+  0.5-0.7 s. The DNG's noise profile is divided by the frames averaged. `debug.rawr.lofic_frames` sets the number
+  (1-8; 1 = one frame, as before), `LOFIC_STACK` in the log says what each frame's shift was and how much of it
+  joined, and `debug.rawr.lofic_dump 1` keeps the pairs of a photo for analysis. Own code (`imaging/LoficStack.h`),
+  no part of the app's multi-frame merge.
 - **The viewfinder shows the Long and the Short merged** (GPU, in the RAW14 unpack, same band as the photo), read as
   one exposure with a higher white level: highlights above the Long's clip keep their colour instead of clipping to
   white, up to 3.7 EV above it at ISO 50 (4 EV at most). Still 30 fps (1-4 ms per frame to bring the Short in). The
