@@ -34,6 +34,22 @@ first and moves to `xiaomi-17u` once verified.
   the picture as in portrait. Off: the panel beside the picture, as before. PHOTO / VIDEO and the small readout
   line under the controls stay upright. Checked on the Xiaomi 17 Ultra, held to either side, photo and video.
 
+### Settings reorganised, About on the home with Credits
+
+- **Photo > Capture** keeps Ed's rows (Lens, Multiframe, Auto Exposure, OIS, Location Tagging) and what is for
+  photos only (S/I Toggle, LOFIC, Shutter Sound). The controls for photo and video move to **Viewfinder &
+  controls**, now in a Display group (grid, meters, readouts, viewfinder resolution, the landscape layout) and a
+  Controls group (lens bar, double tap, tap focus, pinch to zoom, Tele Zoom Control and Always On, Voice Shutter,
+  Watch Remote, grip, Leitzphone ring), then Monitoring and Control Style. **Storage** moves from Photo to System,
+  the **Renderer** from System to RAW development. Saved choices are unchanged.
+- **About** is now on the settings home (it was under System), with the fork's GitHub page, its changelog and
+  **Credits**: the people behind the fork's additions as this README and changelog credit them, rolling slowly like
+  a film's credits (a tap pauses or resumes it; it scrolls by hand too).
+- Held sideways with the bottom layout kept, the tele's edge controls (Wheel, Dial, Rocker) would sit along the
+  top of the picture with their scale the wrong way: the TELE cell's tape under the picture takes their place there.
+  Portrait is unchanged.
+- New and changed texts translated in the ten bundled languages. Checked on the Xiaomi 17 Ultra.
+
 ### Leitzphone ring
 
 - **Reverse the ring** (Settings > Viewfinder & controls > Focus ring) is now on by default. A choice already saved

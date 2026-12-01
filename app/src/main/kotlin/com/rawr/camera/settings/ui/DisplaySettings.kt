@@ -6,6 +6,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,7 +26,7 @@ import com.rawr.camera.settings.model.*
 @Composable
 internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
     SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("DisplayControls")) {
-        SettingsGroup {
+        SettingsGroup(title = "Display") {
             GridModeSettingsRow(state.values.gridMode) { dispatch.invoke(SetGridMode(it)) }
             SettingDivider()
             SettingsSwitchRow(
@@ -78,6 +79,18 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 dispatch.invoke(SetVideoViewfinderDivisor(it))
             }
             SettingDivider()
+            // Rawr 17U fork: held sideways, keep the portrait arrangement and turn only the labels (KavasCr's request).
+            val landscapeContext = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.runtime.remember { com.rawr.camera.settings.model.LandscapeLayoutSettings.load(landscapeContext) }
+            SettingsSwitchRow(
+                title = "Keep the bottom layout in landscape",
+                checked = com.rawr.camera.settings.model.LandscapeLayoutSettings.keepBottomLayout,
+                supportingText = "Held sideways, the controls stay under the picture as in portrait and only their " +
+                    "labels turn. Off: they move to a panel beside the picture.",
+                testTag = SettingsTestTags.row("DisplayControls", "landscape_keep_bottom")
+            ) { com.rawr.camera.settings.model.LandscapeLayoutSettings.update(it) }
+        }
+        SettingsGroup(title = "Controls") {
             LensBarGroupingRow(state.values.lensBarGrouping) { dispatch.invoke(SetLensBarGrouping(it)) }
             SettingDivider()
             LensBarSizeRow(state.values.lensBarSize) { dispatch.invoke(SetLensBarSize(it)) }
@@ -93,16 +106,65 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 testTag = SettingsTestTags.row("DisplayControls", "lens_double_tap")
             ) { com.rawr.camera.settings.model.LensDoubleTapSettings.update(it) }
             SettingDivider()
-            // Rawr 17U fork: held sideways, keep the portrait arrangement and turn only the labels (KavasCr's request).
-            val landscapeContext = androidx.compose.ui.platform.LocalContext.current
-            androidx.compose.runtime.remember { com.rawr.camera.settings.model.LandscapeLayoutSettings.load(landscapeContext) }
+            val controlsContext = androidx.compose.ui.platform.LocalContext.current
+            // Rawr 17U fork: from apos-fandango's Rawr X14U (dd8556fa).
+            androidx.compose.runtime.LaunchedEffect(Unit) { com.rawr.camera.settings.model.TapFocusSettings.load(controlsContext) }
+            val tapHold by com.rawr.camera.settings.model.TapFocusSettings.holdMs.collectAsState()
+            DropdownChoiceRow(
+                title = "Tap focus holds for",
+                selected = tapHold,
+                values = com.rawr.camera.settings.model.TapFocusSettings.HOLDS,
+                label = { if (it == 0) "Until next tap" else "${it / 1000} s" },
+                supportingText = if (tapHold == 0) "Until another tap, or a focus mode or lens change"
+                    else "In continuous AF; then AF goes back to the whole frame",
+                testTag = SettingsTestTags.row("DisplayControls", "tap_focus_hold")
+            ) { com.rawr.camera.settings.model.TapFocusSettings.update(it) }
+            SettingDivider()
+            // Rawr 17U fork: digital zoom, GCam style (DigitalZoomSettings).
+            androidx.compose.runtime.LaunchedEffect(Unit) { com.rawr.camera.settings.model.DigitalZoomSettings.load(controlsContext) }
+            val pinchZoom by com.rawr.camera.settings.model.DigitalZoomSettings.enabled.collectAsState()
             SettingsSwitchRow(
-                title = "Keep the bottom layout in landscape",
-                checked = com.rawr.camera.settings.model.LandscapeLayoutSettings.keepBottomLayout,
-                supportingText = "Held sideways, the controls stay under the picture as in portrait and only their " +
-                    "labels turn. Off: they move to a panel beside the picture.",
-                testTag = SettingsTestTags.row("DisplayControls", "landscape_keep_bottom")
-            ) { com.rawr.camera.settings.model.LandscapeLayoutSettings.update(it) }
+                title = "Pinch to zoom",
+                checked = pinchZoom,
+                supportingText = "Digital zoom up to 16x on the lens in use: viewfinder, JPEG and HEVC / APV video. The DNG and RAW video stay the whole frame",
+                testTag = SettingsTestTags.row("DisplayControls", "pinch_zoom")
+            ) { com.rawr.camera.settings.model.DigitalZoomSettings.setEnabled(it) }
+            SettingDivider()
+            // Rawr 17U fork: the tele optical zoom control's look (bar above the exposure row, or a vertical
+            // wheel / dial / rocker on the viewfinder's edge, ported from the Telezoom module).
+            val teleStyle = com.rawr.camera.model.TeleZoomStyle.fromId(state.values.teleZoomStyle)
+            SettingsRow(
+                title = "Tele Zoom Control",
+                value = teleStyle.label,
+                testTag = SettingsTestTags.row("DisplayControls", "tele_zoom_style"),
+                onClick = { dispatch.invoke(SetTeleZoomStyle(teleStyle.next().id)) }
+            )
+            SettingDivider()
+            SettingsSwitchRow(
+                title = "Tele Zoom Always On",
+                checked = state.values.teleZoomAlwaysOn,
+                testTag = SettingsTestTags.row("DisplayControls", "tele_zoom_always_on")
+            ) { dispatch.invoke(SetTeleZoomAlwaysOn(it)) }
+            SettingDivider()
+            // Rawr 17U fork: take a photo by voice (offline recognizer; the viewfinder does the listening).
+            SettingsSwitchRow(
+                title = "Voice Shutter",
+                checked = state.values.voiceShutter,
+                supportingText = "Say \"Cheese\" or \"Capture\" to take a photo. It listens through the microphone only while the " +
+                    "viewfinder is open in Photo mode (Android shows its microphone indicator), and the speech model runs on this " +
+                    "phone: nothing is recorded or sent. English only. The first start unpacks a 68 MB speech model.",
+                testTag = SettingsTestTags.row("DisplayControls", "voice_shutter")
+            ) { dispatch.invoke(SetVoiceShutter(it)) }
+            SettingDivider()
+            // Rawr 17U fork: the Wear OS companion (the watch app is installed separately).
+            SettingsSwitchRow(
+                title = "Watch Remote",
+                checked = state.values.watchRemote,
+                supportingText = "Lets the Rawr Remote app on your paired Wear OS watch show this viewfinder and take photos. " +
+                    "Open Rawr here first, in Photo mode, then open Rawr Remote on the watch. It streams over Bluetooth only " +
+                    "while both are open.",
+                testTag = SettingsTestTags.row("DisplayControls", "watch_remote")
+            ) { dispatch.invoke(SetWatchRemote(it)) }
             SettingDivider()
             // Rawr 17U fork: the Xiaomi Photography Kit grip's controls (read over USB), while a grip is attached (as
             // the shortcut on the settings home).
@@ -153,6 +215,8 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 ) { ring.setReverse(gripContext, it) }
                 SettingDivider()
             }
+        }
+        SettingsGroup {
             SettingsRow(
                 "Monitoring",
                 "Focus peaking behavior",

@@ -149,13 +149,13 @@ internal fun CompactTeleZoomButton(state: CaptureUiState, dispatch: CaptureDispa
 internal object TeleZoomSheetState {
     var open by androidx.compose.runtime.mutableStateOf(false)
 
-    /** The control's look (Settings > Capture > Tele Zoom Control). */
+    /** The control's look (Settings > Viewfinder & controls > Tele Zoom Control). */
     var style by androidx.compose.runtime.mutableStateOf(com.rawr.camera.model.TeleZoomStyle.BAR)
 
     /** The TELE cell in root coordinates: a tap there while the WB strip (modal, with its scrim) is open opens this. */
     var cellBounds: androidx.compose.ui.geometry.Rect? = null
 
-    /** Settings > Capture > Tele Zoom Always On: the control stays up while the tele is selected. */
+    /** Settings > Viewfinder & controls > Tele Zoom Always On: the control stays up while the tele is selected. */
     var alwaysOn by androidx.compose.runtime.mutableStateOf(false)
 
     /** The lens modes popup is open (it sits where the bar does). */
@@ -166,6 +166,14 @@ internal object TeleZoomSheetState {
 
     /** The edge control (Wheel / Dial / Rocker): opened, or always on. */
     val edgeShown: Boolean get() = open || alwaysOn
+
+    /**
+     * Rawr 17U fork: the style drawn now. Held sideways with the bottom layout kept (PanelPlace.keptLandscape) an edge
+     * control would sit along the top of the picture, its scale running the wrong way: the TELE cell's tape under the
+     * picture takes its place, as the other values' tapes.
+     */
+    val shownStyle: com.rawr.camera.model.TeleZoomStyle
+        get() = if (PanelPlace.keptLandscape && !style.aboveRow) com.rawr.camera.model.TeleZoomStyle.TAPE else style
 }
 
 /**
@@ -194,7 +202,7 @@ internal fun TeleZoomSheet(
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         // ✕ at the start, like the WB strip; the presets centred over the FOCAL rail, like its mark.
-        if (!inPlace && TeleZoomSheetState.style != com.rawr.camera.model.TeleZoomStyle.TAPE) Box(Modifier.fillMaxWidth()) {
+        if (!inPlace && TeleZoomSheetState.shownStyle != com.rawr.camera.model.TeleZoomStyle.TAPE) Box(Modifier.fillMaxWidth()) {
             if (!TeleZoomSheetState.alwaysOn) Box(Modifier.align(Alignment.CenterStart)) {
                 SheetTabChip("✕", active = false, tag = "tele_sheet_close") { TeleZoomSheetState.open = false }
             }

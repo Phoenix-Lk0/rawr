@@ -204,13 +204,14 @@ private fun SettingsHome(
     // (SettingsHubs.kt) linking to Ed's pages; Video, Viewfinder & controls and Lenses open their page directly.
     val entries =
         listOf(
-            SettingsHomeEntry(SettingsSection.PhotoHub, Icons.Rounded.CameraAlt, "Photo", "Capture, multiframe, DNG, JPEG, storage"),
+            SettingsHomeEntry(SettingsSection.PhotoHub, Icons.Rounded.CameraAlt, "Photo", "Capture, multiframe, DNG, JPEG"),
             SettingsHomeEntry(SettingsSection.LookHub, Icons.Rounded.Tune, "Look", "Tone & colour, film simulation, dynamic range, LUT"),
-            SettingsHomeEntry(SettingsSection.RawHub, Icons.Rounded.Image, "RAW development", "Demosaic, denoise, sharpening, lens corrections"),
+            SettingsHomeEntry(SettingsSection.RawHub, Icons.Rounded.Image, "RAW development", "Demosaic, denoise, sharpening, lens corrections, Renderer"),
             SettingsHomeEntry(SettingsSection.VideoEncoder, Icons.Rounded.Videocam, "Video", "Encoder, format and bitrate"),
-            SettingsHomeEntry(SettingsSection.DisplayControls, Icons.Rounded.MonitorHeart, "Viewfinder & controls", "Display, control style, scopes and overlays"),
+            SettingsHomeEntry(SettingsSection.DisplayControls, Icons.Rounded.MonitorHeart, "Viewfinder & controls", "Display, controls (zoom, focus, remote), style"),
             SettingsHomeEntry(SettingsSection.Lens, Icons.Rounded.Description, "Lenses", "The lens buttons and each lens's setup"),
-            SettingsHomeEntry(SettingsSection.SystemHub, Icons.Rounded.Info, "System", "Renderer, experimental, debug, backup and about")
+            SettingsHomeEntry(SettingsSection.SystemHub, Icons.Rounded.Science, "System", "Storage, language, experimental, debug, backup"),
+            SettingsHomeEntry(SettingsSection.About, Icons.Rounded.Info, "About", "Version, credits, licences")
         ) + listOfNotNull(
             // Rawr 17U fork: a shortcut to the grip's page while a Photography Kit grip is attached.
             if (gripAttached) {

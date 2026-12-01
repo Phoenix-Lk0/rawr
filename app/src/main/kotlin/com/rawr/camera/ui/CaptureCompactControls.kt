@@ -186,7 +186,7 @@ private fun CompactStripStack(
         LaunchedEffect(panelBelow) { if (panelBelow) SliderBar.close() }
         if (quick.showExposure && !panelBelow) {
             // Rawr 17U fork: the TELE sheet (tele optical zoom), above the row like the WB strip.
-            if (!(SliderBar.inControls && !TeleZoomSheetState.alwaysOn) && TeleZoomSheetState.barShown && TeleZoomSheetState.style.aboveRow &&
+            if (!(SliderBar.inControls && !TeleZoomSheetState.alwaysOn) && TeleZoomSheetState.barShown && TeleZoomSheetState.shownStyle.aboveRow &&
                 state.teleZoomAvailable() && !state.whiteBalancePanelOpen && !LookSheetState.open
             ) {
                 TeleZoomSheet(

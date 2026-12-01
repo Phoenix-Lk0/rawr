@@ -129,7 +129,7 @@ internal fun CaptureControls(
             // row (which keeps its room, hidden), so the picture stays whole.
             androidx.compose.runtime.SideEffect { SliderBar.inControls = tight }
             val teleTape = tight && SliderBar.spec == null && !TeleZoomSheetState.alwaysOn && TeleZoomSheetState.barShown &&
-                TeleZoomSheetState.style.aboveRow && state.teleZoomAvailable() && !state.whiteBalancePanelOpen &&
+                TeleZoomSheetState.shownStyle.aboveRow && state.teleZoomAvailable() && !state.whiteBalancePanelOpen &&
                 !LookSheetState.open
             val tape = ((tight && SliderBar.spec != null) || teleTape) && !panelOpen
             Box(

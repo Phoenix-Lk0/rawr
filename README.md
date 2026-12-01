@@ -84,7 +84,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - **Photo aspect ratios:** 3:2 (35 mm), 5:4, 1:1, 16:9, 2.39:1 Scope and XPan 65:24, from the picker in
   the top bar. The JPEG and its gain map are cropped, the DNG stays full; 3:2 and 16:9 fill the screen width
   in the viewfinder, like 16:9 video.
-- **Digital zoom:** pinch the viewfinder for up to 16x on the lens in use (Settings > Photo > Capture > Pinch to
+- **Digital zoom:** pinch the viewfinder for up to 16x on the lens in use (Settings > Viewfinder & controls > Pinch to
   zoom), each lens with its own zoom. The JPEG is the zoomed area; the DNG stays the whole frame with the zoom in its
   EXIF. In HEVC and APV video the zoom set before recording is recorded (not in RAW video, not with gyro
   stabilisation). Focus, spot metering and face boxes follow the zoomed picture. No automatic lens change on a
@@ -117,7 +117,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   readouts `DCG`, `DSG`, `DAG` (14-bit, with a per-lens ISO cap).
 - **Tele optical zoom from 75 to 100 mm:** the periscope moves to any focal length in between (one tele
   button, named by the zoom the optics are at, 3.2x to 4.3x), from a **TELE** cell in the exposure row. Settings
-  > Photo > Capture > Tele Zoom Control picks the control: **Bar** (presets and a FOCAL tape above the exposure row),
+  > Viewfinder & controls > Tele Zoom Control picks the control: **Bar** (presets and a FOCAL tape above the exposure row),
   **Tape** (the FOCAL tape alone) or
   **Wheel**, **Dial** or **Rocker** on the viewfinder's edge, reused from the
   [Telezoom](https://github.com/utalpt/x17u-telezoom) module; **Tele Zoom Always On** keeps it on screen while
@@ -147,7 +147,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   phones that have it), with speed and direction settings (reversed by default). The ring's reading comes from the fork author's Tele
   Zoom (utalpt/x17u-telezoom). Asked for by Psychofedex.
 - Each lens can keep its own frame count, look, tone and film.
-- **Tap focus holds for** (Settings > Photo > Capture): 2, 4, 6, 10, 20 or 30 s, or until the next tap, before
+- **Tap focus holds for** (Settings > Viewfinder & controls): 2, 4, 6, 10, 20 or 30 s, or until the next tap, before
   continuous AF takes over again (4 s, as before, by default). From apos-fandango's Rawr X14U (dd8556fa).
 - **AF-L holds the lens by distance** once it has focused, where the camera reports a calibrated focus distance
   (some Xiaomi cameras drop an AF lock after a few seconds and refocus). From apos-fandango's Rawr X14U (f0b4127a,
@@ -208,17 +208,21 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   recording, the start tone played before the microphone opens. Asked for by @iG0Lka_ru. On phones whose system
   asks for the sound (some regions require it), **Follow System Shutter Rule** decides whether that wins over
   the switch (on by default); found and written by Steve.
-- **Voice Shutter** (Settings > Photo > Capture, off by default): say "Capture", "Cheese" or "Say cheese" to take a photo in
+- **Voice Shutter** (Settings > Viewfinder & controls, off by default): say "Capture", "Cheese" or "Say cheese" to take a photo in
   Photo mode. An offline recognizer (Vosk's small English model, Apache-2.0) runs on the phone, only while the
   viewfinder is open; nothing is recorded or sent. Only the exact word fires (look-alikes such as "cheers" do
   not), so the pronunciation matters: "Capture" and "Say cheese" are the more reliable ones. Written by Steve.
-- **Watch Remote** (Settings > Photo > Capture, off by default): the viewfinder on a paired Wear OS watch, which
+- **Watch Remote** (Settings > Viewfinder & controls, off by default): the viewfinder on a paired Wear OS watch, which
   takes photos, through **Rawr Remote**, the watch app (`rawr17u-remote-wear-<version>.apk` on the release,
   installed on the watch). Written by Steve.
-- **Settings by intent:** Photo, Look, RAW development, Video, Viewfinder & controls, Lenses, System, with a
+- **Settings by intent:** Photo, Look, RAW development, Video, Viewfinder & controls, Lenses, System, About, with a
   **search** whose index is generated at build time from the settings pages (a result opens its page with
-  the setting highlighted). The lens editor keeps the basics on the lens page and the sensor tuning under
-  Advanced. Backup & restore has its own page under System.
+  the setting highlighted). Photo > Capture keeps Ed's rows and what is for photos only; the controls for photo and
+  video (tap focus, pinch to zoom, tele zoom, Voice Shutter, Watch Remote, grip, ring) are under Viewfinder &
+  controls, in Display and Controls groups; Storage and Backup & restore under System; the Renderer under RAW
+  development. **About** has the version, licences, the fork's GitHub page and changelog, and **Credits**: the
+  people behind the fork's additions, rolling like a film's credits (a tap pauses it). The lens editor keeps the
+  basics on the lens page and the sensor tuning under Advanced.
 
 **White balance**
 - **WB strip** (portrait): PICK, AUTO, MANUAL, the camera's presets, SENSOR and the TEMP / TINT rails in a
@@ -309,7 +313,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 **Renderer**
 - Sensor CFA (RAW tab): Auto finds a Quad Bayer block mosaic tagged as Bayer (for example 50 MP Xiaomi 15
   Ultra DNGs from other apps) and remosaics it; large uncompressed DNGs open; optional Renderer icon in the
-  app drawer and Settings > System > Renderer. In Android's share and open-with list it carries the build's
+  app drawer and Settings > RAW development > Renderer. In Android's share and open-with list it carries the build's
   name ("Rawr 17U Renderer"), so several installed Rawr builds can be told apart.
 
 ### Porting notes (for Ed and other forks)

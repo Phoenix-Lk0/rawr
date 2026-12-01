@@ -99,36 +99,6 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
                 ) { dispatch.invoke(SetShutterSoundFollowSystem(it)) }
             }
             SettingDivider()
-            // Rawr 17U fork: take a photo by voice (offline recognizer; the viewfinder does the listening).
-            SettingsSwitchRow(
-                title = "Voice Shutter",
-                checked = state.values.voiceShutter,
-                supportingText = "Say \"Cheese\" or \"Capture\" to take a photo. It listens through the microphone only while the " +
-                    "viewfinder is open in Photo mode (Android shows its microphone indicator), and the speech model runs on this " +
-                    "phone: nothing is recorded or sent. English only. The first start unpacks a 68 MB speech model.",
-                testTag = SettingsTestTags.row("Capture", "voice_shutter")
-            ) { dispatch.invoke(SetVoiceShutter(it)) }
-            SettingDivider()
-            // Rawr 17U fork: the Wear OS companion (the watch app is installed separately).
-            SettingsSwitchRow(
-                title = "Watch Remote",
-                checked = state.values.watchRemote,
-                supportingText = "Lets the Rawr Remote app on your paired Wear OS watch show this viewfinder and take photos. " +
-                    "Open Rawr here first, in Photo mode, then open Rawr Remote on the watch. It streams over Bluetooth only " +
-                    "while both are open.",
-                testTag = SettingsTestTags.row("Capture", "watch_remote")
-            ) { dispatch.invoke(SetWatchRemote(it)) }
-            SettingDivider()
-            // Rawr 17U fork: the tele optical zoom control's look (bar above the exposure row, or a vertical
-            // wheel / dial / rocker on the viewfinder's edge, ported from the Telezoom module).
-            val teleStyle = com.rawr.camera.model.TeleZoomStyle.fromId(state.values.teleZoomStyle)
-            SettingsRow(
-                title = "Tele Zoom Control",
-                value = teleStyle.label,
-                testTag = SettingsTestTags.row("Capture", "tele_zoom_style"),
-                onClick = { dispatch.invoke(SetTeleZoomStyle(teleStyle.next().id)) }
-            )
-            SettingDivider()
             // Rawr 17U fork: the LOFIC camera (both LOFIC exposures of the main camera as RAW, merged into a float
             // DNG), from Anton Tretiakov's X17U LOFIC RAW specification; needs his root module. Xiaomi 17 Ultra only.
             if (android.os.Build.DEVICE == "nezha") {
@@ -164,12 +134,6 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
                 )
                 SettingDivider()
             }
-            SettingsSwitchRow(
-                title = "Tele Zoom Always On",
-                checked = state.values.teleZoomAlwaysOn,
-                testTag = SettingsTestTags.row("Capture", "tele_zoom_always_on")
-            ) { dispatch.invoke(SetTeleZoomAlwaysOn(it)) }
-            SettingDivider()
             // Rawr 17U fork (asked for by iG0Lka): one tap between ISO priority and shutter priority, each with its value.
             val priorityStyle = com.rawr.camera.model.PriorityToggleStyle.fromId(state.values.priorityToggleStyle)
             val presets = com.rawr.camera.model.PriorityTogglePresets
@@ -205,30 +169,6 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
                     testTag = SettingsTestTags.row("Capture", "priority_toggle_shutter")
                 ) { dispatch.invoke(SetPriorityToggleShutter(it)) }
             }
-            SettingDivider()
-            // Rawr 17U fork: from apos-fandango's Rawr X14U (dd8556fa).
-            val context = androidx.compose.ui.platform.LocalContext.current
-            androidx.compose.runtime.LaunchedEffect(Unit) { com.rawr.camera.settings.model.TapFocusSettings.load(context) }
-            val tapHold by com.rawr.camera.settings.model.TapFocusSettings.holdMs.collectAsState()
-            DropdownChoiceRow(
-                title = "Tap focus holds for",
-                selected = tapHold,
-                values = com.rawr.camera.settings.model.TapFocusSettings.HOLDS,
-                label = { if (it == 0) "Until next tap" else "${it / 1000} s" },
-                supportingText = if (tapHold == 0) "Until another tap, or a focus mode or lens change"
-                    else "In continuous AF; then AF goes back to the whole frame",
-                testTag = SettingsTestTags.row("Capture", "tap_focus_hold")
-            ) { com.rawr.camera.settings.model.TapFocusSettings.update(it) }
-            SettingDivider()
-            // Rawr 17U fork: digital zoom, GCam style (DigitalZoomSettings).
-            androidx.compose.runtime.LaunchedEffect(Unit) { com.rawr.camera.settings.model.DigitalZoomSettings.load(context) }
-            val pinchZoom by com.rawr.camera.settings.model.DigitalZoomSettings.enabled.collectAsState()
-            SettingsSwitchRow(
-                title = "Pinch to zoom",
-                checked = pinchZoom,
-                supportingText = "Digital zoom up to 16x on the lens in use: viewfinder, JPEG and HEVC / APV video. The DNG and RAW video stay the whole frame",
-                testTag = SettingsTestTags.row("Capture", "pinch_zoom")
-            ) { com.rawr.camera.settings.model.DigitalZoomSettings.setEnabled(it) }
             SettingDivider()
             SettingsSwitchRow(
                 title = "Location Tagging",
