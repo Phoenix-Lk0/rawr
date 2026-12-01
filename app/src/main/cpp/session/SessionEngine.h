@@ -396,6 +396,9 @@ class SessionEngine {
     // Merged mode on a capture-stream lens: requests a burst of full-size
     // stills, waits for them, uploads them and prepares the merge. Frames, or 0.
     uint32_t prepareFullSizeBurst(uint32_t maxFrames);
+    // Rawr 17U fork: the same for a lens whose photo stream returns its frame in the buffer's top-left corner
+    // (photoKeepsCorner): each frame keeps that corner. Kept apart from Ed's burst (session/SessionCornerBurst.cpp).
+    uint32_t prepareCornerBurst(uint32_t maxFrames);
     // Long shutter on a viewfinder-stream lens: a burst of post-shutter
     // frames at that shutter, adopted as the prepared merge (0: none).
     uint32_t prepareLongExposureBurst(uint32_t maxFrames, int64_t exposureTimeNs);

@@ -255,6 +255,7 @@ rawrcam_module(session
   DEPENDS encoding camera capture color diagnostics_logging diagnostics_probes diagnostics_replay diagnostics_timing geometry imaging metadata monitoring pipeline presentation video vulkan
   SOURCES
     session/SessionEngine.cpp
+    session/SessionCornerBurst.cpp
     session/SessionExposureControls.cpp
     session/SessionWhiteBalanceControls.cpp
     session/SessionToneControls.cpp

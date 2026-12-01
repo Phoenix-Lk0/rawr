@@ -499,8 +499,9 @@
           "buffers": {
             "usage": "0x100003"
           },
-          "mergeFrameLimit": 1,
-          "includePreview": false
+          "mergeFrameLimit": 8,
+          "includePreview": false,
+          "keepCorner": true
         },
         "companion": {
           "mode": "fixed",

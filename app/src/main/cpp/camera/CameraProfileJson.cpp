@@ -610,6 +610,7 @@ std::string serializeCameraProfile(const CameraProfile& profile) {
             }
             if (!r.photoIncludePreview) photo.flag("includePreview", false);
             if (r.mergeFrameLimit) photo.number("mergeFrameLimit", r.mergeFrameLimit);
+            if (r.photoKeepsCorner) photo.flag("keepCorner", true);
             if (r.mergeFramesOneByOne) photo.flag("mergeFramesOneByOne", true);
             if (r.photoLevels) photo.raw("levels", levelsJson(*r.photoLevels));
             streams.raw("photo", appendStreamFields(streamJson(*r.photoStream), photo));
@@ -1012,6 +1013,7 @@ std::optional<LensRoute> readLens(const Json& l, std::string* error) {
             return std::nullopt;
         r.photoIncludePreview = p->flag("includePreview", true);
         r.mergeFrameLimit = uint32_t(std::clamp(p->num("mergeFrameLimit"), 0.0, 30.0));
+        r.photoKeepsCorner = p->flag("keepCorner", false);
         r.mergeFramesOneByOne = p->flag("mergeFramesOneByOne", false);
         r.photoStream = photo;
     }

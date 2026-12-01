@@ -63,6 +63,8 @@ struct CameraContextMetadata {
     // Rawr 17U fork: a lens with a separate photo output and a fixed companion (the 15U's 95mm 50MP HR): its
     // viewfinder results come a frame or more after the RAW, so the pairer keeps more images waiting.
     bool lateViewfinderResults = false;
+    // Rawr 17U fork: merged bursts keep the photo stream's top-left corner (LensRoute::photoKeepsCorner).
+    bool photoKeepsCorner = false;
     // Raw columns/rows the HAL pads with no image (LensRoute::crop*). All four
     // are multiples of the CFA period, so the kept area keeps the camera's own
     // colour order. Zeroed on a frame whose edges have already been dropped.

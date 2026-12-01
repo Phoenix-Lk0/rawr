@@ -154,6 +154,9 @@ struct LensRoute {
     // Most full-size stills one merge may request (1 = none: the HAL fails
     // bursts); 0 = the app's own cap.
     uint32_t mergeFrameLimit = 0;
+    // Rawr 17U fork: the photo stream returns the wanted frame in its top-left corner (15U 95mm 50MP HR: 8160x6144 in
+    // a 16320x12288 buffer); merged bursts keep that corner (session/SessionCornerBurst.cpp) instead of dropping it.
+    bool photoKeepsCorner = false;
     // Submit a burst one still at a time, each after the previous frame is in
     // (the HAL fails queued full-size stills but takes them back to back).
     bool mergeFramesOneByOne = false;

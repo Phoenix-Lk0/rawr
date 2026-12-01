@@ -731,6 +731,13 @@ void SessionEngine::observeFullSizeBurstFrame(const rawrcam::metadata::FrameMeta
 uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
     auto* controller = cameraControls_.controller();
     if (!controller) return 0u;
+    // Rawr 17U fork: corner-photo lenses take their own burst (session/SessionCornerBurst.cpp).
+    bool keepsCorner = false;
+    {
+        std::lock_guard<std::mutex> lock(fullSize_.mutex);
+        keepsCorner = fullSize_.context && fullSize_.context->photoKeepsCorner;
+    }
+    if (keepsCorner) return prepareCornerBurst(maxFrames);
     uint32_t count = std::clamp<uint32_t>(maxFrames, 2u, capture::kMaxBurstFrames);
     rawrcam::metadata::CameraContextMetadataPtr context;
     uint64_t tag = 0;

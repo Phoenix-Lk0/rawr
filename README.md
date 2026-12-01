@@ -296,8 +296,10 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   4096x2560. From Alessio's lens profile, tested by him on his 15 Ultra.
 - A **95mm 50MP HR** lens (asked for by 柴芜 on Telegram): the tele's 50 MP through a separate photo output,
   with the light binned 4080x3072 viewfinder at 30 fps instead of the full 8160x6144 one of the 95mm 50MP
-  (High-res live). Each photo stops the viewfinder for about a second while the sensor switches mode. The stream
-  use case and buffer usage come from an Unspektrawesome lens profile, `current_mode` 1 from Ed's 95mm 50MP (#143). Tested on a 15 Ultra.
+  (High-res live). Each photo stops the viewfinder for about a second while the sensor switches mode. With Rexture it
+  merges up to 8 frames at 50 MP (the HAL returns each in the corner of the buffer; the fork's own copy of Ed's
+  full-size burst keeps that corner, where his burst drops it). The stream use case and buffer usage come from an
+  Unspektrawesome lens profile, `current_mode` 1 from Ed's 95mm 50MP (#143). Tested on a 15 Ultra.
 - A **95mm 50>25** lens: the same, resampled to 25 MP. (No 200 MP on the 15 Ultra's tele: its 16320x12288 mode
   on the still ends in a camera error.)
 
@@ -337,6 +339,7 @@ Credits are in the commits and in the code comments.
 | Dynamic Range Local (Steve) | `ProcessingRecipe.h`, `StillRenderSequence.cpp`, `RendererEngine.cpp` | a36bfa3e | Generic |
 | S/I Toggle | `model/PriorityToggle.kt`, `PriorityToggleActions.kt`, `CaptureCompactControls.kt` | f98e3548 | Generic |
 | HDR+ Bracketed (Ed's merge, reworked by Steve) | `capture/multiframe/Bracket*`, `MultiframeCaptureCoordinator` | 1e6a6194 | Generic; `-Prawr.hdrb=false` leaves it out |
+| Merged bursts from the corner of the photo buffer (15U 95mm 50MP HR) | `session/SessionCornerBurst.cpp` (a copy of the plain path of Ed's `prepareFullSizeBurst`), `streams.photo.keepCorner` (`CameraRouting.h`, `CameraProfileJson.cpp`, `CameraContextMetadata.h`), dispatch in `SessionEngine::prepareFullSizeBurst` | see the CHANGELOG | Generic (any lens with `keepCorner`); Ed's burst unchanged |
 | Watch Remote, Voice Shutter, shutter sound rule (Steve) | `wear/` (Rawr Remote), `integration/WatchRemote.kt`, `WatchRemoteProtocol.kt`; `integration/CameraSounds.kt` | 6a98ae3f; shutter sound 604ba56a | Generic (Watch Remote needs Wear OS) |
 | Tele optical zoom 75-100 mm | `model/TeleOpticalZoom.kt`, `ui/TeleZoomControl.kt`, `ui/TeleZoomEdgeControls.kt`, `CameraDeviceSession.cpp` | 778ee536 | 17U (vendor tags found by Anton Tretiakov) |
 | Photo aspect ratios | `model/PhotoAspect.kt`, `encoding/jpeg/JpegAspectCrop.h`, `JpegCaptureWriter.cpp`, `CaptureTopBar.kt` | 485a3603 | Generic |

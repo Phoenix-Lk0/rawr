@@ -4,6 +4,22 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
+## Unreleased (on the `debug` build, not in a release yet)
+
+### Xiaomi 15 Ultra: the 95mm 50MP HR merges (in testing)
+
+- With Rexture on, the **95mm 50MP HR** now merges up to 8 frames at 50 MP instead of taking a single photo. The HAL
+  returns each frame in the top-left corner of the 16320x12288 buffer; Ed's full-size burst drops such frames as
+  binned fallbacks, so the fork has its own copy of that burst (`session/SessionCornerBurst.cpp`, from the plain path
+  of Ed's `prepareFullSizeBurst`) that keeps each 8160x6144 corner and merges the frames at that size. It runs only
+  for lenses with the new photo stream field `keepCorner`; every other lens takes Ed's burst unchanged (kept apart
+  from his code, as HDR+ Bracketed is).
+- Tested on a 15 Ultra (25010PN30G): 4 and 8 frames merged (MF4, MF8) at 8160x6144 with the right colours and the
+  full field of view, also handheld and in shade; 4 frames are in within about 0.7 s, and with 8 the viewfinder
+  stops for about a second or less, as for a single photo. The 95mm 50>25 stays a single photo.
+- Tried and left out: Ed's separate photo session (#136, his suggestion), on the NDK and on Java Camera2 with the
+  use case and operating mode; the 15 Ultra's HAL refuses a session holding only the 8160x6144 output.
+
 ## 0.5.1-17u.22
 
 Ed's main up to #170 (chroma lowlight, merged with the LOFIC noise model), a 50 MP tele with a light viewfinder
