@@ -26,6 +26,11 @@ first and moves to `xiaomi-17u` once verified.
   to 3 waiting, as the 17 Ultra's LOFIC lens does.
 - "Camera skipped full res - saved at 12 MP" no longer shows over these 50 MP photos: only a corner under 25 MP
   (a real fall back to the binned readout) counts.
+- **95mm 50>25**: the same lens with the photo resampled to 25 MP (5768x4344), as the 17 Ultra's 1x 50>25. Tested
+  on the 15 Ultra. No 200 MP on the 15 Ultra's tele this way: asking the sensor's 16320x12288 mode on the still
+  ends in a camera error, so there is no 200>50 or 200>25 there.
+- The "Camera frames use the CPU copy path" notice shows once per install instead of at every start (on the 15
+  Ultra every RAW10 lens takes that path).
 
 ### Language: the newer texts translated
 

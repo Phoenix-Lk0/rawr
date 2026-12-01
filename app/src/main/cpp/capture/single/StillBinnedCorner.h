@@ -28,9 +28,12 @@ inline void keepBinnedCorner(imaging::RawSnapshot& frame) {
     // block-CFA photo streams. Without one, the frame's own CFA is kept.
     auto cropped = std::make_shared<metadata::CameraContextMetadata>(*context);
     if (base) cropped->cfaBlock = base->cfaBlock;
-    cropped->photoReduced = false;
     cropped->photoReduced25 = false;
-    cropped->photoHalf = false;
+    // Rawr 17U fork: a corner of 25 MP or more is the photo the lens asks for (15U 95mm 50MP HR), already Bayer:
+    // a 50>25 lens still halves it.
+    const bool deliberate = uint64_t(width) * height >= 25'000'000ull;
+    cropped->photoHalf = deliberate && context->photoHalf;
+    cropped->photoReduced = cropped->photoHalf;  // the reducer runs on photoReduced (ReducedRawMetadata.h)
     cropped->photoPhaseFit = false;
     cropped->geometry.rawBufferWidth = width;
     cropped->geometry.rawBufferHeight = height;

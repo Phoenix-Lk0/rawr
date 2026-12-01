@@ -158,6 +158,11 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     // Rawr 17U fork: the "1x LOFIC" lens always reads its packed RAW14 Long on the CPU (by design).
                     if (com.rawr.camera.lofic.LoficNative.active()) return@post
+                    // Rawr 17U fork: once per install, not at every start (Paulo: annoying on the 15U, where every
+                    // RAW10 lens takes this path).
+                    val prefs = application.getSharedPreferences("rawr_notices", android.content.Context.MODE_PRIVATE)
+                    if (prefs.getBoolean("cpu_copy_path_shown", false)) return@post
+                    prefs.edit().putBoolean("cpu_copy_path_shown", true).apply()
                     android.widget.Toast.makeText(
                         application,
                         "Camera frames use the CPU copy path on this device (slower, more battery)",
