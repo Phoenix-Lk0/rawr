@@ -14,11 +14,11 @@ first and moves to `xiaomi-17u` once verified.
   second output: it asks for the 16320x12288 size, and with `current_mode` 1 on the still the camera returns its
   remosaiced 8160x6144 frame in the corner of that buffer, which Rawr keeps. Each photo stops the viewfinder for
   about a second while the sensor switches mode and back.
-  - Where it comes from: the stream use case 0x80103 and the photo buffer usage (0x100003) were read from an
-    Unspektrawesome lens profile (Main 23mm 50MP 30 FPS) and first used for the 17 Ultra's 50 MP
-    (docs/xiaomi-17u-50mp.md); the lens shape (16320x12288 RAW10 photo, private 1440x1080 companion, operating
-    mode 0x9004) is the 17 Ultra's Tele 200 SF; `current_mode` 1 comes from Ed's 95mm 50MP in the same profile
-    (#143).
+  - Credits: the stream use case 0x80103 and the buffer usage 0x100003 come from an Unspektrawesome lens profile
+    (Main 23mm 50MP 30 FPS: rawStreamUseCase 524547, rawReaderUsage 1048579; docs/xiaomi-17u-50mp.md);
+    `current_mode` 1 from Ed's 95mm 50MP in the same profile (#143).
+  - The 50 MP notes for the 17 Ultra (docs/xiaomi-17u-50mp.md) now map each value to the field of the
+    Unspektrawesome profile export it was read from.
   - Tested on a 15 Ultra (25010PN30G): the tele's full field of view at 8160x6144, Bayer colours, repeated
     photos and lens switches. Without `current_mode` the corner stays quad-Bayer (purple); an 8160x6144 photo
     output fails every still.
