@@ -189,7 +189,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   picture, laid out upright for either side, with the sheets over the picture, a camera switch on the lens row and,
   in Open Gate video, a large time code with the recording time left; the controls stay while recording Open Gate;
   the video codec (HEVC / APV / RAW) at a tap in the top bar; an optional double tap on the lens in use for its next
-  variant; three surfaces (Settings > Control Style > Surfaces: Matte dark, Matte, Glass). `debug.rawr.ui_values_below
+  variant; a zoom chip counted from the 1x like the stock camera; three surfaces (Settings > Control Style > Surfaces: Matte dark, Matte, Glass). `debug.rawr.ui_values_below
   0` brings back the previous layout.
 - **Scopes:** translucent, borderless cards with the mode in the corner (LUMA, RGB, PARADE, VECTOR), lines at
   0/50/100% and clipping in red, and an **RGB PARADE** waveform mode; they hide while a film card is held.
@@ -227,8 +227,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   own neutral before, a magenta cast). *(Already in Rawr: Ed's #142.)*
 
 **Language**
-- The interface in **Portuguese, Spanish, French, German, Italian, Russian, Ukrainian and Polish** (machine-made),
-  **Turkish** (by @agabey_42) and **Bengali** (by @arcticstellar), following the phone or chosen in Settings >
+- The interface in **Portuguese, Spanish, French, German, Italian, Ukrainian and Polish** (machine-made),
+  **Turkish** (by @agabey_42), **Bengali** (by @arcticstellar) and **Russian** (machine-made, polished by
+  Vete71ROK on Telegram), following the phone or chosen in Settings >
   System > Language, with **Export / Import language file** (JSON, English as
   the key) to correct a translation or add a language without a new build. The list of texts is generated
   from the sources at build time.

@@ -4,7 +4,12 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
-## Unreleased (on the `debug` build, not in a release yet)
+## 0.5.1-17u.21
+
+A small update: the lens variant double tap no longer lost, the zoom chip counted from the 1x (asked for by rayfon, who also asked for the grip zoom), the Russian
+translation polished by Vete71ROK, and changing exposure, white balance and focus while recording confirmed.
+Checked on the Xiaomi 17 Ultra. No sync with Ed's main (still up to #169; his #170, chroma lowlight, waits for a
+check against the LOFIC noise model).
 
 ### Lens variant double tap: no longer lost at times
 
@@ -28,9 +33,9 @@ up and starts from the focal length in use (4.3x at 100 mm). Front lenses show t
 Checked on the 17U: changing EV, ISO, shutter, white balance or manual focus while recording changes the video from
 that moment. LOOK and FILM stay as they were when recording started.
 
-### Language: Russian polished by @Vete71ROK
+### Language: Russian polished by Vete71ROK
 
-- Russian: the community translation by @Vete71ROK (Telegram) rewords 84 texts of the machine-made one so they read
+- Russian: the community translation by Vete71ROK (Telegram) rewords 84 texts of the machine-made one so they read
   more naturally (among them FILM, PARAMS, LOOK and MONITORING now in Russian). Texts left empty in the file stay as
   they were.
 
