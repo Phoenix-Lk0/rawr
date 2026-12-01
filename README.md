@@ -300,6 +300,8 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   merges up to 8 frames at 50 MP (the HAL returns each in the corner of the buffer; the fork's own copy of Ed's
   full-size burst keeps that corner, where his burst drops it). The stream use case and buffer usage come from an
   Unspektrawesome lens profile, `current_mode` 1 from Ed's 95mm 50MP (#143). Tested on a 15 Ultra.
+- A **95mm 50MP HR Q** lens (in testing): the same with Rawr's own remosaic of the raw 50 MP quad-Bayer (Ed's
+  Detail remosaic, as his Q85 for the vivo X200 Ultra's HP9 tele) instead of the HAL's, to compare the two.
 - A **95mm 50>25** lens: the same, resampled to 25 MP. (No 200 MP on the 15 Ultra's tele: its 16320x12288 mode
   on the still ends in a camera error.)
 

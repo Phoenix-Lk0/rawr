@@ -17,6 +17,12 @@ first and moves to `xiaomi-17u` once verified.
 - Tested on a 15 Ultra (25010PN30G): 4 and 8 frames merged (MF4, MF8) at 8160x6144 with the right colours and the
   full field of view, also handheld and in shade; 4 frames are in within about 0.7 s, and with 8 the viewfinder
   stops for about a second or less, as for a single photo. The 95mm 50>25 stays a single photo.
+- **95mm 50MP HR Q** (in testing), a second lens to compare: the same 50 MP and merge, but without `current_mode`
+  the HAL returns the tele's raw quad-Bayer in the corner and Rawr remosaics it itself, with Ed's Detail remosaic and
+  per-position fit (`photoBlock` 2, `photoPhaseFit`, as his Q85 for the vivo X200 Ultra's tele, the same HP9 sensor).
+  Corner-photo lenses keep the photo stream's colour layout for that corner (single photo and burst) instead of the
+  viewfinder's. Tested on a 15 Ultra: single and MF8 photos with the right colours and no quad grid; an 8-frame burst
+  with the remosaic is in within about 3 s. Which of the two looks better is still to be seen on real scenes.
 - Tried and left out: Ed's separate photo session (#136, his suggestion), on the NDK and on Java Camera2 with the
   use case and operating mode; the 15 Ultra's HAL refuses a session holding only the 8160x6144 output.
 

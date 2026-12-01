@@ -9,6 +9,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -16,6 +17,8 @@
 #include "camera/NativeCameraController.h"
 #include "capture/BurstLimits.h"
 #include "capture/FullSizeFallbacks.h"
+#include "capture/BlockRemosaicGpu.h"
+#include "capture/single/StillCfaRemosaic.h"
 #include "capture/persistence/AcquiredRawJournal.h"
 #include "color/WhiteBalance.h"
 #include "diagnostics/logging/NativeLog.h"
@@ -68,14 +71,13 @@ uint32_t SessionEngine::prepareCornerBurst(uint32_t maxFrames) {
     constexpr uint32_t kDivisor = 2;
     const uint32_t keptWidth = width / kDivisor, keptHeight = height / kDivisor;
     const size_t bytes = size_t(width) * height * sizeof(uint16_t);
-    // The context of the kept frames: corner size, and the CFA of the binned base stream when one was recorded
-    // (the same as a single corner still, capture/single/StillBinnedCorner.h).
+    // The context of the kept frames: corner size and the photo stream's CFA, as a single corner still of such a lens
+    // (capture/single/StillBinnedCorner.h): Bayer when the HAL remosaics (current_mode 1), the 2x2 quad otherwise,
+    // remosaiced below with Ed's block remosaic (photoRemosaic, photoPhaseFit as the lens sets them).
     auto cropped = std::make_shared<metadata::CameraContextMetadata>(*context);
-    if (context->binnedFallbackContext) cropped->cfaBlock = context->binnedFallbackContext->cfaBlock;
     cropped->photoReduced25 = false;
     cropped->photoHalf = false;
     cropped->photoReduced = false;
-    cropped->photoPhaseFit = false;
     cropped->geometry.rawBufferWidth = keptWidth;
     cropped->geometry.rawBufferHeight = keptHeight;
     const metadata::CameraContextMetadataPtr keptContext = cropped;
@@ -85,6 +87,9 @@ uint32_t SessionEngine::prepareCornerBurst(uint32_t maxFrames) {
         filesDir_, size_t(keptWidth) * keptHeight * sizeof(uint16_t), count);
     // One CPU buffer of the full request: each frame is copied in, its corner moved to the front and appended.
     std::vector<uint8_t> packed;
+    std::unique_ptr<capture::BlockRemosaicGpu> gpuRemosaic;  // created at the first quad frame
+    std::optional<imaging::QuadGainField> gainField;          // quad per-position response, fitted on the first frame
+    bool gpuRemosaicTried = false;
     struct Frame {
         imaging::RawFrameLease lease{imaging::AcquiredRawFrame{}};
         rawrcam::metadata::FrameMetadataSnapshot metadata;
@@ -182,12 +187,31 @@ uint32_t SessionEngine::prepareCornerBurst(uint32_t maxFrames) {
         }
         keepTopLeftCorner(packed, width, height, kDivisor);
         frames.back().metadata.cameraContext = keptContext;
+        if (keptContext->cfaBlock > 1u) {
+            // Ed's block remosaic, as his burst runs it on a quad photo stream (GPU first, CPU otherwise).
+            if (!gpuRemosaicTried) {
+                gpuRemosaicTried = true;
+                try {
+                    gpuRemosaic = std::make_unique<capture::BlockRemosaicGpu>(vulkanContext_, keptWidth, keptHeight);
+                } catch (const std::exception& e) {
+                    appendDiagnostic("CORNER_BURST_REMOSAIC_GPU_UNAVAILABLE tag=" + std::to_string(tag) +
+                                     " error=" + e.what());
+                }
+            }
+            const bool onGpu = capture::remosaicBlockCfaBuffer(
+                packed, keptWidth, keptHeight, *keptContext, frames.back().metadata.blackLevelPhysicalRggb,
+                gpuRemosaic.get(), frames.back().metadata.effectiveWhiteLevel, &gainField);
+            LOGI("CORNER_BURST_REMOSAIC tag=%llu frame=%u block=%u quality=%s gpu=%d",
+                 static_cast<unsigned long long>(tag), index + 1, keptContext->cfaBlock,
+                 capture::remosaicQualityName(capture::photoRemosaicQuality(*keptContext)), onGpu ? 1 : 0);
+        }
         journal->append(packed);
         LOGI("CORNER_BURST_FRAME tag=%llu frame=%u ms=%lld", static_cast<unsigned long long>(tag), index + 1,
              static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
                  std::chrono::steady_clock::now() - started).count()));
     }
     std::vector<uint8_t>().swap(packed);
+    gpuRemosaic.reset();
     if (!controller->waitFullSizeIdle(remainingMs())) {
         failedCameraGeneration_.store(context->cameraContextGeneration);
         if (!salvaged) return UINT32_MAX;

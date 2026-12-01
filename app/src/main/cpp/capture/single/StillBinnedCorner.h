@@ -27,14 +27,16 @@ inline void keepBinnedCorner(imaging::RawSnapshot& frame) {
     // base context was recorded (separate photo stream) its CFA is restored, including for
     // block-CFA photo streams. Without one, the frame's own CFA is kept.
     auto cropped = std::make_shared<metadata::CameraContextMetadata>(*context);
-    if (base) cropped->cfaBlock = base->cfaBlock;
+    // Rawr 17U fork: a corner-photo lens (photoKeepsCorner) asked for that corner; it keeps the photo stream's CFA
+    // (Bayer for the 15U 95mm 50MP HR, the 2x2 quad for its HR Q, remosaiced next by StillCfaRemosaic).
+    if (base && !context->photoKeepsCorner) cropped->cfaBlock = base->cfaBlock;
     cropped->photoReduced25 = false;
     // Rawr 17U fork: a corner of 25 MP or more is the photo the lens asks for (15U 95mm 50MP HR), already Bayer:
     // a 50>25 lens still halves it.
     const bool deliberate = uint64_t(width) * height >= 25'000'000ull;
     cropped->photoHalf = deliberate && context->photoHalf;
     cropped->photoReduced = cropped->photoHalf;  // the reducer runs on photoReduced (ReducedRawMetadata.h)
-    cropped->photoPhaseFit = false;
+    if (!context->photoKeepsCorner) cropped->photoPhaseFit = false;
     cropped->geometry.rawBufferWidth = width;
     cropped->geometry.rawBufferHeight = height;
     __android_log_print(ANDROID_LOG_WARN, "RawrCamNative",
