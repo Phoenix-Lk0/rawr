@@ -217,12 +217,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   installed on the watch). Written by Steve.
 - **Settings by intent:** Photo, Look, RAW development, Video, Viewfinder & controls, Lenses, System, About, with a
   **search** whose index is generated at build time from the settings pages (a result opens its page with
-  the setting highlighted). Photo > Capture keeps Ed's rows and what is for photos only; the controls for photo and
-  video (tap focus, pinch to zoom, tele zoom, Voice Shutter, Watch Remote, grip, ring) are under Viewfinder &
-  controls, in Display and Controls groups; Storage and Backup & restore under System; the Renderer under RAW
-  development. **About** has the version, licences, the fork's GitHub page and changelog, and **Credits**: the
-  people behind the fork's additions, rolling like a film's credits (a tap pauses it). The lens editor keeps the
-  basics on the lens page and the sensor tuning under Advanced.
+  the setting highlighted). The controls for photo and video are under Viewfinder & controls, Storage and Backup &
+  restore under System, the Renderer under RAW development; About, with Credits, on the home. The lens editor keeps
+  the basics on the lens page and the sensor tuning under Advanced.
 
 **White balance**
 - **WB strip** (portrait): PICK, AUTO, MANUAL, the camera's presets, SENSOR and the TEMP / TINT rails in a
