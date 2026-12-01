@@ -43,6 +43,10 @@ inline void keepBinnedCorner(imaging::RawSnapshot& frame) {
     frame.height = height;
     frame.packedRowStrideBytes = width * 2;
     frame.metadata.cameraContext = std::move(cropped);
-    fullSizeFallbacks().binnedStills.fetch_add(1, std::memory_order_relaxed);
+    // Rawr 17U fork: a corner of 25 MP or more is the photo the lens asks for, not a fallback (the 15U's
+    // 95mm 50MP HR: the HAL returns its remosaiced 8160x6144 frame in the 16320x12288 buffer). Only a smaller
+    // corner counts, so the capture screen does not say "saved at 12 MP" over a 50 MP photo.
+    if (uint64_t(width) * height < 25'000'000ull)
+        fullSizeFallbacks().binnedStills.fetch_add(1, std::memory_order_relaxed);
 }
 }  // namespace rawrcam::capture

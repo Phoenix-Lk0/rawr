@@ -194,10 +194,12 @@ void FrameSubmitCoordinator::trimPairer() {
     // Rawr 17U fork: the LOFIC lens (Camera2 Java session) delivers each frame's result about a frame after its
     // RAW, so with one waiting image the next RAW evicted it before its result came: PAIRER_PRESSURE ~28 drops/s,
     // a 3-9 fps viewfinder from a 30 fps camera. It keeps up to kMaxPairerImagesLofic waiting (the reader's ingress
-    // queue gives them up, SessionSurfaces createRawReader).
+    // queue gives them up, SessionSurfaces createRawReader). The 15U's 95mm 50MP HR (a photo output plus a fixed
+    // companion) does the same: PAIRER_PRESSURE logged every 4 s, ~30 drops/s, a stuttering viewfinder.
+    const bool late = packed14_.load(std::memory_order_relaxed) || lateResults_.load(std::memory_order_relaxed);
     const size_t maxImages = capturePort_.fullSizeStillPending() ? kMaxPairerImagesFullSize
-                             : packed14_.load(std::memory_order_relaxed) ? kMaxPairerImagesLofic
-                                                                         : kMaxPairerImages;
+                             : late ? kMaxPairerImagesLofic
+                                    : kMaxPairerImages;
     const uint64_t dropped = framePairer_->trim(maxImages, kMaxPairerMetadata);
     performanceTracker_.recordDropped(dropped);
     if (videoActive()) videoDropReasons_.pairer += dropped;

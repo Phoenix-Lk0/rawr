@@ -6,6 +6,27 @@ first and moves to `xiaomi-17u` once verified.
 
 ## Unreleased (on the `debug` build, not in a release yet)
 
+### Xiaomi 15 Ultra: tele at 50 MP with a light viewfinder (in testing)
+
+- **95mm 50MP HR**, a new lens in the 15 Ultra's built-in profile (asked for by 柴芜 on Telegram). The profile's
+  95mm 50MP runs the full 8160x6144 RAW as the viewfinder (High-res live), heavy on the viewfinder and on
+  processing. The HR lens keeps the binned 4080x3072 RAW10 viewfinder at 30 fps and takes each photo through a
+  second output: it asks for the 16320x12288 size, and with `current_mode` 1 on the still the camera returns its
+  remosaiced 8160x6144 frame in the corner of that buffer, which Rawr keeps. Each photo stops the viewfinder for
+  about a second while the sensor switches mode and back.
+  - Where it comes from: the stream use case 0x80103, the companion and the buffer usage were read from an
+    Unspektrawesome lens profile (Main 23mm 50MP 30 FPS) and first used for the 17 Ultra's 50 MP
+    (docs/xiaomi-17u-50mp.md); the lens shape (16320x12288 RAW10 photo, private companion, operating mode
+    0x9004) is the 17 Ultra's Tele 200 SF; `current_mode` 1 comes from Ed's 95mm 50MP in the same profile (#143).
+  - Tested on a 15 Ultra (25010PN30G): the tele's full field of view at 8160x6144, Bayer colours, repeated
+    photos and lens switches. Without `current_mode` the corner stays quad-Bayer (purple); an 8160x6144 photo
+    output fails every still.
+- The viewfinder of such lenses (a photo output plus a fixed companion) no longer stutters: their results come
+  after the RAW, and the pairer, holding one waiting image, dropped about 30 frames a second. They now keep up
+  to 3 waiting, as the 17 Ultra's LOFIC lens does.
+- "Camera skipped full res - saved at 12 MP" no longer shows over these 50 MP photos: only a corner under 25 MP
+  (a real fall back to the binned readout) counts.
+
 ### Language: the newer texts translated
 
 - 136 texts added since the translations were made (Photography Kit and Leitzphone ring settings, double tap,

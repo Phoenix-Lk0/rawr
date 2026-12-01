@@ -292,6 +292,11 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 **Xiaomi 15 Ultra**
 - A **23mm DCG4** lens in the built-in profile, without root: the main camera's DCG sensor mode (14-bit) at
   4096x2560. From Alessio's lens profile, tested by him on his 15 Ultra.
+- A **95mm 50MP HR** lens (asked for by 柴芜 on Telegram): the tele's 50 MP through a separate photo output,
+  with the light binned 4080x3072 viewfinder at 30 fps instead of the full 8160x6144 one of the 95mm 50MP
+  (High-res live). Each photo stops the viewfinder for about a second while the sensor switches mode. The use
+  case and companion come from an Unspektrawesome lens profile (by way of the 17 Ultra's 50 MP), the lens shape
+  from the 17 Ultra's Tele 200 SF, `current_mode` 1 from Ed's 95mm 50MP (#143). Tested on a 15 Ultra.
 
 **Renderer**
 - Sensor CFA (RAW tab): Auto finds a Quad Bayer block mosaic tagged as Bayer (for example 50 MP Xiaomi 15

@@ -60,6 +60,9 @@ struct CameraContextMetadata {
     // LensRoute::lofic: the viewfinder RAW16 buffer holds packed 14-bit samples (4 MSB bytes, then 3 bytes of
     // 6-bit LSBs per 4 pixels); ingress unpacks them on the CPU.
     bool rawPacked14 = false;  // CFA of the separate photo output before remosaic.
+    // Rawr 17U fork: a lens with a separate photo output and a fixed companion (the 15U's 95mm 50MP HR): its
+    // viewfinder results come a frame or more after the RAW, so the pairer keeps more images waiting.
+    bool lateViewfinderResults = false;
     // Raw columns/rows the HAL pads with no image (LensRoute::crop*). All four
     // are multiples of the CFA period, so the kept area keeps the camera's own
     // colour order. Zeroed on a frame whose edges have already been dropped.

@@ -397,6 +397,7 @@ std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested,
     parsed->guardStillExposure = requiresStillExposureGuard(route);
     parsed->cfaBlock = route.sensorLayoutBlock;
     parsed->rawPacked14 = route.lofic;
+    parsed->lateViewfinderResults = route.photoStream.has_value() && route.companionSize.has_value();
     parsed->photoCfaBlock = route.photoSensorLayoutBlock;
     parsed->cropLeft = route.cropLeft;
     parsed->cropTop = route.cropTop;

@@ -196,6 +196,8 @@ class FrameSubmitCoordinator final {
         cpuUpload_.setPacked14(packed);
     }
     [[nodiscard]] bool packed14() const noexcept { return packed14_.load(std::memory_order_relaxed); }
+    // Rawr 17U fork: viewfinder results arrive late (CameraContextMetadata::lateViewfinderResults), see trimPairer.
+    void setLateResults(bool late) noexcept { lateResults_.store(late, std::memory_order_relaxed); }
     // True once this configuration delivered a frame through CPU upload
     // (latched fallback, forced, or a RAW10 stream). Surfaced to the UI.
     // RAW16 readers then need GPU buffer access instead of image usage. A
@@ -347,6 +349,7 @@ class FrameSubmitCoordinator final {
     // cpuIngressLatched_ so a 14 mm geometry cannot strand the RAW10 lenses on the CPU upload.
     std::atomic<bool> raw16CpuCompatLatched_{false};
     std::atomic<bool> packed14_{false};
+    std::atomic<bool> lateResults_{false};
     std::atomic<bool> forceCpuIngress_{false};
     std::atomic<bool> cpuIngressActive_{false};
     bool cpuIngressLogged_ = false;
