@@ -422,7 +422,7 @@ internal fun CompactParamShell(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 3.dp)
+                modifier = Modifier.padding(horizontal = 3.dp).uprightWhenKept()
             ) {
                 Text(
                     tr(if (title == "SS") "SHUTTER" else title).uppercase(),
@@ -438,8 +438,10 @@ internal fun CompactParamShell(
                     letterSpacing = .8.sp,
                     maxLines = 1
                 )
+                // Rawr 17U fork: turned in a kept bottom layout the tile is short for "6950K +27": two lines then.
+                val kept = PanelPlace.keptLandscape && valueText.contains(' ') && valueText.length > 7
                 Text(
-                    valueText,
+                    if (kept) valueText.replaceFirst(' ', '\n') else valueText,
                     color = when {
                         lit -> CaptureColors.OnAccent
                         locked -> CaptureColors.AccentSoft
@@ -447,10 +449,11 @@ internal fun CompactParamShell(
                     },
                     fontFamily = CaptureMono,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = if (narrowTile && valueText.length > 7) 9.5.sp else 12.sp,
+                    fontSize = if (!kept && narrowTile && valueText.length > 7) 9.5.sp else 12.sp,
                     lineHeight = 14.sp,
-                    letterSpacing = if (narrowTile && valueText.length > 7) (-.2).sp else 0.sp,
-                    maxLines = 1,
+                    letterSpacing = if (!kept && narrowTile && valueText.length > 7) (-.2).sp else 0.sp,
+                    textAlign = if (kept) androidx.compose.ui.text.style.TextAlign.Center else null,
+                    maxLines = if (kept) 2 else 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip
                 )
@@ -598,7 +601,7 @@ internal fun CompactSidePill(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).uprightWhenKept()
         ) {
             Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
             Text(

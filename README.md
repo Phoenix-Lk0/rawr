@@ -24,7 +24,7 @@
 </table>
 <table align="center">
   <tr>
-    <td align="center"><img src="docs/assets/screens/capture-landscape-photo.jpg" alt="Held sideways: photo" width="400"><br><sub>Held sideways: one panel beside the picture</sub></td>
+    <td align="center"><img src="docs/assets/screens/capture-landscape-photo.jpg" alt="Held sideways: photo" width="400"><br><sub>Held sideways with the side panel (Keep the bottom layout in landscape off)</sub></td>
     <td align="center"><img src="docs/assets/screens/capture-landscape-video.jpg" alt="Held sideways: Open Gate video" width="400"><br><sub>Open Gate video: time code and time left</sub></td>
   </tr>
   <tr>
@@ -144,7 +144,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   lenses or move only the tele's optics). Without USB permission the shutter and lever work as keys.
 - **Leitzphone ring:** the ring around the camera of the 17 Ultra Leitzphone zooms like the stock camera, focuses
   manually or sets EV, shutter, ISO or the tele's optics (Settings > Viewfinder & controls > Focus ring, only on
-  phones that have it), with speed and direction settings. The ring's reading comes from the fork author's Tele
+  phones that have it), with speed and direction settings (reversed by default). The ring's reading comes from the fork author's Tele
   Zoom (utalpt/x17u-telezoom). Asked for by Psychofedex.
 - Each lens can keep its own frame count, look, tone and film.
 - **Tap focus holds for** (Settings > Photo > Capture): 2, 4, 6, 10, 20 or 30 s, or until the next tap, before
@@ -187,8 +187,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   film sheet. PHOTO / VIDEO is a capsule.
 - **Capture screen, values under the picture and a panel beside it held sideways:** in portrait the exposure
   values are labelled tiles under the picture, each opening its value tape in place of the lens row, and FILM, LOOK
-  and WB open in the room of those tiles and the lens row; held sideways the controls form one panel beside the
-  picture, laid out upright for either side, with the sheets over the picture, a camera switch on the lens row and,
+  and WB open in the room of those tiles and the lens row; held sideways the controls stay under the picture
+  with their labels turned (Settings > Viewfinder & controls > Keep the bottom layout in landscape, on by default;
+  asked for by KavasCr on Telegram), or, with that off, form one panel beside the picture, laid out upright for either side, with the sheets over the picture, a camera switch on the lens row and,
   in Open Gate video, a large time code with the recording time left; the controls stay while recording Open Gate;
   the video codec (HEVC / APV / RAW) at a tap in the top bar; an optional double tap on the lens in use for its next
   variant; a zoom chip counted from the 1x like the stock camera; three surfaces (Settings > Control Style > Surfaces: Matte dark, Matte, Glass). `debug.rawr.ui_values_below

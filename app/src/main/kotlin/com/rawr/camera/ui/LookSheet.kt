@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,7 +50,13 @@ internal object PanelPlace {
     var lensRowPx by mutableStateOf(0)
     /** U6: inside the panel beside the picture (phone held sideways, about 216 dp across): the narrow arrangement. */
     var sideways by mutableStateOf(false)
+    /** Rawr 17U fork: held sideways with "Keep the bottom layout in landscape": the controls stay below, labels turn. */
+    var keptLandscape by mutableStateOf(false)
 }
+
+/** Rawr 17U fork: turns a control's content upright when the bottom layout is kept held sideways (PanelPlace). */
+internal fun Modifier.uprightWhenKept(): Modifier =
+    if (PanelPlace.keptLandscape) graphicsLayer { rotationZ = DeviceLandscapeSide.turnDegrees } else this
 
 internal object LookSheetState {
     var open by mutableStateOf(false)
@@ -118,7 +125,7 @@ internal fun LookSheetButton(modifier: Modifier = Modifier) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp).uprightWhenKept()
         ) {
             Icon(Icons.Outlined.Tune, contentDescription = null, tint = contentColor, modifier = Modifier.size(16.dp))
             LookButtonLine(top, contentColor)

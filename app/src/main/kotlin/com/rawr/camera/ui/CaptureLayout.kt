@@ -126,14 +126,22 @@ internal fun PhysicalCaptureLayout(
         // Rawr 17U fork: with the values under the picture, the readout row above it goes (its figures repeat the
         // exposure row's) and that height, plus the slack under the mode strip, holds the exposure row instead.
         val valuesBelow = compactControls && ValuesBelowPicture.enabled
+        // Rawr 17U fork: "Keep the bottom layout in landscape" (LandscapeLayoutSettings, asked for by KavasCr) keeps
+        // the portrait arrangement held sideways, with only the labels turned: no panel beside the picture.
+        val layoutContext = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.runtime.remember { com.rawr.camera.settings.model.LandscapeLayoutSettings.load(layoutContext) }
+        val keepBottom = com.rawr.camera.settings.model.LandscapeLayoutSettings.keepBottomLayout
+        // U5: an open FILM / LOOK sheet takes the tiles' and the lens row's room.
+        val landscapePanel = valuesBelow && !keepBottom &&
+            state.orientation == com.rawr.camera.model.Orientation.Landscape
         androidx.compose.runtime.SideEffect {
             PanelPlace.below = valuesBelow
-            PanelPlace.sideways = valuesBelow && state.orientation == com.rawr.camera.model.Orientation.Landscape
+            PanelPlace.sideways = landscapePanel
+            PanelPlace.keptLandscape = valuesBelow && keepBottom &&
+                state.orientation == com.rawr.camera.model.Orientation.Landscape
         }
-        // U5: an open FILM / LOOK sheet takes the tiles' and the lens row's room.
-        val landscapePanel = valuesBelow && state.orientation == com.rawr.camera.model.Orientation.Landscape
         val panelOpen = valuesBelow && !landscapePanel && !cleanRecording && (LookSheetState.open ||
-            (state.whiteBalancePanelOpen && state.orientation != com.rawr.camera.model.Orientation.Landscape))
+            (state.whiteBalancePanelOpen && (keepBottom || state.orientation != com.rawr.camera.model.Orientation.Landscape)))
         val sheetOverPicture = landscapePanel && !cleanRecording &&
             (LookSheetState.open || state.whiteBalancePanelOpen)
         val panelExtra = if (panelOpen) with(androidx.compose.ui.platform.LocalDensity.current) { PanelPlace.lensRowPx.toDp() } else 0.dp

@@ -93,6 +93,17 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 testTag = SettingsTestTags.row("DisplayControls", "lens_double_tap")
             ) { com.rawr.camera.settings.model.LensDoubleTapSettings.update(it) }
             SettingDivider()
+            // Rawr 17U fork: held sideways, keep the portrait arrangement and turn only the labels (KavasCr's request).
+            val landscapeContext = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.runtime.remember { com.rawr.camera.settings.model.LandscapeLayoutSettings.load(landscapeContext) }
+            SettingsSwitchRow(
+                title = "Keep the bottom layout in landscape",
+                checked = com.rawr.camera.settings.model.LandscapeLayoutSettings.keepBottomLayout,
+                supportingText = "Held sideways, the controls stay under the picture as in portrait and only their " +
+                    "labels turn. Off: they move to a panel beside the picture.",
+                testTag = SettingsTestTags.row("DisplayControls", "landscape_keep_bottom")
+            ) { com.rawr.camera.settings.model.LandscapeLayoutSettings.update(it) }
+            SettingDivider()
             // Rawr 17U fork: the Xiaomi Photography Kit grip's controls (read over USB), while a grip is attached (as
             // the shortcut on the settings home).
             val gripContext = androidx.compose.ui.platform.LocalContext.current

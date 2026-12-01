@@ -30,7 +30,7 @@ object LeitzRing {
     private const val PREFS = "rawr_leitz_ring"
     private val useState = mutableStateOf(Use.Zoom)
     private val speedState = mutableStateOf(Speed.Normal)
-    private val reverseState = mutableStateOf(false)
+    private val reverseState = mutableStateOf(true)
 
     val use: Use get() = useState.value
     val speed: Speed get() = speedState.value
@@ -40,7 +40,7 @@ object LeitzRing {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         useState.value = Use.entries.firstOrNull { it.name == p.getString("use", null) } ?: Use.Zoom
         speedState.value = Speed.entries.firstOrNull { it.name == p.getString("speed", null) } ?: Speed.Normal
-        reverseState.value = p.getBoolean("reverse", false)
+        reverseState.value = p.getBoolean("reverse", true)  // Rawr 17U fork: on by default (Paulo)
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

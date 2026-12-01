@@ -179,8 +179,8 @@ private fun CompactStripStack(
         }
         // Rawr 17U fork, U5: with the values under the picture an open sheet takes the tiles' room (PanelPlace).
         // The portrait WB strip too: in the same room, in place of the tiles.
-        val wbBelow = PanelPlace.below && state.whiteBalancePanelOpen &&
-            state.orientation != com.rawr.camera.model.Orientation.Landscape
+        // Held sideways it moves to the panel beside the picture, unless the bottom layout is kept there.
+        val wbBelow = PanelPlace.below && state.whiteBalancePanelOpen && !PanelPlace.sideways
         val panelBelow = (PanelPlace.below && LookSheetState.open && quick.showLook) || wbBelow
         if (wbBelow) WhiteBalanceSheet(state, dispatch, Modifier.fillMaxWidth().padding(bottom = CaptureDimens.ControlGap))
         LaunchedEffect(panelBelow) { if (panelBelow) SliderBar.close() }

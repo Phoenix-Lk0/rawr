@@ -26,6 +26,19 @@ first and moves to `xiaomi-17u` once verified.
 - Tried and left out: Ed's separate photo session (#136, his suggestion), on the NDK and on Java Camera2 with the
   use case and operating mode; the 15 Ultra's HAL refuses a session holding only the 8160x6144 output.
 
+### Held sideways: the bottom layout kept (asked for by KavasCr on Telegram)
+
+- **Settings > Viewfinder & controls > Keep the bottom layout in landscape** (on by default): held sideways, the
+  controls stay under the picture as in portrait and their labels turn (exposure tiles, lens buttons, REXTURE,
+  FILM, the look button, the top bar); a long value such as the WB's takes two lines. FILM / LOOK and WB open under
+  the picture as in portrait. Off: the panel beside the picture, as before. PHOTO / VIDEO and the small readout
+  line under the controls stay upright. Checked on the Xiaomi 17 Ultra, held to either side, photo and video.
+
+### Leitzphone ring
+
+- **Reverse the ring** (Settings > Viewfinder & controls > Focus ring) is now on by default. A choice already saved
+  stays as it was.
+
 ## 0.5.1-17u.22
 
 Ed's main up to #170 (chroma lowlight, merged with the LOFIC noise model), a 50 MP tele with a light viewfinder
