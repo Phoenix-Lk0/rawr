@@ -28,6 +28,12 @@ up and starts from the focal length in use (4.3x at 100 mm). Front lenses show t
 Checked on the 17U: changing EV, ISO, shutter, white balance or manual focus while recording changes the video from
 that moment. LOOK and FILM stay as they were when recording started.
 
+### Language: Russian polished by @Vete71ROK
+
+- Russian: the community translation by @Vete71ROK (Telegram) rewords 84 texts of the machine-made one so they read
+  more naturally (among them FILM, PARAMS, LOOK and MONITORING now in Russian). Texts left empty in the file stay as
+  they were.
+
 ## 0.5.1-17u.20
 
 The capture screen redesign (portrait, held sideways, recording), the LOFIC lens's own exposure and multi-frame
