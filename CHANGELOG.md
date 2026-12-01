@@ -4,7 +4,11 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
-## Unreleased (on the `debug` build, not in a release yet)
+## 0.5.1-17u.22
+
+Ed's main up to #170 (chroma lowlight, merged with the LOFIC noise model), a 50 MP tele with a light viewfinder
+on the 15 Ultra (asked for by 柴芜, in testing), the newer texts translated, and a fresh install starting on the main
+camera. Checked on the Xiaomi 17 Ultra and the Xiaomi 15 Ultra.
 
 ### Xiaomi 15 Ultra: tele at 50 MP with a light viewfinder (in testing)
 
@@ -30,6 +34,9 @@ first and moves to `xiaomi-17u` once verified.
 - **95mm 50>25**: the same lens with the photo resampled to 25 MP (5768x4344), as the 17 Ultra's 1x 50>25. Tested
   on the 15 Ultra. No 200 MP on the 15 Ultra's tele this way: asking the sensor's 16320x12288 mode on the still
   ends in a camera error, so there is no 200>50 or 200>25 there.
+
+### First start and notices
+
 - A first start (fresh install) opens on the main camera, the 1x or 23mm, instead of the profile's first lens,
   the ultra-wide. Once a lens was used, Rawr still starts on the last one.
 - The "Camera frames use the CPU copy path" notice shows once per install instead of at every start (on the 15

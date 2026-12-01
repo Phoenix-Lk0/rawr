@@ -110,6 +110,8 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   auto WB). From apos-fandango's Rawr X14U (5d963407).
 
 **Lenses and controls**
+- A fresh install starts on the main camera (1x / 23mm), not the profile's first lens; afterwards Rawr starts on
+  the last lens used.
 - One lens button per focal length (0.6x, 1x, tele) with a
   variant picker: `Normal`, `50MP`, `200>50` / `200>25` / `200 SF`, `ISZ` (in-sensor zoom) and the dual-gain
   readouts `DCG`, `DSG`, `DAG` (14-bit, with a per-lens ISO cap).
@@ -232,7 +234,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   Vete71ROK on Telegram), following the phone or chosen in Settings >
   System > Language, with **Export / Import language file** (JSON, English as
   the key) to correct a translation or add a language without a new build. The list of texts is generated
-  from the sources at build time.
+  from the sources at build time. The newer texts (136 since the first translations) are translated too.
 
 **Video**
 - **RAW video (testing)** (Settings > Video > Codec: RAW): the sensor's RAW frames, losslessly compressed (lossless
