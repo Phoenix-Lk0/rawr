@@ -4,6 +4,16 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
+## Unreleased (on the `debug` build, not in a release yet)
+
+### Language: the newer texts translated
+
+- 136 texts added since the translations were made (Photography Kit and Leitzphone ring settings, double tap,
+  surfaces, RAW and APV video, HDR+ Bracketed, voice shutter, watch remote, backup, version and licences, among
+  others) are now translated in all ten bundled languages, machine-made like the base translations (Turkish and
+  Bengali keep their community texts; only what they lacked was added). Corrections welcome through Export / Import
+  language file.
+
 ## 0.5.1-17u.21
 
 A small update: the lens variant double tap no longer lost, the zoom chip counted from the 1x (asked for by rayfon, who also asked for the grip zoom), the Russian
