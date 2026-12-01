@@ -1653,5 +1653,7 @@
  "Switch Photo / Video": "Перемкнути Фото / Відео",
  "Focus": "Фокус",
  "Manual focus": "Ручний фокус",
- "Fine": "Точно"
+ "Fine": "Точно",
+ "Shutter as an angle": "Затвор як кут",
+ "In video the shutter reads as an angle (180° is half the frame time) instead of a speed (1/48 at 24 fps). The choices are the same.": "У відео затвор показується як кут (180° — половина тривалості кадру) замість витримки (1/48 при 24 fps). Варіанти ті самі."
 }

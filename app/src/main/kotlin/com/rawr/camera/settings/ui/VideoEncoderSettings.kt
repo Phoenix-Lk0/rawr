@@ -150,6 +150,7 @@ internal fun VideoEncoderSettings(state: SettingsUiState, dispatch: SettingsDisp
             }
         }
         RecordingDndGroup()
+        ShutterReadoutGroup()
         StabilisationGroup()
         SettingsGroup(
             title = "Motion data",
@@ -219,6 +220,22 @@ internal fun VideoEncoderSettings(state: SettingsUiState, dispatch: SettingsDisp
                 }
             }
         }
+    }
+}
+
+/** Rawr 17U fork: the video shutter read as a speed (default) or as an angle (itzdfplayer's request). */
+@Composable
+private fun ShutterReadoutGroup() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember { com.rawr.camera.settings.model.VideoShutterDisplaySettings.load(context) }
+    SettingsGroup(title = "Shutter") {
+        SettingsSwitchRow(
+            title = "Shutter as an angle",
+            checked = com.rawr.camera.settings.model.VideoShutterDisplaySettings.showAngle,
+            supportingText = "In video the shutter reads as an angle (180° is half the frame time) instead of a " +
+                "speed (1/48 at 24 fps). The choices are the same.",
+            testTag = SettingsTestTags.row("VideoEncoder", "shutter_angle")
+        ) { com.rawr.camera.settings.model.VideoShutterDisplaySettings.update(it) }
     }
 }
 

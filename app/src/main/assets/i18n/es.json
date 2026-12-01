@@ -1653,5 +1653,7 @@
  "Switch Photo / Video": "Alternar Foto / Vídeo",
  "Focus": "Enfoque",
  "Manual focus": "Enfoque manual",
- "Fine": "Fino"
+ "Fine": "Fino",
+ "Shutter as an angle": "Obturador como ángulo",
+ "In video the shutter reads as an angle (180° is half the frame time) instead of a speed (1/48 at 24 fps). The choices are the same.": "En vídeo, el obturador se muestra como ángulo (180° es la mitad del tiempo de cada fotograma) en lugar de velocidad (1/48 a 24 fps). Las opciones son las mismas."
 }

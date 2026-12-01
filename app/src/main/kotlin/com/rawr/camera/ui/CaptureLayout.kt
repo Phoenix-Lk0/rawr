@@ -130,6 +130,7 @@ internal fun PhysicalCaptureLayout(
         // the portrait arrangement held sideways, with only the labels turned: no panel beside the picture.
         val layoutContext = androidx.compose.ui.platform.LocalContext.current
         androidx.compose.runtime.remember { com.rawr.camera.settings.model.LandscapeLayoutSettings.load(layoutContext) }
+        androidx.compose.runtime.remember { com.rawr.camera.settings.model.VideoShutterDisplaySettings.load(layoutContext) }
         val keepBottom = com.rawr.camera.settings.model.LandscapeLayoutSettings.keepBottomLayout
         // U5: an open FILM / LOOK sheet takes the tiles' and the lens row's room.
         val landscapePanel = valuesBelow && !keepBottom &&

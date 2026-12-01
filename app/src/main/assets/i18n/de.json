@@ -1653,5 +1653,7 @@
  "Switch Photo / Video": "Foto / Video wechseln",
  "Focus": "Fokus",
  "Manual focus": "Manueller Fokus",
- "Fine": "Fein"
+ "Fine": "Fein",
+ "Shutter as an angle": "Verschluss als Winkel",
+ "In video the shutter reads as an angle (180° is half the frame time) instead of a speed (1/48 at 24 fps). The choices are the same.": "Im Video wird der Verschluss als Winkel angezeigt (180° ist die halbe Bilddauer) statt als Zeit (1/48 bei 24 fps). Die Auswahl bleibt gleich."
 }

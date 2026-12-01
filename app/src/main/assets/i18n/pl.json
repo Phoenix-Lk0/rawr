@@ -1653,5 +1653,7 @@
  "Switch Photo / Video": "Przełącz Zdjęcie / Wideo",
  "Focus": "Ostrość",
  "Manual focus": "Ręczna ostrość",
- "Fine": "Dokładnie"
+ "Fine": "Dokładnie",
+ "Shutter as an angle": "Migawka jako kąt",
+ "In video the shutter reads as an angle (180° is half the frame time) instead of a speed (1/48 at 24 fps). The choices are the same.": "W wideo migawka jest pokazywana jako kąt (180° to połowa czasu klatki) zamiast czasu (1/48 przy 24 fps). Wybór pozostaje ten sam."
 }

@@ -2033,5 +2033,7 @@
  "Switch Photo / Video": "Fotoğraf / Video geçişi",
  "Focus": "Odak",
  "Manual focus": "Manuel odak",
- "Fine": "İnce"
+ "Fine": "İnce",
+ "Shutter as an angle": "Deklanşör açı olarak",
+ "In video the shutter reads as an angle (180° is half the frame time) instead of a speed (1/48 at 24 fps). The choices are the same.": "Videoda deklanşör, hız yerine (24 fps'de 1/48) açı olarak gösterilir (180°, kare süresinin yarısıdır). Seçenekler aynıdır."
 }

@@ -63,7 +63,7 @@ internal object SliderBar {
     var index by mutableIntStateOf(0)
     var touchSeq by mutableIntStateOf(0)
         private set
-    var dragging = false
+    var dragging by mutableStateOf(false)
     /** Rawr 17U fork, regrouped capture screen: the bar opens in place of the lens row (CaptureControls), not over the picture. */
     var inControls by mutableStateOf(false)
 
@@ -149,6 +149,7 @@ private fun SliderRuler(spec: SliderBarSpec, modifier: Modifier, compact: Boolea
     val labelEvery = if (spec.labels.size <= 16) 1 else if (spec.labels.size <= 40) 3 else 5
     val accent = CaptureColors.Accent
     val labelStyle = TextStyle(color = Color.White.copy(alpha = .55f), fontSize = 9.sp, fontFamily = CaptureMono)
+    val compactCurrentStyle = TextStyle(color = CaptureColors.Accent, fontSize = 11.sp, fontFamily = CaptureMono, fontWeight = FontWeight.Bold)
     val currentStyle = TextStyle(color = accent, fontSize = 13.sp, fontFamily = CaptureMono, fontWeight = FontWeight.Bold)
     BoxWithConstraints(
         modifier.pointerInput(spec.tag) {
@@ -195,15 +196,22 @@ private fun SliderRuler(spec: SliderBarSpec, modifier: Modifier, compact: Boolea
             val baseY = size.height * (if (compact) .52f else .70f)
             val index = SliderBar.index
             val range = (size.width / spacingPx / 2f).toInt() + 2
+            // Rawr 17U fork: labels wider than the tick spacing (the video shutter's 1/x speeds) would run into each
+            // other: every n-th tick is labelled instead, n set by the widest label, so the labels stay put on a scroll.
+            val widest = if (spec.majors != null) 0f
+                else spec.labels.maxOfOrNull { measurer.measure(it, labelStyle).size.width.toFloat() } ?: 0f
+            val fitEvery = kotlin.math.ceil((widest + 6.dp.toPx()) / spacingPx).toInt().coerceAtLeast(1)
+            val every = maxOf(labelEvery, fitEvery)
             for (k in -range..range) {
                 val i = index + k
                 if (i !in spec.labels.indices) continue
                 val x = cx + k * spacingPx + dragPx
                 if (x < 0f || x > size.width) continue
-                val major = spec.majors?.contains(i) ?: (i % labelEvery == 0)
+                val major = spec.majors?.contains(i) ?: (i % every == 0)
                 val tickTop = baseY - if (major) 10.dp.toPx() else 5.dp.toPx()
                 drawLine(Color.White.copy(alpha = if (k == 0) 0f else .45f), Offset(x, tickTop), Offset(x, baseY), 1.5f)
-                if (major && k != 0 && abs(k) * spacingPx > 26.dp.toPx()) {
+                // Rawr 17U fork: in place of the lens row no value is drawn over the index, so its neighbours keep their labels.
+                if (major && k != 0 && (compact || abs(k) * spacingPx > 26.dp.toPx())) {
                     val layout = measurer.measure(spec.labels[i], labelStyle)
                     drawText(layout, topLeft = Offset(x - layout.size.width / 2f, baseY + 3.dp.toPx()))
                 }
@@ -220,6 +228,10 @@ private fun SliderRuler(spec: SliderBarSpec, modifier: Modifier, compact: Boolea
             if (!compact && index in spec.labels.indices) {
                 val current = measurer.measure(spec.labels[index], currentStyle)
                 drawText(current, topLeft = Offset(cx - current.size.width / 2f, baseY - 20.dp.toPx() - current.size.height))
+            } else if (compact && SliderBar.dragging && index in spec.labels.indices) {
+                // Rawr 17U fork: in place of the lens row the value under the index shows while the finger moves it.
+                val current = measurer.measure(spec.labels[index], compactCurrentStyle)
+                drawText(current, topLeft = Offset(cx - current.size.width / 2f, baseY + 3.dp.toPx()))
             }
         }
     }

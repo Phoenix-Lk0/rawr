@@ -1653,5 +1653,7 @@
  "Switch Photo / Video": "Alterna Foto / Video",
  "Focus": "Messa a fuoco",
  "Manual focus": "Messa a fuoco manuale",
- "Fine": "Fine"
+ "Fine": "Fine",
+ "Shutter as an angle": "Otturatore come angolo",
+ "In video the shutter reads as an angle (180° is half the frame time) instead of a speed (1/48 at 24 fps). The choices are the same.": "In video l'otturatore si legge come angolo (180° è metà del tempo di un fotogramma) invece che come tempo (1/48 a 24 fps). Le scelte sono le stesse."
 }

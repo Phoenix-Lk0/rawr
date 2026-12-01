@@ -2033,5 +2033,7 @@
  "Switch Photo / Video": "ফটো / ভিডিও বদলান",
  "Focus": "ফোকাস",
  "Manual focus": "ম্যানুয়াল ফোকাস",
- "Fine": "সূক্ষ্ম"
+ "Fine": "সূক্ষ্ম",
+ "Shutter as an angle": "শাটার কোণ হিসেবে",
+ "In video the shutter reads as an angle (180° is half the frame time) instead of a speed (1/48 at 24 fps). The choices are the same.": "ভিডিওতে শাটার গতির বদলে (24 fps-এ 1/48) কোণ হিসেবে দেখায় (180° মানে ফ্রেম সময়ের অর্ধেক)। বিকল্পগুলো একই থাকে।"
 }
