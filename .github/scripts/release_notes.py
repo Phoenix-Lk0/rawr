@@ -31,7 +31,14 @@ def read_section(match):
 
 
 _, section = read_section(lambda h: h == name or h.startswith(name + " "))
-if not section and name == "Unreleased":
+if section and name == "Unreleased":
+    # new since the last release: say what the debug build sits on, with that release's page for the rest
+    latest, _ = read_section(lambda h: h != "Unreleased" and not h.startswith("Unreleased "))
+    if latest:
+        while section and not section[-1].strip(): section.pop()
+        section = section + ["", f"Also in this build: everything in {latest} "
+                             f"(https://github.com/utalpt/rawr/releases/tag/v{latest})."]
+elif not section and name == "Unreleased":
     # nothing new since the last release: the debug build is that release, say so and carry its notes
     latest, section = read_section(lambda h: True)
     if latest:
