@@ -294,9 +294,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   4096x2560. From Alessio's lens profile, tested by him on his 15 Ultra.
 - A **95mm 50MP HR** lens (asked for by 柴芜 on Telegram): the tele's 50 MP through a separate photo output,
   with the light binned 4080x3072 viewfinder at 30 fps instead of the full 8160x6144 one of the 95mm 50MP
-  (High-res live). Each photo stops the viewfinder for about a second while the sensor switches mode. The use
-  case and companion come from an Unspektrawesome lens profile (by way of the 17 Ultra's 50 MP), the lens shape
-  from the 17 Ultra's Tele 200 SF, `current_mode` 1 from Ed's 95mm 50MP (#143). Tested on a 15 Ultra.
+  (High-res live). Each photo stops the viewfinder for about a second while the sensor switches mode. The stream
+  use case and buffer usage come from an Unspektrawesome lens profile (by way of the 17 Ultra's 50 MP), the lens
+  shape and its companion from the 17 Ultra's Tele 200 SF, `current_mode` 1 from Ed's 95mm 50MP (#143). Tested on a 15 Ultra.
 - A **95mm 50>25** lens: the same, resampled to 25 MP. (No 200 MP on the 15 Ultra's tele: its 16320x12288 mode
   on the still ends in a camera error.)
 

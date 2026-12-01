@@ -14,10 +14,11 @@ first and moves to `xiaomi-17u` once verified.
   second output: it asks for the 16320x12288 size, and with `current_mode` 1 on the still the camera returns its
   remosaiced 8160x6144 frame in the corner of that buffer, which Rawr keeps. Each photo stops the viewfinder for
   about a second while the sensor switches mode and back.
-  - Where it comes from: the stream use case 0x80103, the companion and the buffer usage were read from an
+  - Where it comes from: the stream use case 0x80103 and the photo buffer usage (0x100003) were read from an
     Unspektrawesome lens profile (Main 23mm 50MP 30 FPS) and first used for the 17 Ultra's 50 MP
-    (docs/xiaomi-17u-50mp.md); the lens shape (16320x12288 RAW10 photo, private companion, operating mode
-    0x9004) is the 17 Ultra's Tele 200 SF; `current_mode` 1 comes from Ed's 95mm 50MP in the same profile (#143).
+    (docs/xiaomi-17u-50mp.md); the lens shape (16320x12288 RAW10 photo, private 1440x1080 companion, operating
+    mode 0x9004) is the 17 Ultra's Tele 200 SF; `current_mode` 1 comes from Ed's 95mm 50MP in the same profile
+    (#143).
   - Tested on a 15 Ultra (25010PN30G): the tele's full field of view at 8160x6144, Bayer colours, repeated
     photos and lens switches. Without `current_mode` the corner stays quad-Bayer (purple); an 8160x6144 photo
     output fails every still.
@@ -29,6 +30,8 @@ first and moves to `xiaomi-17u` once verified.
 - **95mm 50>25**: the same lens with the photo resampled to 25 MP (5768x4344), as the 17 Ultra's 1x 50>25. Tested
   on the 15 Ultra. No 200 MP on the 15 Ultra's tele this way: asking the sensor's 16320x12288 mode on the still
   ends in a camera error, so there is no 200>50 or 200>25 there.
+- A first start (fresh install) opens on the main camera, the 1x or 23mm, instead of the profile's first lens,
+  the ultra-wide. Once a lens was used, Rawr still starts on the last one.
 - The "Camera frames use the CPU copy path" notice shows once per install instead of at every start (on the 15
   Ultra every RAW10 lens takes that path).
 

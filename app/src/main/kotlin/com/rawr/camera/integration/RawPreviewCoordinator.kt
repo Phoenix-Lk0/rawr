@@ -290,6 +290,20 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
     /** Semantic UI lens ID only; camera-ID/geometry mapping is native-owned. */
     fun selectLens(lensId: String) = postNative { native.selectLens(nativeHandle, lensId) }
 
+    /**
+     * Rawr 17U fork: the main camera's lens (named "1x ..." or "23mm ..."), for a first start with no lens used
+     * yet; the profiles start on their first lens, the ultra-wide (Paulo: the 15 Ultra opened on the 14mm).
+     */
+    fun mainLensId(lenses: List<LensProfile>?): String? {
+        val ids = lenses?.filter { it.enabled }?.map { it.name }
+            ?: runCatching {
+                val array = org.json.JSONObject(native.builtInCameraProfile()).getJSONArray("lenses")
+                (0 until array.length()).map { array.getJSONObject(it).getString("id") }
+            }.getOrNull()
+            ?: return null
+        return ids.firstOrNull { MAIN_LENS.containsMatchIn(it) }
+    }
+
     /** Enabled lenses in order; null restores the device's built-in lenses. */
     fun setLensProfiles(lenses: List<LensProfile>?) {
         val json = lenses?.let { LensProfileCodec.encode(it, enabledOnly = true, dcpDir = dcpDir) }
@@ -881,3 +895,5 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
         const val FILM_LIVE_UPDATE_MS = 16L
     }
 }
+
+private val MAIN_LENS = Regex("^(1x|23mm)(\\b|$)", RegexOption.IGNORE_CASE)

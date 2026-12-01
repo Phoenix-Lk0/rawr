@@ -60,7 +60,10 @@ internal class CaptureSettingsSync(
         // Start on the last used lens. Startup only: later values come from
         // the user's own switches, and replaying one could undo a newer switch.
         // Native falls back to the first lens if this one left the profile.
-        syncStream(values.map { it.lastLensId }.take(1)) { id -> id?.let(previewCoordinator::selectLens) }
+        // Rawr 17U fork: with no lens used yet, the main camera (1x / 23mm), not the profile's first lens.
+        syncStream(values.map { it.lastLensId to it.lensProfiles }.take(1)) { (id, profiles) ->
+            (id ?: previewCoordinator.mainLensId(profiles))?.let(previewCoordinator::selectLens)
+        }
         // Auto follows the flicker sensor when the phone has one (see antibandingModeFor).
         syncStream(
             combine(values.map { it.antiFlicker }.distinctUntilChanged(), sensedFlicker) { setting, flicker ->
