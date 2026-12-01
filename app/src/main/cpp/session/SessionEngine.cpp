@@ -10,7 +10,9 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <limits>
 #include <future>
 #include <optional>
 #include <sstream>
@@ -29,6 +31,7 @@
 #include "geometry/LensDistortion.h"
 #include "capture/FullSizeFallbacks.h"
 #include "capture/BurstLimits.h"
+#include "capture/multiframe/FullSizeBaseFrame.h"
 #include "imaging/BinnedCorner.h"
 #include "imaging/CfaRemosaic.h"
 #include "imaging/CfaRemosaicFast.h"
@@ -804,6 +807,10 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
     // The plain path alternates two buffers: frame N is copied and remosaiced while frame N-1 is still being written
     // to the journal. The writes are declared after the buffers, so they are waited for before the buffers go.
     std::array<std::vector<uint8_t>, 2> packedBuffers;
+    // Bayer sharpness of each kept frame (multiframe::bayerSharpness) for the base choice, written by the journal
+    // write that reads the same buffer; NaN when not measured (reduced bursts, frames past the base window). Sized
+    // up front and declared before the writes, which may still fill it until they are waited for.
+    std::vector<float> sharpness(count, std::numeric_limits<float>::quiet_NaN());
     std::array<std::future<void>, 2> journalWrites;
     size_t writeSeq = 0;  // journal writes launched; slot = writeSeq & 1
     // A second buffer costs one more frame of RAM: only frames up to 128 MiB (a 50 MP RAW16 is 100 MB) overlap. A
@@ -1045,16 +1052,32 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
                                   capture::remosaicQualityName(capture::photoRemosaicQuality(*context)), onGpu ? 1 : 0);
             }
         }
+        // Only frames that can be the base are scored (FullSizeBaseFrame.h): those within the window of the first.
+        const auto& black = frames.back().metadata.blackLevelPhysicalRggb;
+        const float blackMean = 0.25f * (black[0] + black[1] + black[2] + black[3]);
+        const size_t kept = frames.size() - 1;  // this frame's index among the kept frames (later drops are newer)
+        const bool scored = kept < sharpness.size() &&
+                            static_cast<int64_t>(frames.back().metadata.timestampNs) -
+                                    static_cast<int64_t>(frames.front().metadata.timestampNs) <=
+                                capture::multiframe::kFullSizeBaseWindowNs;
+        const auto score = [&sharpness, &packed, width, height, blackMean, tag, kept] {
+            diagnostics::CaptureStageTimer sharpnessTiming("fullres_sharpness", tag, static_cast<uint32_t>(kept + 1));
+            sharpness[kept] = capture::multiframe::bayerSharpness(reinterpret_cast<const uint16_t*>(packed.data()),
+                                                                  width, height, blackMean);
+        };
         // The journal takes frames in order: the previous write finishes first, then this one runs beside the next
-        // frame's copy and remosaic.
+        // frame's copy and remosaic. The score reads the same buffer on the same thread, off the burst's path.
         if (overlapWrites) {
             waitWrite((writeSeq + 1u) & 1u);
-            journalWrites[writeSeq & 1u] = std::async(std::launch::async, [&journal, &packed, tag, frame = index + 1] {
-                diagnostics::CaptureStageTimer journalTiming("fullres_journal_append", tag, frame);
-                journal->append(packed);
-            });
+            journalWrites[writeSeq & 1u] =
+                std::async(std::launch::async, [&journal, &packed, tag, frame = index + 1, scored, score] {
+                    if (scored) score();
+                    diagnostics::CaptureStageTimer journalTiming("fullres_journal_append", tag, frame);
+                    journal->append(packed);
+                });
             ++writeSeq;
         } else {
+            if (scored) score();
             diagnostics::CaptureStageTimer journalTiming("fullres_journal_append", tag, index + 1);
             journal->append(packed);
         }
@@ -1101,10 +1124,29 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
         pending->colors.push_back(f.color);
     }
     pending->acquiredJournal = std::move(journal);
-    // The first frame is the closest to the press (FrozenBurst::firstFrameBase); the frames are on the CPU, so
-    // there is no GPU sharpness scoring to pick among them.
-    pending->referenceIndex = 0;
-    pending->firstFrameBase = true;
+    // The sharpest frame just after the press is the base (FrozenBurst::pressWindowBase): the first frames are the
+    // closest to the moment, but the press can shake them.
+    std::vector<float> scores;
+    std::vector<int64_t> timestamps;
+    for (size_t i = 0; i < frames.size(); ++i) {
+        scores.push_back(i < sharpness.size() ? sharpness[i] : std::numeric_limits<float>::quiet_NaN());
+        timestamps.push_back(static_cast<int64_t>(frames[i].metadata.timestampNs));
+    }
+    pending->referenceIndex = capture::multiframe::pickFullSizeBase(scores, timestamps);
+    pending->pressWindowBase = true;
+    pending->pressWindowScores = scores;
+    {
+        std::string line = "FULL_SIZE_BASE tag=" + std::to_string(tag) + " base=" +
+                           std::to_string(pending->referenceIndex + 1) + " windowMs=" +
+                           std::to_string(capture::multiframe::kFullSizeBaseWindowNs / 1'000'000) + " frames=";
+        for (size_t i = 0; i < frames.size(); ++i) {
+            char item[48];
+            std::snprintf(item, sizeof item, "%s%zu@%lldms:%.4f", i ? "," : "", i + 1,
+                          static_cast<long long>((timestamps[i] - timestamps[0]) / 1'000'000), scores[i]);
+            line += item;
+        }
+        appendDiagnostic(line);
+    }
     pending->referenceMetadata = pending->metadata[pending->referenceIndex];
     pending->referenceColor = pending->colors[pending->referenceIndex];
     const auto prepared = static_cast<uint32_t>(pending->frames.size());

@@ -46,10 +46,12 @@ struct FrozenBurst {
     std::vector<rawrcam::metadata::FrameMetadataSnapshot> metadata;
     std::vector<rawrcam::color::FrameColorTransform> colors;
     std::uint32_t referenceIndex = 0;
-    // Full-size bursts start after the shutter press (a separate photo session can take ~0.6 s to open), so
-    // their first frame is the one closest to the press and is the base; the middle one would land the moment
-    // about half a burst later still.
-    bool firstFrameBase = false;
+    // Full-size bursts start after the shutter press (a separate photo session can take ~0.6 s to open), so the
+    // base is the sharpest of their first frames (FullSizeBaseFrame.h): the closest to the press without trusting
+    // the first one, which the press can shake. The middle one would land the moment about half a burst later.
+    bool pressWindowBase = false;
+    // Their per-frame Bayer sharpness (NaN: not measured), index-aligned with frames.
+    std::vector<float> pressWindowScores;
     rawrcam::metadata::FrameMetadataSnapshot referenceMetadata{};
     rawrcam::color::FrameColorTransform referenceColor{};
 };

@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <sstream>
 
+#include "capture/multiframe/FullSizeBaseFrame.h"
 #include "encoding/SoftwareName.h"
 
 namespace rawrcam::capture::multiframe {
@@ -87,12 +88,16 @@ std::string buildParametersBlock(const MultiframeTuningView& tuning, const Multi
 
 std::string buildSharpnessSection(MultiframeBaseFrameMode mode, const std::vector<float>& scores,
                                   std::uint32_t referenceIndex, std::uint32_t frameCount, bool pressSelected,
-                                  bool firstFrameBase) {
+                                  bool pressWindowBase) {
     std::ostringstream out;
     out << "\nBase Frame Selection:\n";
-    if (firstFrameBase) {
-        out << "- Mode: first frame (full-size burst, closest to the shutter press)\n"
+    if (pressWindowBase) {
+        out << "- Mode: sharpest just after the shutter press (full-size burst, first "
+            << kFullSizeBaseWindowNs / 1'000'000 << " ms)\n"
             << "- Reference: frame " << (referenceIndex + 1u) << " of " << frameCount << '\n';
+        if (scores.size() == frameCount && referenceIndex < scores.size() && std::isfinite(scores[referenceIndex]) &&
+            scores[referenceIndex] > 0.0f && std::isfinite(scores[0]))
+            out << "- First frame sharpness: " << f3(scores[0] / scores[referenceIndex]) << " (relative to base)\n";
         return out.str();
     }
     if (pressSelected) {

@@ -96,10 +96,12 @@ std::string buildParametersBlock(const MultiframeTuningView& tuning, const Multi
 // Base Frame Selection section: the base frame and the mean sharpness
 // relative to it (per-frame raw scores stay in RZSL). Empty scores (Middle
 // mode) print the middle reference. pressSelected: the base was chosen at the
-// shutter press (Rexture), so the per-burst sharpness list does not apply.
+// shutter press (Rexture), so the per-burst sharpness list does not apply. pressWindowBase: a full-size burst
+// whose base is the sharpest of its first frames (FullSizeBaseFrame.h); `scores` are then that burst's Bayer
+// sharpness scores, and the first frame's is shown relative to the base.
 std::string buildSharpnessSection(MultiframeBaseFrameMode mode, const std::vector<float>& scores,
                                   std::uint32_t referenceIndex, std::uint32_t frameCount, bool pressSelected = false,
-                                  bool firstFrameBase = false);
+                                  bool pressWindowBase = false);
 
 // "Multiframe: T ms" + four stage lines + "Multiframe timings breakdown:"
 // eight detail lines. Shared string for DNG and (via context) JPEG.

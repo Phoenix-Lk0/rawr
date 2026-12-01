@@ -4,6 +4,10 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
+## Unreleased
+
+- Multiframe at full size: the merge base is now the sharpest frame of the first 500 ms instead of the first one, which the shutter press can shake (Ed's #171). The 15 Ultra 95mm 50MP HR and HR Q take the same base.
+
 ## 0.5.1-17u.23
 
 The 15 Ultra's tele at 50 MP now merges (95mm 50MP HR, and HR Q with Rawr's own remosaic, in testing), the

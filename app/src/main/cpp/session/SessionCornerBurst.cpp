@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -17,6 +18,7 @@
 #include "camera/NativeCameraController.h"
 #include "capture/BurstLimits.h"
 #include "capture/FullSizeFallbacks.h"
+#include "capture/multiframe/FullSizeBaseFrame.h"
 #include "capture/BlockRemosaicGpu.h"
 #include "capture/single/StillCfaRemosaic.h"
 #include "capture/persistence/AcquiredRawJournal.h"
@@ -87,6 +89,7 @@ uint32_t SessionEngine::prepareCornerBurst(uint32_t maxFrames) {
         filesDir_, size_t(keptWidth) * keptHeight * sizeof(uint16_t), count);
     // One CPU buffer of the full request: each frame is copied in, its corner moved to the front and appended.
     std::vector<uint8_t> packed;
+    std::vector<float> sharpness;  // Bayer sharpness of the kept frames in the base window (NaN: not scored)
     std::unique_ptr<capture::BlockRemosaicGpu> gpuRemosaic;  // created at the first quad frame
     std::optional<imaging::QuadGainField> gainField;          // quad per-position response, fitted on the first frame
     bool gpuRemosaicTried = false;
@@ -205,6 +208,17 @@ uint32_t SessionEngine::prepareCornerBurst(uint32_t maxFrames) {
                  static_cast<unsigned long long>(tag), index + 1, keptContext->cfaBlock,
                  capture::remosaicQualityName(capture::photoRemosaicQuality(*keptContext)), onGpu ? 1 : 0);
         }
+        // Ed's base choice (#171, FullSizeBaseFrame.h): frames within the window of the first are scored for
+        // sharpness, after the remosaic, on the kept corner. Inline: the corner burst has no overlapped journal write.
+        if (static_cast<int64_t>(frames.back().metadata.timestampNs) -
+                static_cast<int64_t>(frames.front().metadata.timestampNs) <=
+            capture::multiframe::kFullSizeBaseWindowNs) {
+            const auto& black = frames.back().metadata.blackLevelPhysicalRggb;
+            const float blackMean = 0.25f * (black[0] + black[1] + black[2] + black[3]);
+            sharpness.resize(frames.size(), std::numeric_limits<float>::quiet_NaN());
+            sharpness.back() = capture::multiframe::bayerSharpness(reinterpret_cast<const uint16_t*>(packed.data()),
+                                                                   keptWidth, keptHeight, blackMean);
+        }
         journal->append(packed);
         LOGI("CORNER_BURST_FRAME tag=%llu frame=%u ms=%lld", static_cast<unsigned long long>(tag), index + 1,
              static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -242,8 +256,23 @@ uint32_t SessionEngine::prepareCornerBurst(uint32_t maxFrames) {
         pending->colors.push_back(f.color);
     }
     pending->acquiredJournal = std::move(journal);
-    pending->referenceIndex = 0;
-    pending->firstFrameBase = true;
+    // The sharpest frame just after the press is the base, as in Ed's burst (#171).
+    std::vector<float> scores;
+    std::vector<int64_t> timestamps;
+    for (size_t i = 0; i < frames.size(); ++i) {
+        scores.push_back(i < sharpness.size() ? sharpness[i] : std::numeric_limits<float>::quiet_NaN());
+        timestamps.push_back(static_cast<int64_t>(frames[i].metadata.timestampNs));
+    }
+    pending->referenceIndex = capture::multiframe::pickFullSizeBase(scores, timestamps);
+    pending->pressWindowBase = true;
+    pending->pressWindowScores = scores;
+    {
+        std::string line = "CORNER_BURST_BASE tag=" + std::to_string(tag) + " base=" +
+                           std::to_string(pending->referenceIndex + 1) + " frames=";
+        for (size_t i = 0; i < frames.size(); ++i)
+            line += (i ? "," : "") + std::to_string(i + 1) + ":" + std::to_string(scores[i]);
+        appendDiagnostic(line);
+    }
     pending->referenceMetadata = pending->metadata[pending->referenceIndex];
     pending->referenceColor = pending->colors[pending->referenceIndex];
     const auto prepared = static_cast<uint32_t>(pending->frames.size());
