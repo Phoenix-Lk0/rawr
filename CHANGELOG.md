@@ -4,6 +4,23 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
+## Unreleased (on the `debug` build, not in a release yet)
+
+### Lens variant double tap: no longer lost at times
+
+The double tap on the lens in use (Settings > Viewfinder & controls > Double tap for the next variant) sometimes
+opened the variants instead of stepping to the next one, more often in 16:9 (reported by iG0Lka on a Find X9 Ultra,
+seen on the 17U too): the button's own double-tap detection was lost whenever the button was rebuilt between the two
+taps. The lens bar now times the taps itself (300 ms) and opens the variants once no second tap came. A double tap
+that switches to another lens only switches (it no longer opens that lens's variants), and with the variants open a
+double tap on the lens button still steps to the next one; a single tap there closes them. Checked on the 17U (16:9
+and Full, the 0.6 and the front variants); not yet on a Find X9 Ultra.
+
+### Exposure, white balance and focus while recording
+
+Checked on the 17U: changing EV, ISO, shutter, white balance or manual focus while recording changes the video from
+that moment. LOOK and FILM stay as they were when recording started.
+
 ## 0.5.1-17u.20
 
 The capture screen redesign (portrait, held sideways, recording), the LOFIC lens's own exposure and multi-frame

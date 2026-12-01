@@ -54,6 +54,7 @@ import com.rawr.camera.architecture.SelectLens
 import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.LensCapability
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** "3.2x 50MP": the zoom on top, the rest below. */
 internal fun splitLensName(displayName: String): Pair<String, String> {
@@ -214,6 +215,7 @@ internal fun LensGroupSelector(
         if (selectedGroup != null) prefs.edit().putString(selectedGroup, state.selectedLensId).apply()
     }
     var expandedGroup by remember { mutableStateOf<String?>(null) }
+    val tapScope = androidx.compose.runtime.rememberCoroutineScope()
     // Auto-close 3 s after the last interaction (scrolling the variants counts).
     var popupTouch by remember { mutableStateOf(0) }
     LaunchedEffect(expandedGroup, popupTouch) {
@@ -239,6 +241,7 @@ internal fun LensGroupSelector(
     ) {
         groups.forEach { (key, members) ->
             val isActive = key == selectedGroup
+            val tapClock = remember(key) { LensTapClock() }
             val shown = members.firstOrNull { it.id == state.selectedLensId }
                 ?: members.firstOrNull { it.id == prefs.getString(key, null) }
                 ?: members.first()
@@ -260,22 +263,42 @@ internal fun LensGroupSelector(
                                         haptics.selection()
                                         onOpenLensSettings(shown.id)
                                     },
-                                    // Rawr 17U fork (iG0Lka's request, like the Find X9 Ultra's stock camera): a double tap
-                                    // on the lens in use steps to its next variant (10x -> H10x -> 20x -> 10x). Only on the
-                                    // lens in use with variants, so a tap on another lens still switches at once.
-                                    onDoubleClick = if (doubleTapVariants && isActive && members.size > 1) {
-                                        {
-                                            haptics.selection()
+                                ) {
+                                    haptics.selection()
+                                    val now = android.os.SystemClock.uptimeMillis()
+                                    val gap = now - tapClock.last
+                                    if (isActive && doubleTapVariants && members.size > 1) {
+                                        // Rawr 17U fork (iG0Lka's request, like the Find X9 Ultra's stock camera): a double
+                                        // tap on the lens in use steps to its next variant (10x -> H10x -> 20x -> 10x). Timed
+                                        // here, not by the click modifier, so the second tap still counts when the button
+                                        // is rebuilt between the taps (seen in 16:9). A single tap opens the variants once
+                                        // no second tap came.
+                                        // The second tap of a double tap that switched to this lens (from another one)
+                                        // only finishes that switch: no list, no step (Paulo: from the 1x, a double tap
+                                        // on the 0.6 opened its variants).
+                                        tapClock.pending?.cancel()
+                                        if (now - tapClock.selectedAt < DOUBLE_TAP_MS) {
+                                            tapClock.selectedAt = 0L
+                                        } else if (gap < DOUBLE_TAP_MS) {
+                                            tapClock.last = 0L
                                             expandedGroup = null
                                             val i = members.indexOfFirst { it.id == state.selectedLensId }
                                             dispatch(SelectLens(members[(i + 1).mod(members.size)].id))
+                                        } else {
+                                            tapClock.last = now
+                                            // A tap that closed the open variants (the list closes on any touch outside
+                                            // it, this button included) does not open them again.
+                                            val closedIt = now - tapClock.dismissedAt < DOUBLE_TAP_MS
+                                            tapClock.pending = tapScope.launch {
+                                                delay(DOUBLE_TAP_MS)
+                                                if (!closedIt) expandedGroup = if (expandedGroup != key) key else null
+                                            }
                                         }
-                                    } else null
-                                ) {
-                                    haptics.selection()
-                                    if (isActive) {
+                                    } else if (isActive) {
                                         expandedGroup = if (members.size > 1 && expandedGroup != key) key else null
                                     } else {
+                                        tapClock.last = 0L
+                                        tapClock.selectedAt = now
                                         expandedGroup = null
                                         dispatch(SelectLens(shown.id))
                                     }
@@ -297,8 +320,13 @@ internal fun LensGroupSelector(
                     val gapPx = with(LocalDensity.current) { 10.dp.roundToPx() }
                     Popup(
                         popupPositionProvider = remember(gapPx) { AbovePositionProvider(gapPx) },
-                        onDismissRequest = { expandedGroup = null },
-                        properties = PopupProperties(focusable = true)
+                        onDismissRequest = {
+                            expandedGroup = null
+                            tapClock.dismissedAt = android.os.SystemClock.uptimeMillis()
+                        },
+                        // With the double tap on, the list lets a touch outside it through (it still closes), so
+                        // a double tap on the lens button steps the variant with the list open too.
+                        properties = PopupProperties(focusable = !doubleTapVariants)
                     ) {
                         val panel = RoundedCornerShape(14.dp)
                         // Many variants: the panel is capped at the screen width and scrolls sideways,
@@ -440,3 +468,13 @@ private val CameraSwitchIcon: androidx.compose.ui.graphics.vector.ImageVector by
         fill = androidx.compose.ui.graphics.SolidColor(Color.Black)
     ).build()
 }
+
+/** Rawr 17U fork: the lens button's double-tap timing, kept outside the click modifier (see LensGroupSelector). */
+private class LensTapClock {
+    var last = 0L
+    var selectedAt = 0L
+    var dismissedAt = 0L
+    var pending: kotlinx.coroutines.Job? = null
+}
+
+private const val DOUBLE_TAP_MS = 300L
