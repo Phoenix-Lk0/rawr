@@ -16,6 +16,13 @@ that switches to another lens only switches (it no longer opens that lens's vari
 double tap on the lens button still steps to the next one; a single tap there closes them. Checked on the 17U (16:9
 and Full, the 0.6 and the front variants); not yet on a Find X9 Ultra.
 
+### Zoom chip: counted from the 1x
+
+The zoom chip at the bottom of the picture now reads the zoom against the 1x, as the stock camera does, instead of
+the crop of the lens in use (asked for by rayfon, zooming with the Photography Kit grip): it no longer jumps back to
+1.0x when the zoom moves onto the 0.6 or the tele. 0.6 x 1.4 reads 0.8x; on the tele that moves its optics it stays
+up and starts from the focal length in use (4.3x at 100 mm). Front lenses show the crop alone. Checked on the 17U.
+
 ### Exposure, white balance and focus while recording
 
 Checked on the 17U: changing EV, ISO, shutter, white balance or manual focus while recording changes the video from

@@ -281,12 +281,21 @@ internal fun CaptureViewfinder(
             .align(Alignment.TopCenter)
             .then(if (slotFrame != null) Modifier.size(slotFrame) else Modifier.matchParentSize())
         // Rawr 17U fork: the digital zoom in use, at the bottom of the picture; a tap goes back to 1x.
-        if (digitalZoom > 1.001f && !state.whiteBalancePanelOpen && !LookSheetState.open) {
+        // Also on the tele that moves its optics (75-100 mm and on): its zoom changes without a crop, and the chip
+        // went away there in the middle of a grip zoom (rayfon).
+        val selectedLensForChip = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }
+        val movableTele = com.rawr.camera.model.TeleOpticalZoom.supports(selectedLensForChip)
+        if ((digitalZoom > 1.001f || movableTele) && !state.whiteBalancePanelOpen && !LookSheetState.open) {
             Box(controlFrameModifier.zIndex(2f), contentAlignment = Alignment.BottomCenter) {
                 val zoomShape = CapturePalette.shape(14.dp)
+                // Counted from the 1x, as the stock camera does (iG0Lka): on the 0.6 a 1.4x crop reads 0.8x, on the
+                // tele at 100 mm it starts from 4.3x. A lens whose name holds no zoom (front) shows the crop alone.
+                val lensBase = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }
+                    ?.let { com.rawr.camera.model.TeleOpticalZoom.zoomBase(it, state.teleZoomMm) }
+                val shownZoom = digitalZoom * (lensBase?.toFloat() ?: 1f)
                 androidx.compose.material3.Text(
-                    if (digitalZoom < 10f) "%.1fx".format(java.util.Locale.ROOT, digitalZoom)
-                    else "%.0fx".format(java.util.Locale.ROOT, digitalZoom),
+                    if (shownZoom < 10f) "%.1fx".format(java.util.Locale.ROOT, shownZoom)
+                    else "%.0fx".format(java.util.Locale.ROOT, shownZoom),
                     color = CaptureFlat.text,
                     fontFamily = CaptureMono,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
