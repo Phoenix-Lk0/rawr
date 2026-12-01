@@ -1110,11 +1110,18 @@ void MfsrCaptureJob::runStages(Published& published) {
                 if (mergedJpeg.develop.multiframeChromaDenoise) {
                     const auto& n = mergeResult->estimatedNoise;
                     // HDR+ Quality reports the frames' worth of averaging the merged image got: frames gated out of moving
-                    // tiles do not lower the noise there. Rexture divides by the whole burst.
-                    const float frames = mergeResult->effectiveFrames > 0.0f
-                                             ? std::max(mergeResult->effectiveFrames, 1.0f)
-                                             : float(std::max<std::uint32_t>(mergeResult->frameCount, 1u));
-                    // The fit is in the reference's units; a scaled output (s) has variance s a y + s^2 b.
+                    // tiles do not lower the noise there. Rexture divides by the burst, but at most by
+                    // kRextureChromaModelFrames: its grain evening (rx_even) already holds the merged colour noise at one
+                    // level from about 4 frames on (a 12-frame burst left as much as a 4-frame one), so dividing by the
+                    // whole burst weakened this denoise 3x from 4 to 12 frames and 12-frame shots kept 2.6x the colour
+                    // noise of 4-frame ones. Capped, 8 and 12 frames come out as clean as 4 and keep more colour detail;
+                    // 2 and 4 frames are unchanged. (Ed's #170)
+                    constexpr std::uint32_t kRextureChromaModelFrames = 4u;
+                    const float frames =
+                        mergeResult->effectiveFrames > 0.0f
+                            ? std::max(mergeResult->effectiveFrames, 1.0f)
+                            : float(std::clamp<std::uint32_t>(mergeResult->frameCount, 1u, kRextureChromaModelFrames));
+                    // Rawr 17U fork: the fit is in the reference's units; a scaled output (s) has variance s a y + s^2 b.
                     const float outScale = std::exp2(-mergeResult->outputScaleEv);
                     const float a = .5f * (n.slopeBySite[1] + n.slopeBySite[2]) / frames * outScale;
                     const float b = .5f * (n.offsetBySite[1] + n.offsetBySite[2]) / frames * outScale * outScale;
@@ -1122,7 +1129,10 @@ void MfsrCaptureJob::runStages(Published& published) {
                         renderedContext.denoiseStrength = 1.0f;
                         renderedContext.denoiseDetail = 1.0f;
                         renderedContext.denoiseForceY = 0.0f;
-                        renderedContext.denoiseMaxScale = 7;
+                        // 5 wavelet scales (about 1 to 32 px), not 7: the 64 and 128 px scales cost about half the denoise
+                        // (12 MP on the Mac: 142 -> 69 ms) and change nothing visible on 2-4 frame ISO 700-1300 bursts (large
+                        // flat areas 2-5 % more colour variation, chart noise within 3 %, colour kept and edges slightly better).
+                        renderedContext.denoiseMaxScale = 5;
                         // Colour axes of the white-balanced image on an exact VST: darktable's rows (built for
                         // white-balanced input) on this pre-WB image left pre-WB grey alone, magenta / green after
                         // white balance, so with luma untouched that noise survived at every scale as blotches.
@@ -1136,6 +1146,10 @@ void MfsrCaptureJob::runStages(Published& published) {
                         // as without denoise.
                         renderedContext.denoiseNoiseThresholdUv = 0.75f;
                         renderedContext.denoiseGarrote = true;
+                        // The merged image reaching the render carries lens shading (prepareRgb / preparePackedCfa apply
+                        // renderedContext.lensShading): a corner with gain g holds g to g^2 times the noise variance the
+                        // burst model gives, and was left blotchy. Scale the model by the gain.
+                        renderedContext.denoiseShadingAware = true;
                         renderedContext.denoiseEdgeK = 0.2f;
                         renderedContext.denoiseNoiseA = a;
                         renderedContext.denoiseNoiseB = b;

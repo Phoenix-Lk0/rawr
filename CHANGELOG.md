@@ -35,6 +35,14 @@ first and moves to `xiaomi-17u` once verified.
 - The "Camera frames use the CPU copy path" notice shows once per install instead of at every start (on the 15
   Ultra every RAW10 lens takes that path).
 
+### From Ed's main (#170)
+
+- **#170, chroma lowlight:** the RAW denoise takes the lens shading into account (the corners, brightened by the
+  shading correction, are no longer under-denoised), a noise gate for the site chroma and a bias test in the
+  multi-frame output, with their Vulkan tests. Merged with the fork's two-part noise model of the LOFIC lens:
+  both kept. Checked on the Xiaomi 17 Ultra: 1x in normal and low light, Rexture in low light, LOFIC Camera in
+  low light and against the light; clean corners, no crash.
+
 ### Language: the newer texts translated
 
 - 136 texts added since the translations were made (Photography Kit and Leitzphone ring settings, double tap,

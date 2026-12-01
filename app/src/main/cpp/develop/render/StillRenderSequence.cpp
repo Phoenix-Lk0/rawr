@@ -39,6 +39,7 @@ void recordPostDemosaic(RenderResources& resources, RenderCommandSession& comman
     denoiseRequest.wbColourAxes = rendered.denoiseWbColourAxes;
     denoiseRequest.noiseThresholdUv = rendered.denoiseNoiseThresholdUv;
     denoiseRequest.garrote = rendered.denoiseGarrote;
+    denoiseRequest.shadingAwareNoise = rendered.denoiseShadingAware;
     denoiseRequest.noiseA = rendered.denoiseNoiseA;
     denoiseRequest.noiseB = rendered.denoiseNoiseB;
     denoiseRequest.noiseB2 = rendered.denoiseNoiseB2;

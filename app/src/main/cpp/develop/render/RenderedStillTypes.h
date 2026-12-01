@@ -75,6 +75,9 @@ struct RenderedStillContext {
     // Colour thresholds from the noise model (x this factor) with the garrote shrink; 0 = BayesShrink (single-frame).
     float denoiseNoiseThresholdUv = 0.0f;
     bool denoiseGarrote = false;
+    // The render input carries lensShading (multiframe: applied by the merge output's prepare stage), so the denoise
+    // scales its noise model by the shading gain (DenoiseRequest::shadingAwareNoise); multiframe chroma sets it.
+    bool denoiseShadingAware = false;
     // Normalized-domain noise model (green): variance = a*x + b, resolved
     // from the frame SENSOR_NOISE_PROFILE with the demosaic normalization.
     float denoiseNoiseA = 0.0f;

@@ -916,7 +916,7 @@ std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string
         << context.denoiseStrength << ',' << context.denoiseDetail << ',' << context.denoiseForceY << ','
         << context.denoiseMaxScale << ',' << context.denoiseNoiseA << ',' << context.denoiseNoiseB << ',' << context.denoiseEdgeK
         << ',' << context.denoiseWbColourAxes << ',' << context.denoiseNoiseThresholdUv << ','
-        << context.denoiseGarrote;
+        << context.denoiseGarrote << ',' << context.denoiseShadingAware;
     if (context.highlightReconstructionEnabled && context.highlightReconstructionMethod == 1u)
         linearKey << ',' << (context.filmEnabled ? color::filmExposureEv(context.filmLook, context.tonemapParams.aePostGain,
                                                                 context.tonemapParams.exposureEV)
