@@ -134,7 +134,7 @@ stock camera. Checked on a Xiaomi 17 Ultra Leitzphone with the grip, 30 Nov.
   A recording made so is built to follow the zoom frame by frame (the whole record area demosaiced 1:1 and
   resampled, each frame's window inside it), so it has no gyro stabilisation and does not take the 17U's fast video
   path. Off, the zoom stays fixed at the start, as before. Checked at 1080p30 on the 0.6x, 1x and tele.
-- **Leitzphone ring:** on the 17 Ultra Leitzphone the ring around the camera is read too (an optical tracking
+- **Leitzphone ring** (asked for by Psychofedex in the Telegram group): on the 17 Ultra Leitzphone the ring around the camera is read too (an optical tracking
   sensor the system passes only to the stock camera, but any app can read; the same reading as the fork author's
   Tele Zoom, utalpt/x17u-telezoom). Settings > Viewfinder & controls > Focus ring (only on phones that have it):
   Zoom like the stock camera (default, about a turn from 0.6x to 4.3x), Manual focus (a turn across the range), EV,

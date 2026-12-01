@@ -143,7 +143,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - **Leitzphone ring:** the ring around the camera of the 17 Ultra Leitzphone zooms like the stock camera, focuses
   manually or sets EV, shutter, ISO or the tele's optics (Settings > Viewfinder & controls > Focus ring, only on
   phones that have it), with speed and direction settings. The ring's reading comes from the fork author's Tele
-  Zoom (utalpt/x17u-telezoom).
+  Zoom (utalpt/x17u-telezoom). Asked for by Psychofedex.
 - Each lens can keep its own frame count, look, tone and film.
 - **Tap focus holds for** (Settings > Photo > Capture): 2, 4, 6, 10, 20 or 30 s, or until the next tap, before
   continuous AF takes over again (4 s, as before, by default). From apos-fandango's Rawr X14U (dd8556fa).
