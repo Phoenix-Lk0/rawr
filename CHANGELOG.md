@@ -7,6 +7,7 @@ first and moves to `xiaomi-17u` once verified.
 ## Unreleased
 
 - Multiframe at full size: the merge base is now the sharpest frame of the first 500 ms instead of the first one, which the shutter press can shake (Ed's #171). The 15 Ultra 95mm 50MP HR and HR Q take the same base.
+- Held sideways with the bottom layout kept: with Tele Zoom Always On and an edge style (Wheel, Dial, Rocker), the TELE tape no longer stays over the picture; it opens and closes from the TELE cell.
 
 ## 0.5.1-17u.23
 

@@ -128,7 +128,7 @@ internal fun CaptureControls(
             // Rawr 17U fork, regrouped capture screen: the tape of the value in hand opens here, in place of the lens
             // row (which keeps its room, hidden), so the picture stays whole.
             androidx.compose.runtime.SideEffect { SliderBar.inControls = tight }
-            val teleTape = tight && SliderBar.spec == null && !TeleZoomSheetState.alwaysOn && TeleZoomSheetState.barShown &&
+            val teleTape = tight && SliderBar.spec == null && !TeleZoomSheetState.alwaysOnNow && TeleZoomSheetState.barShown &&
                 TeleZoomSheetState.shownStyle.aboveRow && state.teleZoomAvailable() && !state.whiteBalancePanelOpen &&
                 !LookSheetState.open
             val tape = ((tight && SliderBar.spec != null) || teleTape) && !panelOpen

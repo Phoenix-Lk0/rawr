@@ -86,7 +86,7 @@ internal fun CompactTeleZoomButton(state: CaptureUiState, dispatch: CaptureDispa
         icon = Icons.Outlined.Tune,
         title = "TELE",
         valueText = valueText,
-        locked = mm != TeleOpticalZoom.MIN_MM || TeleZoomSheetState.open || TeleZoomSheetState.alwaysOn,
+        locked = mm != TeleOpticalZoom.MIN_MM || TeleZoomSheetState.open || TeleZoomSheetState.alwaysOnNow,
         testTag = COMPACT_TELE_ZOOM,
         semanticsDescription = "Tele optical zoom $valueText. Tap for the zoom sheet, scrub to adjust, " +
             "double tap for ${TeleOpticalZoom.MIN_MM} mm.",
@@ -161,8 +161,15 @@ internal object TeleZoomSheetState {
     /** The lens modes popup is open (it sits where the bar does). */
     var lensPopupOpen by androidx.compose.runtime.mutableStateOf(false)
 
+    /**
+     * Rawr 17U fork: Always On as it applies now. Held sideways with the bottom layout kept, an edge style is drawn as
+     * the tape under the picture (shownStyle), which would cover it for good: there the tape only opens from the TELE
+     * cell, as the other values' tapes.
+     */
+    val alwaysOnNow: Boolean get() = alwaysOn && !(PanelPlace.keptLandscape && !style.aboveRow)
+
     /** The bar above the exposure row: opened, or always on while no other slider sits there. */
-    val barShown: Boolean get() = (open || (alwaysOn && SliderBar.spec == null)) && !lensPopupOpen
+    val barShown: Boolean get() = (open || (alwaysOnNow && SliderBar.spec == null)) && !lensPopupOpen
 
     /** The edge control (Wheel / Dial / Rocker): opened, or always on. */
     val edgeShown: Boolean get() = open || alwaysOn
@@ -203,7 +210,7 @@ internal fun TeleZoomSheet(
     ) {
         // ✕ at the start, like the WB strip; the presets centred over the FOCAL rail, like its mark.
         if (!inPlace && TeleZoomSheetState.shownStyle != com.rawr.camera.model.TeleZoomStyle.TAPE) Box(Modifier.fillMaxWidth()) {
-            if (!TeleZoomSheetState.alwaysOn) Box(Modifier.align(Alignment.CenterStart)) {
+            if (!TeleZoomSheetState.alwaysOnNow) Box(Modifier.align(Alignment.CenterStart)) {
                 SheetTabChip("✕", active = false, tag = "tele_sheet_close") { TeleZoomSheetState.open = false }
             }
             Row(
