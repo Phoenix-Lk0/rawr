@@ -28,7 +28,8 @@ camera. Checked on the Xiaomi 17 Ultra and the Xiaomi 15 Ultra.
     output fails every still.
 - The viewfinder of such lenses (a photo output plus a fixed companion) no longer stutters: their results come
   after the RAW, and the pairer, holding one waiting image, dropped about 30 frames a second. They now keep up
-  to 3 waiting, as the 17 Ultra's LOFIC lens does.
+  to 3 waiting, as the 17 Ultra's LOFIC lens does. The 17 Ultra's Tele 200>50, 200>25 and 200 SF have the same
+  shape and take the same change (checked on the 17 Ultra: their viewfinders no worse).
 - "Camera skipped full res - saved at 12 MP" no longer shows over these 50 MP photos: only a corner under 25 MP
   (a real fall back to the binned readout) counts.
 - **95mm 50>25**: the same lens with the photo resampled to 25 MP (5768x4344), as the 17 Ultra's 1x 50>25. Tested
