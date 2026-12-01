@@ -250,7 +250,8 @@ range). Checked on the Xiaomi 17 Ultra. No sync with Ed's main (still up to #169
 
 ### Long exposure
 
-- **Longest shutter up to 120 s** (Settings > Lenses > a lens > Advanced; was 25 s). The 17U takes 30, 60 and 120 s
+- **Longest shutter up to 120 s** (Settings > Lenses > a lens > Advanced; was 25 s; asked for by dvrn.drmz in the
+  Telegram group). The 17U takes 30, 60 and 120 s
   exposures in full (120 s: the photo saved 122 s after the press).
 - Asked for by dvrn.drmz, who checked that Rawr's 25 s were honoured on the 1x and asked for the stock camera's 30 s.
 - The countdown ends with the photo: on the 17U it kept counting about 25 s after a 30 s photo was saved.

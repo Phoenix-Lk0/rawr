@@ -103,7 +103,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   is four consecutive pairs stacked onto the steadiest one, the Long and the Short with the same alignment, averaged
   only where they agree within the noise (less noise in smooth areas, no ghosts, detail untouched). The viewfinder shows the Long and the Short merged, so highlights above
   the Long's clip keep their colour. Noise model, merge gain and merge band from measurements on the 17U.
-- **Long exposure up to 120 s** (Settings > Lenses > a lens > Advanced; 25 s before): the 17U takes 30, 60 and 120 s
+- **Long exposure up to 120 s** (Settings > Lenses > a lens > Advanced; 25 s before; asked for by dvrn.drmz): the 17U takes 30, 60 and 120 s
   in full. The countdown ends with the photo (the 17U reports a frame's start when it ends, so the countdown ran
   about 25 s past a 30 s photo), and the notification reads "Taking photos" while the exposure runs.
 - **Full-size photos keep the manual white balance** of the viewfinder (the full-size still ran the camera's own
