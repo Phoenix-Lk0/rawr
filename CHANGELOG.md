@@ -7,8 +7,8 @@ first and moves to `xiaomi-17u` once verified.
 ## Unreleased
 
 - LOFIC DNG: the deep shadows no longer turn blue/magenta once the exposure is raised (reported by Internet Explorer on Telegram). The merge cut the noise under black at zero, which lifts the darkest values, the blue channel most; that noise now stays, on a pedestal the DNG's BlackLevel declares. Checked against a multi-frame DNG of the same scene, at ISO 50 and 797.
-- LOFIC DNG: carries the lens-shading map, as the app's other DNGs do, so the corners are no longer darker and orange in the JPEG and in raw developers.
-- APV in LOG: no longer crashes on phones whose APV encoder hands out read-only buffers, as the vivo X300 Ultra does (report and diagnostics from Aleksander Szymczak on Telegram; in testing there). The LOG colour fields are now rewritten on a copy of each frame.
+- LOFIC DNG: lens shading corrected, so the corners are no longer darker and orange in the JPEG and in raw developers. The correction is applied to the values themselves: as a separate map on top of the pedestal, raw developers that apply it before subtracting black turned the corners pink (reported by Internet Explorer).
+- APV in LOG: no longer crashes on phones whose APV encoder hands out read-only buffers, as the vivo X300 Ultra does (report, diagnostics and the test there from Aleksander Szymczak on Telegram). The LOG colour fields are now rewritten on a copy of each frame.
 
 ## 0.5.1-17u.24
 
