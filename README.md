@@ -96,7 +96,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - **LOFIC on the main camera** (needs Anton Tretiakov's X17U LOFIC RAW root module; from his specification, demo
   app and feedback; tested on xiaomi.eu builds 309 and 312 only - on other builds, HyperOS 4 among them, it may not
   work): a **1x LOFIC** lens (Settings > Photo > Capture > LOFIC Lens, off by default) whose photo merges
-  the LOFIC Long and Short of one frame into a float DNG and a JPEG through the Renderer, and a separate **LOFIC
+  the LOFIC Long and Short of one frame into a 16-bit DNG and a JPEG through the Renderer, and a separate **LOFIC
   Camera** screen with his three setups. In Auto the photo takes its own exposure for the two readouts: shutter
   until the Short's highlights sit 0.75 EV under its clip, ISO above 50 only when the shutter is at its limit, and
   that limit from the gyroscope (up to 1/8 s when the phone is still, the camera's own when it is moving). A photo

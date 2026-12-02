@@ -6,8 +6,14 @@ first and moves to `xiaomi-17u` once verified.
 
 ## Unreleased
 
+LOFIC (the 1x LOFIC lens and the LOFIC Camera screen) runs on Anton Tretiakov's (designation_zero on Telegram) X17U LOFIC RAW root module and follows his specification: thanks, Anton.
+
 - LOFIC DNG: the deep shadows no longer turn blue/magenta once the exposure is raised (reported by Internet Explorer on Telegram). The merge cut the noise under black at zero, which lifts the darkest values, the blue channel most; that noise now stays, on a pedestal the DNG's BlackLevel declares. Checked against a multi-frame DNG of the same scene, at ISO 50 and 797.
 - LOFIC DNG: lens shading corrected, so the corners are no longer darker and orange in the JPEG and in raw developers. The correction is applied to the values themselves: as a separate map on top of the pedestal, raw developers that apply it before subtracting black turned the corners pink (reported by Internet Explorer).
+- LOFIC DNG: written as 16-bit integers with a black level of 1024 and a white level of 65535, the layout Ed described on Telegram, instead of 16-bit float. Lightroom and darktable dropped the float file's fractional black level, which turned dark scenes magenta (reported and tracked down by Internet Explorer). The noise under black is still kept. In testing: feedback from Lightroom and darktable users is welcome.
+- Renderer: LOFIC DNGs are recognised by their camera model, so the 16-bit ones keep the metering, local tone mapping and denoise of the float ones; the denoise of the brightest areas works again (it had stopped in the previous debug).
+- Renderer: on a LOFIC or float DNG, the RAW tab's Sensor CFA layout offers only Auto and Bayer. Picking Quad Bayer 2×2 or 4×4 blocks there failed the render with "Block CFA layouts are not supported for float DNGs"; a block layout saved before is put back to Auto.
+- Photo and Video each keep their own lens: switching mode brings back the last lens used in that mode (it used to carry the lens across, e.g. 1x DCG or 50MP from Photo into Video), also after the app is reopened; exposure, white balance and focus are still remembered per camera, as before (requested by Lynette on Telegram).
 - APV in LOG: no longer crashes on phones whose APV encoder hands out read-only buffers, as the vivo X300 Ultra does (report, diagnostics and the test there from Aleksander Szymczak on Telegram). The LOG colour fields are now rewritten on a copy of each frame.
 
 ## 0.5.1-17u.24
