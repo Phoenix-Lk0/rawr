@@ -54,6 +54,13 @@ internal fun RendererEditor(job: RenderJob, session: RendererEditorSession, prev
     val context = LocalContext.current
     var lutTarget by remember { mutableStateOf<String?>(null) }
     val importer = rememberLauncherForActivityResult(PickFile()) { uri -> if (uri != null) onImportLut(lutTarget, uri) }
+    // Rawr 17U fork: a float DNG (LOFIC) is read as the Bayer it is tagged with; the
+    // native source rejects the block layouts for it, so the RAW tab hides them.
+    val floatSource by produceState(false, job.id, job.rawr) {
+        value = !job.rawr && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            FloatDngInfo.read(java.io.File(java.io.File(context.filesDir, "renderer_jobs"), "${job.id}/input.dng"))?.floatSamples == true
+        }
+    }
     RendererEditorContent(job, settings.values, SettingsDispatch { if (!busy) controller.dispatch(it) }, preview,
         busy, onBackToQueue, onExport, previewSession::updateViewport, previewSession::setWaveformEnabled,
         onSaveResolution = { onSaveResolution(job, it) },
@@ -61,7 +68,7 @@ internal fun RendererEditor(job: RenderJob, session: RendererEditorSession, prev
         metadata = { dismiss -> RendererMetadata(job, previewSession, dismiss) },
         onShadowLift = { if (!busy) onShadowLift(job, it) },
         onLocalTone = { if (!busy) onLocalTone(job, it) },
-        onSourceCfa = { if (!busy) onSourceCfa(job, it) })
+        onSourceCfa = { if (!busy) onSourceCfa(job, it) }, floatSource = floatSource)
 }
 
 /** UI-only editor. Tests drive this exact layout without native rendering or job mutation. */
@@ -74,7 +81,8 @@ internal fun RendererEditorContent(
     metadata: @Composable (() -> Unit) -> Unit,
     onShadowLift: (com.rawr.camera.settings.model.AutoKeyExposure) -> Unit = {},
     onLocalTone: (Float) -> Unit = {},
-    onSourceCfa: (RendererRecipe.SourceCfa) -> Unit = {}
+    onSourceCfa: (RendererRecipe.SourceCfa) -> Unit = {},
+    floatSource: Boolean = false
 ) {
     var waveformVisible by remember(job.id) { mutableStateOf(false) }
     var metadataVisible by remember(job.id) { mutableStateOf(false) }
@@ -130,7 +138,7 @@ internal fun RendererEditorContent(
                         paneFraction = if (pane == 2) .72f else .45f
                         sideFraction = if (pane == 2) .55f else .38f
                     }) {
-                    RendererControls(selectedStage, values, dispatch, job, onSaveResolution, onImportLut, onShadowLift, onLocalTone, onSourceCfa)
+                    RendererControls(selectedStage, values, dispatch, job, onSaveResolution, onImportLut, onShadowLift, onLocalTone, onSourceCfa, floatSource)
                 }
             })
     }

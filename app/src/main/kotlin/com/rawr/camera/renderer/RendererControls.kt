@@ -243,7 +243,7 @@ private fun EditorGroup(title: String, enabled: Boolean? = null, onEnabled: (Boo
 internal fun RendererControls(stage: RendererStage, v: SettingsValues, dispatch: SettingsDispatch,
                               job: RenderJob, resolution: (Double)->Unit, importLut: (String?)->Unit,
                               shadowLift: (AutoKeyExposure)->Unit = {}, localTone: (Float)->Unit = {},
-                              sourceCfa: (RendererRecipe.SourceCfa)->Unit = {}) {
+                              sourceCfa: (RendererRecipe.SourceCfa)->Unit = {}, floatSource: Boolean = false) {
     fun send(a: SettingsAction)=dispatch.invoke(a)
     @Composable fun tone(p: ImageToneNumericParameter) {
         val s=p.reviewSpec();val t=v.activeImageTone()
@@ -265,8 +265,14 @@ internal fun RendererControls(stage: RendererStage, v: SettingsValues, dispatch:
                 // as Bayer); the order corrects a wrong CFAPattern tag. Saved with this edit only.
                 val cfa = RendererRecipe.sourceCfa(job.draft)
                 EditorSection("Sensor CFA") {
-                    EditorChoice("Layout", cfa.layout.label, RendererRecipe.CfaLayout.entries.map { it.label }) {
-                        sourceCfa(cfa.copy(layout = RendererRecipe.CfaLayout.entries[it]))
+                    // Rawr 17U fork: a float DNG (LOFIC) offers only Auto and Bayer; a block
+                    // layout saved before is put back to Auto.
+                    val layouts = RendererRecipe.CfaLayout.entries.filter { !floatSource || it.code <= 1 }
+                    LaunchedEffect(floatSource, cfa.layout) {
+                        if (cfa.layout !in layouts) sourceCfa(cfa.copy(layout = RendererRecipe.CfaLayout.Auto))
+                    }
+                    EditorChoice("Layout", cfa.layout.label, layouts.map { it.label }) {
+                        sourceCfa(cfa.copy(layout = layouts[it]))
                     }
                     EditorChoice("Order", RendererRecipe.cfaOrders[cfa.order + 1], RendererRecipe.cfaOrders) {
                         sourceCfa(cfa.copy(order = it - 1))
