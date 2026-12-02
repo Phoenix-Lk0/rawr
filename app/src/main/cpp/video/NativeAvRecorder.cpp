@@ -286,13 +286,16 @@ void NativeAvRecorder::writeSample(Track track, const uint8_t* data, size_t capa
         sample.size = static_cast<int32_t>(patched.size());
     }
     if (track == Track::Video && settings_.log && settings_.apv) {
-        // Rawr 17U fork: APV LOG frames say unspecified primaries/transfer, as the HEVC SPS rewrite does.
-        // In place in the encoder's output buffer (4 bytes; no copy of a ~4 MB frame).
-        if (apvLogAccessUnitInPlace(const_cast<uint8_t*>(data) + info.offset, static_cast<size_t>(info.size)) == 0 &&
-            !apvLogWarned_) {
+        // Rawr 17U fork: APV LOG frames say unspecified primaries/transfer, as the HEVC SPS rewrite does. On a copy:
+        // the encoder's output buffer can be mapped read-only (vivo X300 Ultra: writing it in place was a SIGSEGV,
+        // SEGV_ACCERR, on the first LOG frame). One reused buffer; a ~4 MB memcpy per frame.
+        apvScratch_.assign(data + info.offset, data + info.offset + info.size);
+        if (apvLogAccessUnitInPlace(apvScratch_.data(), apvScratch_.size()) == 0 && !apvLogWarned_) {
             apvLogWarned_ = true;
             __android_log_print(ANDROID_LOG_WARN, kTag, "VIDEO_APV_LOG_COLOR not rewritten (no frame header found)");
         }
+        data = apvScratch_.data();
+        sample.offset = 0;
     }
     std::lock_guard<std::mutex> lock(muxerMutex_);
     // Each encoder reports its output format before its first sample.

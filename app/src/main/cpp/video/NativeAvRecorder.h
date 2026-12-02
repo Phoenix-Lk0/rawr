@@ -145,6 +145,7 @@ private:
     int16_t audioPeak_ = 0;
     int32_t audioXruns_ = 0;
     bool apvLogWarned_ = false;
+    std::vector<uint8_t> apvScratch_;  // APV LOG: the access unit copied, then rewritten
 };
 
 }  // namespace rawrcam::video
