@@ -12,7 +12,9 @@ import java.nio.ByteOrder
  * format of Adobe's HDR-merge DNGs, as Anton Tretiakov's (@designation_zero) X17U LOFIC RAW specification describes:
  * BGGR, black 0, 1.0 = k x 959, BaselineExposure so the Long clip renders as white. No lens-shading correction.
  * Rawr 17U fork: with a [pedestal] the values are written that much higher and BlackLevel says so, so the noise
- * under black stays in the file (a raw developer averages it out) instead of being cut at 0.
+ * under black stays in the file (a raw developer averages it out) instead of being cut at 0. Black and white are then
+ * whole numbers (BlackLevel [blackUnits], WhiteLevel [whiteUnits], the values scaled to match): written as a fraction
+ * of 1.0, Lightroom and darktable dropped it and the pedestal turned magenta (reported by Internet Explorer).
  */
 internal class LoficDngWriter(
     private val width: Int,
@@ -36,7 +38,7 @@ internal class LoficDngWriter(
     private val asShotNeutral: Array<Rational>?,
     /** DNG NoiseProfile (S, O) in the normalized domain, the same for R, G, B; null = none. */
     private val noiseProfile: DoubleArray? = null,
-    /** Added to every value and written as BlackLevel (normalized units); 0 = black 0, as before. */
+    /** Added to every value (normalized units) and declared by BlackLevel/WhiteLevel; 0 = black 0, as before. */
     private val pedestal: Double = 0.0,
     /**
      * Rawr 17U fork: the frame's lens-shading map (Camera2 interleaved R, G_even, G_odd, B, [shadingCols] x
@@ -49,6 +51,19 @@ internal class LoficDngWriter(
     private class Entry(val tag: Int, val type: Int, val count: Int, val data: ByteArray)
 
     private val entries = ArrayList<Entry>()
+
+    /**
+     * The pedestal in whole units: 8, fewer if 1.0 times the largest lens-shading gain would no longer fit a half
+     * float (65504); 0 = no pedestal.
+     */
+    private val blackUnits: Int by lazy {
+        if (pedestal <= 0.0) return@lazy 0
+        val maxGain = gains?.maxOrNull()?.toDouble()?.coerceAtLeast(1.0) ?: 1.0
+        maxOf(1, minOf(8, (60_000.0 / maxGain * pedestal).toInt()))
+    }
+
+    /** WhiteLevel: 1.0 of the merge in units where the pedestal is [blackUnits]; 0 = none (1.0). */
+    private val whiteUnits: Long by lazy { if (blackUnits > 0) Math.round(blackUnits / pedestal) else 0L }
 
     private fun le(size: Int): ByteBuffer = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -174,10 +189,8 @@ internal class LoficDngWriter(
         bytes(50706, 1, 4, 0, 0)
         bytes(50707, 1, 4, 0, 0)
         ascii(50708, uniqueModel)
-        if (pedestal > 0.0) {
-            val den = 2_000_000_000
-            rational(50714, false, arrayOf(Rational(Math.round(pedestal * den).toInt(), den)))
-        } else short(50714, 0)
+        short(50714, blackUnits)
+        if (whiteUnits > 0) long(50717, whiteUnits)
         colorMatrix1?.let { rational(50721, true, it) }
         colorMatrix2?.let { rational(50722, true, it) }
         calibration1?.let { rational(50723, true, it) }
@@ -240,9 +253,10 @@ internal class LoficDngWriter(
                 rowGains(y, gainRow)
                 for (x in 0 until width) values[x] *= gainRow[x]
             }
-            if (pedestal > 0.0) {
-                val p = pedestal.toFloat()
-                for (x in 0 until width) values[x] = maxOf(0f, values[x] + p)
+            if (whiteUnits > 0) {
+                val scale = whiteUnits.toFloat()
+                val p = blackUnits.toFloat()
+                for (x in 0 until width) values[x] = maxOf(0f, values[x] * scale + p)
             }
             var o = 0
             for (x in 0 until width) {
