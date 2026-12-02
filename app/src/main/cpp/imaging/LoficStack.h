@@ -1,5 +1,8 @@
 #pragma once
 #include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <sys/system_properties.h>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -16,7 +19,9 @@ namespace rawrcam::imaging {
 // it where the two agree within the noise; where they do not (something moved, or the shift is off by a pixel) the
 // reference stands alone. The Long/Short merge then runs on the averaged pair as it does on one frame.
 //
-// Self-contained (no part of the app's multi-frame merge). Values are black-subtracted: Long 0..15359, Short 0..959.
+// Self-contained (no part of the app's multi-frame merge). Values are black-subtracted: Long -1024..15359, Short
+// -64..959. Rawr 17U fork: the black is per Bayer channel (B, G1, G2, R) and values under it stay negative, as in
+// LoficMerge / LoficBlack.kt (debug.rawr.lofic_black_long / _short override the defaults).
 class LoficStack {
    public:
     static constexpr int kLongBlack = 1024, kShortBlack = 64, kLongClip = 15359, kShortClip = 959;
@@ -28,7 +33,10 @@ class LoficStack {
     static constexpr int kFieldTile = 32;    // field tile side, in those samples (128 cells, 256 pixels)
     static constexpr int kFieldSearch = 6;   // samples searched around the frame's shift (24 cells, 48 pixels)
 
-    LoficStack(uint32_t width, uint32_t rows) : width_(width & ~3u), rows_(rows & ~1u) {}
+    LoficStack(uint32_t width, uint32_t rows) : width_(width & ~3u), rows_(rows & ~1u) {
+        readBlack("debug.rawr.lofic_black_long", kLongBlack, longBlack_);
+        readBlack("debug.rawr.lofic_black_short", kShortBlack, shortBlack_);
+    }
 
     [[nodiscard]] uint32_t width() const noexcept { return width_; }
     [[nodiscard]] uint32_t rows() const noexcept { return rows_; }
@@ -38,22 +46,24 @@ class LoficStack {
     void add(const uint8_t* longPacked, size_t longBytes, const uint8_t* shortPacked, size_t shortBytes) {
         if (longBytes < size_t(rows_) * (width_ / 4u) * 7u || shortBytes < size_t(rows_) * (width_ / 4u) * 5u) return;
         Frame f;
-        f.l.reset(new uint16_t[size_t(width_) * rows_]);
-        f.s.reset(new uint16_t[size_t(width_) * rows_]);
+        f.l.reset(new int16_t[size_t(width_) * rows_]);
+        f.s.reset(new int16_t[size_t(width_) * rows_]);
         const size_t longRow = size_t(width_ / 4u) * 7u, shortRow = size_t(width_ / 4u) * 5u;
         parallelRows(rows_, [&](uint32_t y0, uint32_t y1) {
             for (uint32_t y = y0; y < y1; ++y) {
                 const uint8_t* lp = longPacked + size_t(y) * longRow;
                 const uint8_t* sp = shortPacked + size_t(y) * shortRow;
-                uint16_t* lo = f.l.get() + size_t(y) * width_;
-                uint16_t* so = f.s.get() + size_t(y) * width_;
+                int16_t* lo = f.l.get() + size_t(y) * width_;
+                int16_t* so = f.s.get() + size_t(y) * width_;
+                const int* lb = longBlack_.data() + ((y & 1u) << 1);
+                const int* sb = shortBlack_.data() + ((y & 1u) << 1);
                 for (uint32_t x = 0; x < width_; x += 4, lp += 7, sp += 5) {
                     const uint32_t lsb = uint32_t(lp[4]) | (uint32_t(lp[5]) << 8) | (uint32_t(lp[6]) << 16);
                     for (uint32_t i = 0; i < 4; ++i) {
-                        const int lv = int((uint32_t(lp[i]) << 6) | ((lsb >> (6u * i)) & 63u)) - kLongBlack;
-                        const int sv = int((uint32_t(sp[i]) << 2) | ((uint32_t(sp[4]) >> (2u * i)) & 3u)) - kShortBlack;
-                        lo[x + i] = uint16_t(std::clamp(lv, 0, kLongClip));
-                        so[x + i] = uint16_t(std::clamp(sv, 0, kShortClip));
+                        const int lv = int((uint32_t(lp[i]) << 6) | ((lsb >> (6u * i)) & 63u)) - lb[i & 1u];
+                        const int sv = int((uint32_t(sp[i]) << 2) | ((uint32_t(sp[4]) >> (2u * i)) & 3u)) - sb[i & 1u];
+                        lo[x + i] = int16_t(std::clamp(lv, -kLongBlack, kLongClip));
+                        so[x + i] = int16_t(std::clamp(sv, -kShortBlack, kShortClip));
                     }
                 }
             }
@@ -118,8 +128,26 @@ class LoficStack {
     }
 
    private:
+    // Rawr 17U fork: per-channel blacks (B, G1, G2, R), from a "b,g1,g2,r" debug property or the default.
+    static void readBlack(const char* key, int fallback, std::array<int, 4>& out) {
+        out.fill(fallback);
+        char value[PROP_VALUE_MAX] = {};
+        if (__system_property_get(key, value) <= 0) return;
+        std::array<int, 4> parsed{};
+        const char* p = value;
+        for (int i = 0; i < 4; ++i) {
+            char* end = nullptr;
+            const long v = std::strtol(p, &end, 10);
+            if (end == p || v < fallback - 200 || v > fallback + 200) return;
+            parsed[size_t(i)] = int(v);
+            p = (*end == ',') ? end + 1 : end;
+        }
+        out = parsed;
+    }
+    std::array<int, 4> longBlack_{}, shortBlack_{};
+
     struct Frame {
-        std::unique_ptr<uint16_t[]> l, s;
+        std::unique_ptr<int16_t[]> l, s;
     };
 
     template <typename Fn>
@@ -136,8 +164,8 @@ class LoficStack {
         const uint32_t cw = width_ / 2u, ch = rows_ / 2u;
         parallelRows(ch, [&](uint32_t y0, uint32_t y1) {
             for (uint32_t y = y0; y < y1; ++y) {
-                const uint16_t* a = f.l.get() + size_t(2u * y) * width_;
-                const uint16_t* b = a + width_;
+                const int16_t* a = f.l.get() + size_t(2u * y) * width_;
+                const int16_t* b = a + width_;
                 float* o = out.data() + size_t(y) * cw;
                 for (uint32_t x = 0; x < cw; ++x) o[x] = float(a[2 * x]) + float(a[2 * x + 1]) + float(b[2 * x]) + float(b[2 * x + 1]);
             }
@@ -378,7 +406,7 @@ class LoficStack {
     }
 
     float shortCell(const Frame& f, int x, int y) const {
-        const uint16_t* a = f.s.get() + size_t(2 * y) * width_ + size_t(2 * x);
+        const int16_t* a = f.s.get() + size_t(2 * y) * width_ + size_t(2 * x);
         return float(a[0]) + float(a[1]) + float(a[width_]) + float(a[width_ + 1]);
     }
 

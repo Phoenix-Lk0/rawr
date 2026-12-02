@@ -37,13 +37,14 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_lofic_LoficNative_follow(
 }
 
 // [ByteArray long, ByteArray short, IntArray{width, rows, iso, matched}, LongArray{timestampNs, exposureNs},
-//  FloatArray neutral] or null when no pair came in time.
+//  FloatArray neutral, FloatArray lensShading (R, G_even, G_odd, B interleaved; empty = none),
+//  IntArray{lensShadingCols, lensShadingRows}] or null when no pair came in time.
 extern "C" JNIEXPORT jobjectArray JNICALL Java_com_rawr_camera_lofic_LoficNative_waitPair(JNIEnv* env, jobject,
                                                                                          jint timeoutMs) {
     auto pair = LoficGrab::instance().wait(std::chrono::milliseconds(timeoutMs));
     if (!pair) return nullptr;
     jclass objectClass = env->FindClass("java/lang/Object");
-    jobjectArray out = env->NewObjectArray(5, objectClass, nullptr);
+    jobjectArray out = env->NewObjectArray(7, objectClass, nullptr);
     if (!out) return nullptr;
     jbyteArray longs = env->NewByteArray(jsize(pair->longBytes.size()));
     jbyteArray shorts = env->NewByteArray(jsize(pair->shortBytes.size()));
@@ -65,6 +66,14 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_rawr_camera_lofic_LoficNative
     env->SetObjectArrayElement(out, 2, intArray);
     env->SetObjectArrayElement(out, 3, longArray);
     env->SetObjectArrayElement(out, 4, neutral);
+    jfloatArray shading = env->NewFloatArray(jsize(pair->lensShading.size()));
+    if (shading && !pair->lensShading.empty())
+        env->SetFloatArrayRegion(shading, 0, jsize(pair->lensShading.size()), pair->lensShading.data());
+    const jint dims[2] = {jint(pair->lensShadingCols), jint(pair->lensShadingRows)};
+    jintArray dimArray = env->NewIntArray(2);
+    if (dimArray) env->SetIntArrayRegion(dimArray, 0, 2, dims);
+    env->SetObjectArrayElement(out, 5, shading);
+    env->SetObjectArrayElement(out, 6, dimArray);
     return out;
 }
 

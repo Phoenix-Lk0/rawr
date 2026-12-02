@@ -70,7 +70,8 @@ CameraResultActions CameraResultProcessor::process(const CameraRequest* requestC
             neutral = {g[0] > 0 ? green / g[0] : 0.0f, 1.0f, g[3] > 0 ? green / g[3] : 0.0f};
         }
         imaging::LoficGrab::instance().offerResult(int64_t(frame->timestampNs), frame->sensitivity,
-                                                   frame->exposureTimeNs, neutral);
+                                                   frame->exposureTimeNs, neutral, frame->lensShadingMap,
+                                                   frame->lensShadingMapWidth, frame->lensShadingMapHeight);
     }
     if (frame) {
         frame->requestedExposureTimeNs = requestObservation.exposureTimeNs;

@@ -25,6 +25,8 @@ struct Result {
     int32_t iso = 0;
     int64_t exposureNs = 0;
     std::array<float, 3> neutral{0, 0, 0};
+    std::vector<float> lensShading;
+    uint32_t lensShadingCols = 0, lensShadingRows = 0;
 };
 
 std::mutex mutex;
@@ -261,10 +263,14 @@ void LoficGrab::offerShort(int64_t timestampNs, const uint8_t* data, uint32_t wi
     changed.notify_all();
 }
 
-void LoficGrab::offerResult(int64_t timestampNs, int32_t iso, int64_t exposureNs, const std::array<float, 3>& neutral) {
+void LoficGrab::offerResult(int64_t timestampNs, int32_t iso, int64_t exposureNs, const std::array<float, 3>& neutral,
+                            const std::vector<float>& lensShading, uint32_t lensShadingCols, uint32_t lensShadingRows) {
     if (iso > 0) gViewfinderIso.store(iso, std::memory_order_relaxed);
+    const bool shading = lensShadingCols >= 2 && lensShadingRows >= 2 &&
+                         lensShading.size() == size_t(lensShadingCols) * lensShadingRows * 4u;
     std::lock_guard<std::mutex> lock(mutex);
-    results.push_back({timestampNs, iso, exposureNs, neutral});
+    results.push_back({timestampNs, iso, exposureNs, neutral, shading ? lensShading : std::vector<float>{},
+                       shading ? lensShadingCols : 0u, shading ? lensShadingRows : 0u});
     while (results.size() > kResults) results.pop_front();
     changed.notify_all();
 }
@@ -331,6 +337,9 @@ std::optional<LoficPair> LoficGrab::wait(std::chrono::milliseconds timeout) {
         pair.iso = result->iso;
         pair.exposureNs = result->exposureNs;
         pair.neutral = result->neutral;
+        pair.lensShading = result->lensShading;
+        pair.lensShadingCols = result->lensShadingCols;
+        pair.lensShadingRows = result->lensShadingRows;
         pair.resultMatched = result->timestampNs == pair.timestampNs;
     }
     return pair;

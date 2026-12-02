@@ -25,6 +25,10 @@ struct LoficPair {
     int64_t exposureNs = 0;
     std::array<float, 3> neutral{0, 0, 0};  // AsShotNeutral; zeros when the result had none
     bool resultMatched = false;
+    // Rawr 17U fork: the frame's lens-shading map (Camera2 interleaved R, G_even, G_odd, B), for the DNG's GainMap;
+    // empty when the result had none.
+    std::vector<float> lensShading;
+    uint32_t lensShadingCols = 0, lensShadingRows = 0;
 };
 
 class LoficGrab {
@@ -52,7 +56,9 @@ class LoficGrab {
     static float sampleShortHeadroomEv(const uint8_t* data, size_t rowBytes, uint32_t rows, uint32_t width);
     void offerLong(int64_t timestampNs, const uint8_t* data, uint32_t width, uint32_t rows);
     void offerShort(int64_t timestampNs, const uint8_t* data, uint32_t width, uint32_t rows);
-    void offerResult(int64_t timestampNs, int32_t iso, int64_t exposureNs, const std::array<float, 3>& neutral);
+    void offerResult(int64_t timestampNs, int32_t iso, int64_t exposureNs, const std::array<float, 3>& neutral,
+                     const std::vector<float>& lensShading = {}, uint32_t lensShadingCols = 0,
+                     uint32_t lensShadingRows = 0);
     // Rawr 17U fork, LOFIC exposure at the shutter (phase 1): in Auto the shutter picks its own exposure (LoficSaver)
     // and asks the camera for it, AE off, until cleared with (0, 0). Read by the camera lane (NativeCameraController).
     void setCaptureExposure(int64_t exposureNs, int32_t iso);

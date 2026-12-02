@@ -11,6 +11,8 @@ import java.nio.ByteOrder
  * Rawr 17U fork: a linear CFA DNG (DNG 1.4) of the merged LOFIC frame in 16-bit floating point (SampleFormat 3), the
  * format of Adobe's HDR-merge DNGs, as Anton Tretiakov's (@designation_zero) X17U LOFIC RAW specification describes:
  * BGGR, black 0, 1.0 = k x 959, BaselineExposure so the Long clip renders as white. No lens-shading correction.
+ * Rawr 17U fork: with a [pedestal] the values are written that much higher and BlackLevel says so, so the noise
+ * under black stays in the file (a raw developer averages it out) instead of being cut at 0.
  */
 internal class LoficDngWriter(
     private val width: Int,
@@ -33,13 +35,72 @@ internal class LoficDngWriter(
     private val illuminant2: Int?,
     private val asShotNeutral: Array<Rational>?,
     /** DNG NoiseProfile (S, O) in the normalized domain, the same for R, G, B; null = none. */
-    private val noiseProfile: DoubleArray? = null
+    private val noiseProfile: DoubleArray? = null,
+    /** Added to every value and written as BlackLevel (normalized units); 0 = black 0, as before. */
+    private val pedestal: Double = 0.0,
+    /**
+     * Rawr 17U fork: the frame's lens-shading map (Camera2 interleaved R, G_even, G_odd, B, [shadingCols] x
+     * [shadingRows]), written as GainMap opcodes (OpcodeList2) as the app's other DNGs have them; null = none.
+     */
+    private val shading: FloatArray? = null,
+    private val shadingCols: Int = 0,
+    private val shadingRows: Int = 0
 ) {
     private class Entry(val tag: Int, val type: Int, val count: Int, val data: ByteArray)
 
     private val entries = ArrayList<Entry>()
 
     private fun le(size: Int): ByteBuffer = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
+
+    /** OpcodeList2: one GainMap per Bayer channel (as encoding/dng/DngGainMapOpcode.cpp writes them), or null. */
+    private fun gainMapOpcodes(): ByteArray? {
+        val ls = shading?.copyOf() ?: return null
+        val cols = shadingCols
+        val rows = shadingRows
+        if (cols < 2 || rows < 2 || ls.size != cols * rows * 4) return null
+        val sum = DoubleArray(4)
+        val n = IntArray(4)
+        var bad = 0
+        for (i in ls.indices) {
+            if (ls[i].isFinite() && ls[i] > 0f) {
+                sum[i % 4] += ls[i].toDouble()
+                n[i % 4]++
+            } else bad++
+        }
+        if (bad * 4 > ls.size || n.any { it == 0 }) return null
+        var minGain = 1f
+        for (i in ls.indices) {
+            if (!(ls[i].isFinite() && ls[i] > 0f)) ls[i] = (sum[i % 4] / n[i % 4]).toFloat()
+            minGain = minOf(minGain, ls[i])
+        }
+        if (minGain < 1f) for (i in ls.indices) ls[i] /= minGain
+        val out = ByteArrayOutputStream()
+        fun be32(v: Int) {
+            out.write(v ushr 24); out.write(v ushr 16); out.write(v ushr 8); out.write(v)
+        }
+        fun be64(v: Long) {
+            for (s in 56 downTo 0 step 8) out.write((v ushr s).toInt())
+        }
+        // BGGR: R at (1, 1), G_even at (0, 1), G_odd at (1, 0), B at (0, 0).
+        val phase = arrayOf(intArrayOf(1, 1), intArrayOf(0, 1), intArrayOf(1, 0), intArrayOf(0, 0))
+        val paramSize = 4 * 10 + 8 * 4 + 4 + 4 * cols * rows
+        be32(4)
+        for (ch in 0 until 4) {
+            be32(9)  // GainMap
+            be32(0x01030000)
+            be32(1)  // optional
+            be32(paramSize)
+            be32(phase[ch][0]); be32(phase[ch][1]); be32(height); be32(width)
+            be32(0); be32(1); be32(2); be32(2)
+            be32(rows); be32(cols)
+            be64(java.lang.Double.doubleToLongBits(1.0 / (rows - 1)))
+            be64(java.lang.Double.doubleToLongBits(1.0 / (cols - 1)))
+            be64(java.lang.Double.doubleToLongBits(0.0)); be64(java.lang.Double.doubleToLongBits(0.0))
+            be32(1)
+            for (y in 0 until rows) for (x in 0 until cols) be32(java.lang.Float.floatToIntBits(ls[(y * cols + x) * 4 + ch]))
+        }
+        return out.toByteArray()
+    }
 
     private fun short(tag: Int, vararg v: Int) {
         val b = le(2 * v.size)
@@ -110,7 +171,10 @@ internal class LoficDngWriter(
         bytes(50706, 1, 4, 0, 0)
         bytes(50707, 1, 4, 0, 0)
         ascii(50708, uniqueModel)
-        short(50714, 0)
+        if (pedestal > 0.0) {
+            val den = 2_000_000_000
+            rational(50714, false, arrayOf(Rational(Math.round(pedestal * den).toInt(), den)))
+        } else short(50714, 0)
         colorMatrix1?.let { rational(50721, true, it) }
         colorMatrix2?.let { rational(50722, true, it) }
         calibration1?.let { rational(50723, true, it) }
@@ -118,6 +182,7 @@ internal class LoficDngWriter(
         asShotNeutral?.let { rational(50728, false, it) }
         noiseProfile?.takeIf { it.size == 2 }?.let { (sv, ov) -> doubles(51041, doubleArrayOf(sv, ov, sv, ov, sv, ov)) }
         srational(50730, baselineExposure)
+        gainMapOpcodes()?.let { entries += Entry(51009, 7, it.size, it) }
         illuminant1?.let { short(50778, it) }
         illuminant2?.let { short(50779, it) }
         forwardMatrix1?.let { rational(50964, true, it) }
@@ -168,6 +233,10 @@ internal class LoficDngWriter(
         val bytes = ByteArray(width * 2)
         for (y in 0 until height) {
             row(y, values)
+            if (pedestal > 0.0) {
+                val p = pedestal.toFloat()
+                for (x in 0 until width) values[x] = maxOf(0f, values[x] + p)
+            }
             var o = 0
             for (x in 0 until width) {
                 val h = Half.toHalf(values[x]).toInt()

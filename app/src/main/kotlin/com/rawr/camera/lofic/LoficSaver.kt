@@ -125,9 +125,11 @@ internal object LoficSaver {
         val longHist = IntArray(16384)
         var n = 0
         var y = 0
+        val lb = LoficBlack.long()
+        val sb = LoficBlack.short()
         while (y < rows) {
-            LoficMerge.unpackShort(shortBytes, y, s)
-            LoficMerge.unpackLong(longBytes, y, l)
+            LoficMerge.unpackShort(shortBytes, y, s, sb)
+            LoficMerge.unpackLong(longBytes, y, l, lb)
             var x = 0
             while (x < LoficSetup.RAW_WIDTH) {
                 shortHist[s[x].coerceIn(0, 1023)]++
@@ -346,6 +348,8 @@ internal object LoficSaver {
         val ints = pair[2] as IntArray
         val longs = pair[3] as LongArray
         val neutralValues = pair[4] as FloatArray
+        val shadingValues = pair.getOrNull(5) as? FloatArray
+        val shadingDims = pair.getOrNull(6) as? IntArray
         val width = ints[0]
         val rows = ints[1]
         val iso = ints[2].takeIf { it > 0 } ?: 100
@@ -410,7 +414,11 @@ internal object LoficSaver {
             illuminant2 = c.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2)?.toInt(),
             asShotNeutral = neutral,
             // The stack averages stackFrames frames per pixel: that much less noise variance.
-            noiseProfile = LoficMerge.noiseProfile(ratio.k, iso).map { it / stackFrames }.toDoubleArray()
+            noiseProfile = LoficMerge.noiseProfile(ratio.k, iso).map { it / stackFrames }.toDoubleArray(),
+            pedestal = LoficMerge.pedestal(ratio.k),
+            shading = shadingValues?.takeIf { it.isNotEmpty() },
+            shadingCols = shadingDims?.getOrNull(0) ?: 0,
+            shadingRows = shadingDims?.getOrNull(1) ?: 0
         )
         val name = "RAWR_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.ROOT).format(Date()) + "_LOFIC.dng"
         val resolver = context.contentResolver
@@ -424,14 +432,16 @@ internal object LoficSaver {
             ?: error("MediaStore insert failed")
         val l = IntArray(width)
         val sh = IntArray(width)
+        val lb = LoficBlack.long()
+        val sb = LoficBlack.short()
         (resolver.openOutputStream(uri) ?: error("no output stream")).use { raw ->
             BufferedOutputStream(raw, 1 shl 20).use { out ->
                 writer.write(out) { y, row ->
                     val stacked = stackReport != null &&
                         LoficNative.stackRow(y, ratio.k.toFloat(), ramp.lo.toFloat(), ramp.hi.toFloat(), row)
                     if (!stacked) {
-                        LoficMerge.unpackLong(longBytes, y, l)
-                        LoficMerge.unpackShort(shortBytes, y, sh)
+                        LoficMerge.unpackLong(longBytes, y, l, lb)
+                        LoficMerge.unpackShort(shortBytes, y, sh, sb)
                         LoficMerge.mergeRow(l, sh, ratio.k, row, ramp.lo, ramp.hi)
                     }
                 }
@@ -447,6 +457,11 @@ internal object LoficSaver {
             "model=%.1f iso=$iso exposureNs=$exposureNs headroom=%.2f aeExtraEv=${"%.2f".format(Locale.ROOT, extraEv)} module=$module result=${if (matched) "matched" else "nearest"} " +
             "frames=${"%.2f".format(Locale.ROOT, stackFrames)} jpeg=$jpeg neutral=${neutralValues.joinToString(",") { "%.3f".format(Locale.ROOT, it) }}")
             .format(Locale.ROOT, ratio.k, model, headroom))
+        // Rawr 17U fork: per-channel black measurement (lens covered: the Long's real black per channel) and the
+        // blacks in use, for the black calibration.
+        Log.i(TAG, "LOFIC_BLACK name=$name iso=$iso darkLong=${LoficBlack.darkMeans(longBytes, rows)} " +
+            "useLong=${LoficBlack.long().joinToString(",")} useShort=${LoficBlack.short().joinToString(",")} " +
+            "pedestalDn=${LoficMerge.PEDESTAL_DN}")
         return "LOFIC: saved $name (%.1f stops above the Long clip). ".format(Locale.ROOT, headroom) +
             if (jpeg.startsWith("queued")) LoficJpegQueue.userHint(context) else "JPEG $jpeg"
     }
