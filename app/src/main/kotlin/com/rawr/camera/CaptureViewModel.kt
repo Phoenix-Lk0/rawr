@@ -143,6 +143,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             ambientSnapshot = auxSensors::snapshot,
             autoExposure = { controller.state.value.exposureControl.mode == com.rawr.camera.model.ExposureMode.Auto }
         )
+    // Rawr 17U fork: the last lens of Photo and of Video (NativeCaptureScreenController).
+    private val modeLensPrefs = application.getSharedPreferences("rawr_mode_lens", android.content.Context.MODE_PRIVATE)
     val controller: CaptureScreenController =
         NativeCaptureScreenController(
             previewCoordinator,
@@ -171,6 +173,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 }
             },
             onLensSelected = { lensId -> settingsEditor.update { it.withLensSelected(lensId) } },
+            modeLens = { mode -> modeLensPrefs.getString(mode.name, null) },
+            rememberModeLens = { mode, lensId -> modeLensPrefs.edit().putString(mode.name, lensId).apply() },
             onCapturePreferencesChanged = { before, after ->
                 settingsEditor.update { it.withCapturePreferenceChanges(before, after) }
                 settingsSync.updatePreviewCrop(after.captureMode, after.videoResolution)

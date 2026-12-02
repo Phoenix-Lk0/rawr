@@ -27,6 +27,9 @@ class NativeCaptureScreenController(
     private val onRawCpuIngress: () -> Unit = {},
     /** A lens switch was accepted (persisted as the next launch's lens). */
     private val onLensSelected: (String) -> Unit = {},
+    /** Rawr 17U fork: the last lens of each mode (Photo, Video), restored when the mode changes. */
+    private val modeLens: (CaptureMode) -> String? = { null },
+    private val rememberModeLens: (CaptureMode, String) -> Unit = { _, _ -> },
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val foregroundToken: () -> Any?
 ) : CaptureScreenController {
@@ -115,6 +118,12 @@ class NativeCaptureScreenController(
                 if (action is SetCaptureMode || action is CycleVideoFps || action is RestoreCapturePreferences) {
                     val current = state.value
                     coordinator.setVideoMode(current.captureMode == CaptureMode.Video, current.videoFps)
+                }
+                // Rawr 17U fork: each mode keeps its own lens (Paulo: 1x DCG in Photo went with him to Video).
+                if (action is SetCaptureMode && before.captureMode != state.value.captureMode) {
+                    if (before.selectedLensId.isNotEmpty()) rememberModeLens(before.captureMode, before.selectedLensId)
+                    val target = modeLens(state.value.captureMode)
+                    if (target != null && target != state.value.selectedLensId) selectLens(target)
                 }
                 if (action !is RestoreCapturePreferences && action.isDurableCapturePreference()) {
                     onCapturePreferencesChanged(before, state.value)
@@ -426,6 +435,7 @@ class NativeCaptureScreenController(
         }
         coordinator.selectLens(lensId)
         onLensSelected(lensId)
+        rememberModeLens(state.value.captureMode, state.value.selectedLensId)
     }
 
     private fun focusAt(point: NormalizedPoint) {
