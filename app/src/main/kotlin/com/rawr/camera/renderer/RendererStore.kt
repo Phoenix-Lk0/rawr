@@ -196,7 +196,7 @@ internal class RendererStore private constructor(private val context: Context) {
         // 64x gain limit), the renderer meters the gain from the scene key
         // (RendererJni), and local tone mapping holds its range: a global lift
         // alone pushed the window several stops past white.
-        val floatDng = if (!rawr && resolved == null) FloatDngInfo.read(repository.source(job))?.takeIf { it.floatSamples } else null
+        val floatDng = if (!rawr && resolved == null) FloatDngInfo.read(repository.source(job))?.takeIf { it.loficLike } else null
         val frozen = JSONObject(original).apply {
             put("aePostGain", resolved?.optDouble("aePostGain", 1.0)
                 ?: floatDng?.baselineExposure?.let { Math.pow(2.0, it.coerceIn(-8.0, 6.0)) } ?: 1.0)

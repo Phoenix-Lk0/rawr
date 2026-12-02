@@ -873,8 +873,9 @@ std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string
                                                 float(black), float(white), na, nb)) {
             context.denoiseNoiseA = na;
             context.denoiseNoiseB = nb;
-            // Rawr 17U fork: LOFIC merge, second noise part (same normalized domain: black 0, white 1.0).
-            if (source.loficNoiseThreshold > 0.0 && black == 0.0) {
+            // Rawr 17U fork: LOFIC merge, second noise part (same normalized domain: black subtracted,
+            // white 1.0). The pedestal DNGs (02/12 on) have a black level: no longer required to be 0.
+            if (source.loficNoiseThreshold > 0.0) {
                 context.denoiseNoiseB2 = float(source.loficNoiseB2);
                 context.denoiseNoiseThreshold = float(source.loficNoiseThreshold);
             }

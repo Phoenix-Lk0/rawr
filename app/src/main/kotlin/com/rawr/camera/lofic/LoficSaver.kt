@@ -415,7 +415,6 @@ internal object LoficSaver {
             asShotNeutral = neutral,
             // The stack averages stackFrames frames per pixel: that much less noise variance.
             noiseProfile = LoficMerge.noiseProfile(ratio.k, iso).map { it / stackFrames }.toDoubleArray(),
-            pedestal = LoficMerge.pedestal(ratio.k),
             shading = shadingValues?.takeIf { it.isNotEmpty() },
             shadingCols = shadingDims?.getOrNull(0) ?: 0,
             shadingRows = shadingDims?.getOrNull(1) ?: 0
@@ -460,8 +459,7 @@ internal object LoficSaver {
         // Rawr 17U fork: per-channel black measurement (lens covered: the Long's real black per channel) and the
         // blacks in use, for the black calibration.
         Log.i(TAG, "LOFIC_BLACK name=$name iso=$iso darkLong=${LoficBlack.darkMeans(longBytes, rows)} " +
-            "useLong=${LoficBlack.long().joinToString(",")} useShort=${LoficBlack.short().joinToString(",")} " +
-            "pedestalDn=${LoficMerge.PEDESTAL_DN}")
+            "useLong=${LoficBlack.long().joinToString(",")} useShort=${LoficBlack.short().joinToString(",")}")
         return "LOFIC: saved $name (%.1f stops above the Long clip). ".format(Locale.ROOT, headroom) +
             if (jpeg.startsWith("queued")) LoficJpegQueue.userHint(context) else "JPEG $jpeg"
     }

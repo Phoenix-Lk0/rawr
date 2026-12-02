@@ -265,7 +265,7 @@ internal fun RendererControls(stage: RendererStage, v: SettingsValues, dispatch:
                 // as Bayer); the order corrects a wrong CFAPattern tag. Saved with this edit only.
                 val cfa = RendererRecipe.sourceCfa(job.draft)
                 EditorSection("Sensor CFA") {
-                    // Rawr 17U fork: a float DNG (LOFIC) offers only Auto and Bayer; a block
+                    // Rawr 17U fork: a LOFIC merge or float DNG offers only Auto and Bayer; a block
                     // layout saved before is put back to Auto.
                     val layouts = RendererRecipe.CfaLayout.entries.filter { !floatSource || it.code <= 1 }
                     LaunchedEffect(floatSource, cfa.layout) {

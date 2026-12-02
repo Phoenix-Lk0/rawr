@@ -54,11 +54,11 @@ internal fun RendererEditor(job: RenderJob, session: RendererEditorSession, prev
     val context = LocalContext.current
     var lutTarget by remember { mutableStateOf<String?>(null) }
     val importer = rememberLauncherForActivityResult(PickFile()) { uri -> if (uri != null) onImportLut(lutTarget, uri) }
-    // Rawr 17U fork: a float DNG (LOFIC) is read as the Bayer it is tagged with; the
-    // native source rejects the block layouts for it, so the RAW tab hides them.
+    // Rawr 17U fork: a LOFIC merge (float or 16-bit integer) is read as the Bayer it is
+    // tagged with; the native source rejects the block layouts for it, so the RAW tab hides them.
     val floatSource by produceState(false, job.id, job.rawr) {
         value = !job.rawr && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            FloatDngInfo.read(java.io.File(java.io.File(context.filesDir, "renderer_jobs"), "${job.id}/input.dng"))?.floatSamples == true
+            FloatDngInfo.read(java.io.File(java.io.File(context.filesDir, "renderer_jobs"), "${job.id}/input.dng"))?.loficLike == true
         }
     }
     RendererEditorContent(job, settings.values, SettingsDispatch { if (!busy) controller.dispatch(it) }, preview,

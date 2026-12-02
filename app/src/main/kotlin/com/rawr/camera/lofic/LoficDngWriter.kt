@@ -1,6 +1,5 @@
 package com.rawr.camera.lofic
 
-import android.util.Half
 import android.util.Rational
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
@@ -8,13 +7,12 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Rawr 17U fork: a linear CFA DNG (DNG 1.4) of the merged LOFIC frame in 16-bit floating point (SampleFormat 3), the
- * format of Adobe's HDR-merge DNGs, as Anton Tretiakov's (@designation_zero) X17U LOFIC RAW specification describes:
- * BGGR, black 0, 1.0 = k x 959, BaselineExposure so the Long clip renders as white. No lens-shading correction.
- * Rawr 17U fork: with a [pedestal] the values are written that much higher and BlackLevel says so, so the noise
- * under black stays in the file (a raw developer averages it out) instead of being cut at 0. Black and white are then
- * whole numbers (BlackLevel [blackUnits], WhiteLevel [whiteUnits], the values scaled to match): written as a fraction
- * of 1.0, Lightroom and darktable dropped it and the pedestal turned magenta (reported by Internet Explorer).
+ * Rawr 17U fork: a linear CFA DNG (DNG 1.4) of the merged LOFIC frame, BGGR, BaselineExposure so the Long clip renders
+ * as white (Anton Tretiakov's (@designation_zero) X17U LOFIC RAW specification), lens shading applied to the values.
+ * Written as 16-bit unsigned integers, as Ed (adityawarmanfw) laid out on Telegram (02/12): the merged value (1.0 =
+ * k x 959, black subtracted, may be < 0) x [scale] + [PEDESTAL], BlackLevel 1024, WhiteLevel 65535, so the noise under
+ * black stays in the file and every raw developer reads the black level. The 16-bit float version declared a
+ * fractional black level that Lightroom and darktable dropped: magenta in dark scenes (reported by Internet Explorer).
  */
 internal class LoficDngWriter(
     private val width: Int,
@@ -38,8 +36,6 @@ internal class LoficDngWriter(
     private val asShotNeutral: Array<Rational>?,
     /** DNG NoiseProfile (S, O) in the normalized domain, the same for R, G, B; null = none. */
     private val noiseProfile: DoubleArray? = null,
-    /** Added to every value (normalized units) and declared by BlackLevel/WhiteLevel; 0 = black 0, as before. */
-    private val pedestal: Double = 0.0,
     /**
      * Rawr 17U fork: the frame's lens-shading map (Camera2 interleaved R, G_even, G_odd, B, [shadingCols] x
      * [shadingRows]), applied to the values (baked in, see gains); null = none.
@@ -53,17 +49,15 @@ internal class LoficDngWriter(
     private val entries = ArrayList<Entry>()
 
     /**
-     * The pedestal in whole units: 8, fewer if 1.0 times the largest lens-shading gain would no longer fit a half
-     * float (65504); 0 = no pedestal.
+     * DN per merged unit: the merge saturates at 1.0 (k x 959), placed [MARGIN] under the white level, the same scale
+     * for every shot (Ed's "saturation" choice). Values the lens shading lifts past it (corners only, more than 4 EV
+     * over the rendered white) are cut; a scale for the largest gain (up to 4x) would leave the darkest shadows under
+     * one DN of noise (0.94 DN at this scale, measured on Internet Explorer's dark scene).
      */
-    private val blackUnits: Int by lazy {
-        if (pedestal <= 0.0) return@lazy 0
-        val maxGain = gains?.maxOrNull()?.toDouble()?.coerceAtLeast(1.0) ?: 1.0
-        maxOf(1, minOf(8, (60_000.0 / maxGain * pedestal).toInt()))
-    }
+    private val scale = SCALE
 
-    /** WhiteLevel: 1.0 of the merge in units where the pedestal is [blackUnits]; 0 = none (1.0). */
-    private val whiteUnits: Long by lazy { if (blackUnits > 0) Math.round(blackUnits / pedestal) else 0L }
+    /** One merged unit as a fraction of the white level above black: BaselineExposure and NoiseProfile follow it. */
+    private val k = SCALE / (WHITE - PEDESTAL)
 
     private fun le(size: Int): ByteBuffer = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -181,7 +175,7 @@ internal class LoficDngWriter(
         long(279, width.toLong() * height * 2)
         short(284, 1)
         ascii(305, software)
-        short(339, 3)
+        short(339, 1)
         short(33421, 2, 2)
         bytes(33422, 2, 1, 1, 0)
         rational(33434, false, arrayOf(exposureRational()))
@@ -189,15 +183,19 @@ internal class LoficDngWriter(
         bytes(50706, 1, 4, 0, 0)
         bytes(50707, 1, 4, 0, 0)
         ascii(50708, uniqueModel)
-        short(50714, blackUnits)
-        if (whiteUnits > 0) long(50717, whiteUnits)
+        short(50714, PEDESTAL.toInt())
+        long(50717, WHITE.toLong())
         colorMatrix1?.let { rational(50721, true, it) }
         colorMatrix2?.let { rational(50722, true, it) }
         calibration1?.let { rational(50723, true, it) }
         calibration2?.let { rational(50724, true, it) }
         asShotNeutral?.let { rational(50728, false, it) }
-        noiseProfile?.takeIf { it.size == 2 }?.let { (sv, ov) -> doubles(51041, doubleArrayOf(sv, ov, sv, ov, sv, ov)) }
-        srational(50730, baselineExposure)
+        noiseProfile?.takeIf { it.size == 2 }?.let { (sv, ov) ->
+            val s = sv * k
+            val o = ov * k * k
+            doubles(51041, doubleArrayOf(s, o, s, o, s, o))
+        }
+        srational(50730, baselineExposure - Math.log(k) / Math.log(2.0))
         illuminant1?.let { short(50778, it) }
         illuminant2?.let { short(50779, it) }
         forwardMatrix1?.let { rational(50964, true, it) }
@@ -253,14 +251,11 @@ internal class LoficDngWriter(
                 rowGains(y, gainRow)
                 for (x in 0 until width) values[x] *= gainRow[x]
             }
-            if (whiteUnits > 0) {
-                val scale = whiteUnits.toFloat()
-                val p = blackUnits.toFloat()
-                for (x in 0 until width) values[x] = maxOf(0f, values[x] * scale + p)
-            }
+            val sc = scale.toFloat()
             var o = 0
             for (x in 0 until width) {
-                val h = Half.toHalf(values[x]).toInt()
+                val v = values[x] * sc + PEDESTAL.toFloat()
+                val h = if (v.isNaN()) PEDESTAL.toInt() else Math.round(v).coerceIn(0, WHITE.toInt())
                 bytes[o] = h.toByte()
                 bytes[o + 1] = (h shr 8).toByte()
                 o += 2
@@ -268,5 +263,15 @@ internal class LoficDngWriter(
             out.write(bytes)
         }
         out.flush()
+    }
+
+    private companion object {
+        /** BlackLevel: the pedestal the noise under black sits on (Ed: 1024). */
+        const val PEDESTAL = 1024.0
+        const val WHITE = 65535.0
+        /** Headroom under the white level so the brightest values never touch it (Ed: 800). */
+        const val MARGIN = 800.0
+        /** DN per merged unit; the Renderer's LOFIC noise term (DngSource.cpp) uses the same 63711 / 64511. */
+        const val SCALE = WHITE - PEDESTAL - MARGIN
     }
 }

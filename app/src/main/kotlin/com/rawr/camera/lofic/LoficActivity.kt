@@ -859,7 +859,6 @@ class LoficActivity : Activity() {
                 illuminant2 = c?.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2)?.toInt(),
                 asShotNeutral = neutral,
                 noiseProfile = LoficMerge.noiseProfile(ratio.k, frameIso),
-                pedestal = LoficMerge.pedestal(ratio.k),
                 shading = shadingMap?.first,
                 shadingCols = shadingMap?.second ?: 0,
                 shadingRows = shadingMap?.third ?: 0
@@ -896,7 +895,7 @@ class LoficActivity : Activity() {
             val module = ratio.measured && ratio.k > 0.75 * model && ratio.k < 1.25 * model
             Log.i(TAG, "LOFIC_SAVED name=$name setup=${s.name} mode=$frameMode rows=${s.rows} k=%.1f measured=${ratio.measured} samples=${ratio.samples} model=%.1f iso=$frameIso exposureNs=$frameExposure headroom=%.2f module=$module result=${if (result != null) "matched" else "missing"} resultDeltaNs=${resultDeltaNs ?: "-"} jpeg=$jpeg aeComp=${if (autoExposure) (result?.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION) ?: "-") else "manual"} af=${result?.get(CaptureResult.CONTROL_AF_STATE) ?: "-"} focus=${result?.get(CaptureResult.LENS_FOCUS_DISTANCE) ?: "-"} neutral=$neutralSource ${neutral?.joinToString(",") { "%.3f".format(Locale.ROOT, it.toDouble()) } ?: "-"}"
                 .format(Locale.ROOT, ratio.k, model, headroom))
-            Log.i(TAG, "LOFIC_BLACK name=$name iso=$frameIso darkLong=${LoficBlack.darkMeans(longBytes, s.rows)} useLong=${LoficBlack.long().joinToString(",")} useShort=${LoficBlack.short().joinToString(",")} pedestalDn=${LoficMerge.PEDESTAL_DN}")
+            Log.i(TAG, "LOFIC_BLACK name=$name iso=$frameIso darkLong=${LoficBlack.darkMeans(longBytes, s.rows)} useLong=${LoficBlack.long().joinToString(",")} useShort=${LoficBlack.short().joinToString(",")}")
             message("Saved DCIM/Camera/$name\nk=%.0f (%s, model %.0f) · up to %.1f stops above the Long clip · module %s"
                 .format(Locale.ROOT, ratio.k, if (ratio.measured) "measured" else "model", model, headroom,
                     if (module) "detected" else "not detected (k far from the model)") +

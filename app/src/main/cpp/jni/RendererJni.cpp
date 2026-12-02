@@ -384,7 +384,8 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
         // limit, the rest as render exposure); the shadow lift then works on top
         // as on any capture. The import's 2^BaselineExposure stays only when the
         // meter finds no key: as a floor it overexposed longer exposures.
-        if (!s->source.rawr && s->source.info().sample_format == TINYDNG_SAMPLEFORMAT_IEEEFP) {
+        // A LOFIC merge in 16-bit integers (02/12 on) is metered the same way.
+        if (!s->source.rawr && (s->source.info().sample_format == TINYDNG_SAMPLEFORMAT_IEEEFP || s->source.loficMerge())) {
             if (!s->measuredKey || s->measuredKey->shading != o.shading || s->measuredKey->whiteBalance != s->source.wb)
                 s->measuredKey = Session::MeasuredKey{
                     o.shading, s->source.wb,
