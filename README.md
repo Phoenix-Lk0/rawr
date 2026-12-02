@@ -103,8 +103,8 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   is four consecutive pairs stacked onto the steadiest one, the Long and the Short with the same alignment, averaged
   only where they agree within the noise (less noise in smooth areas, no ghosts, detail untouched). The viewfinder shows the Long and the Short merged, so highlights above
   the Long's clip keep their colour. Noise model, merge gain and merge band from measurements on the 17U. The DNG
-  keeps the noise under black (on a pedestal its BlackLevel declares) and has lens shading corrected in its
-  values.
+  follows the layout Ed specified: 16-bit integers with black 1024 and white 65535, so raw developers such as
+  Lightroom read its black level; it keeps the noise under black and has lens shading corrected in its values.
 - **Long exposure up to 120 s** (Settings > Lenses > a lens > Advanced; 25 s before; asked for by dvrn.drmz): the 17U takes 30, 60 and 120 s
   in full. The countdown ends with the photo (the 17U reports a frame's start when it ends, so the countdown ran
   about 25 s past a 30 s photo), and the notification reads "Taking photos" while the exposure runs.
@@ -132,6 +132,8 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - Lens bar grouping (Auto / Grouped / All) and button size (Compact / Normal / Large), from the eye panel.
 - **Exposure memory** (Settings > Viewfinder & controls > Control Style): **Per camera**, each lens keeps its own exposure mode,
   ISO, shutter, EV and WB, or **Shared**, one set for every lens (focus stays per lens).
+- **Lens per mode:** Photo and Video each come back to the last lens used in them, also after the app is reopened
+  (requested by Lynette on Telegram).
 - **S/I Toggle** (Settings > Photo > Capture, off by default): one tap switches between ISO priority and shutter
   priority, each entered with its saved value (ISO 50 and 1/1000 s by default; menus in third stops, ISO 50-6400
   and 1/8000-1/30), from a top-bar button (long press: Auto) or an S / I tab on the fixed exposure cell (S⇄I on the
