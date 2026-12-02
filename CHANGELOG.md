@@ -4,6 +4,11 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
+## Unreleased
+
+- LOFIC DNG: the deep shadows no longer turn blue/magenta once the exposure is raised (reported by Internet Explorer on Telegram). The merge cut the noise under black at zero, which lifts the darkest values, the blue channel most; that noise now stays, on a pedestal the DNG's BlackLevel declares. Checked against a multi-frame DNG of the same scene, at ISO 50 and 797.
+- LOFIC DNG: carries the lens-shading map, as the app's other DNGs do, so the corners are no longer darker and orange in the JPEG and in raw developers.
+
 ## 0.5.1-17u.24
 
 Ed's #171 (full-size multiframe takes the sharpest of the first frames as the base, also on the 15 Ultra's 95mm

@@ -102,7 +102,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   that limit from the gyroscope (up to 1/8 s when the phone is still, the camera's own when it is moving). A photo
   is four consecutive pairs stacked onto the steadiest one, the Long and the Short with the same alignment, averaged
   only where they agree within the noise (less noise in smooth areas, no ghosts, detail untouched). The viewfinder shows the Long and the Short merged, so highlights above
-  the Long's clip keep their colour. Noise model, merge gain and merge band from measurements on the 17U.
+  the Long's clip keep their colour. Noise model, merge gain and merge band from measurements on the 17U. The DNG
+  keeps the noise under black (on a pedestal its BlackLevel declares) and carries the lens-shading map, as the
+  app's other DNGs do.
 - **Long exposure up to 120 s** (Settings > Lenses > a lens > Advanced; 25 s before; asked for by dvrn.drmz): the 17U takes 30, 60 and 120 s
   in full. The countdown ends with the photo (the 17U reports a frame's start when it ends, so the countdown ran
   about 25 s past a 30 s photo), and the notification reads "Taking photos" while the exposure runs.
