@@ -4,6 +4,15 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
+## Unreleased
+
+- HEVC 4K60: no more dropped frames (23% before on the 1x) in recordings that follow the zoom, while at 1x. Those recordings always took the full processing path, which can't keep up at 4K60; at 1x they now take the 17U fast path, tested with 0 dropped frames on the 1x and the 0.6x. Zoomed in, they take the full path, and at 4K60 some frames are still lost there, more on the 0.6x (being looked at). Zoom while recording is now on only while a Photography Kit grip is attached, or with the Leitzphone ring set to Zoom (it stayed on once a grip had been seen).
+- Zoom while recording: below 1.03x counts as 1x, so the fast path and the gyro stabilisation come back when the ring or lever returns near 1x.
+- Gyro stabilisation: now applies in recordings that follow the zoom while at 1x; zoomed in, the lens OIS takes over.
+- OIS: turned off only while the gyro stabilisation is actually applied to the recording. It used to go off whenever Stabilisation was set, also in recordings the gyro stabilisation can't touch (Open Gate, the full processing path), which then had neither (reported by Internet Explorer on Telegram). The recording line shows STAB: GYRO, OIS or OFF (asked for by Internet Explorer).
+- HEVC: when the encoder doesn't confirm the end of the file on stop (seen twice at 4K60 10-bit), the clip is now finished and kept with every frame encoded. It used to fail with "HEVC EOS timeout" and stay hidden in DCIM.
+- Renderer: EXPORT now offers JPEG or Linear DNG. The Linear DNG is the Rawr demosaic (camera colours, before white balance and tone mapping) with the original's colour data, so Lightroom and other raw developers skip their own demosaic; white balance stays editable. Meant for LOFIC DNGs in Lightroom (suggested by Internet Explorer on Telegram); works on any DNG except 200MP. In testing: feedback from Lightroom users is welcome.
+
 ## 0.5.1-17u.25
 
 The LOFIC DNG now follows the layout Ed specified: 16-bit integers with black 1024 and white 65535, which Lightroom reads correctly (no more magenta in dark scenes), with the noise under black kept and lens shading corrected in the values. Also: Photo and Video each keep their own lens, the Renderer recognises LOFIC DNGs in either format, and APV in LOG no longer crashes on the vivo X300 Ultra. LOFIC runs on Anton Tretiakov's (designation_zero on Telegram) X17U LOFIC RAW root module and follows his specification: thanks, Anton.

@@ -142,7 +142,8 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   apos-fandango's Rawr X14U): the dial turns both ways (EV by default), the red button records, a long shutter
   press no longer opens the system camera, and the zoom lever zooms like the stock camera: one zoom from 0.6x across
   the lenses and the tele's optics (75-100 mm) to 16x digital on the tele, changing lens on the way (the picture
-  jumps a little there), and on in HEVC / APV recordings on the lens in use (those have no gyro stabilisation).
+  jumps a little there), and on in HEVC / APV recordings on the lens in use (gyro stabilisation applies while at
+  1x; zoomed in, the lens OIS takes over).
   Asked for by rayfon. Settings > Viewfinder & controls > Photography Kit (also on the settings home; both only
   while a grip is attached) chooses what the dial, lever, red button and half press do (the lever can also step
   lenses or move only the tele's optics). Without USB permission the shutter and lever work as keys.
@@ -273,7 +274,8 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   IMAX digital, 2:1 Univisium, 2.20:1 Todd-AO 70mm, 2.39:1 Scope, 2.76:1 Ultra Panavision 70 and XPan
   65:24.
 - **Gyro stabilisation** (Standard, Strong) and **Level horizon**, built on apos-fandango's gyro integrator
-  from the Rawr X14U fork.
+  from the Rawr X14U fork. The lens OIS is turned off only while the gyro stabilisation is applied; STAB on the
+  recording line shows which one is steadying the picture (GYRO, OIS or OFF).
 - **Clean recording view** (controls fade out, a swipe shows them) and **Do not disturb while recording**;
   the scopes refresh about 10 times a second while recording, to leave the GPU to the video.
 - Light meter (lux, EV, colour temperature, flicker, laser distance), antibanding from the flicker sensor
@@ -319,6 +321,10 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   Ultra DNGs from other apps) and remosaics it; large uncompressed DNGs open; optional Renderer icon in the
   app drawer and Settings > RAW development > Renderer. In Android's share and open-with list it carries the build's
   name ("Rawr 17U Renderer"), so several installed Rawr builds can be told apart.
+- **Linear DNG** (EXPORT > Linear DNG): the Rawr demosaic of the open DNG (camera colours, before white balance
+  and tone mapping) as a 16-bit float LinearRaw DNG with the original's colour data, EXIF and GPS, for raw
+  developers such as Lightroom; white balance stays editable. Suggested by Internet Explorer for LOFIC DNGs. Not
+  for 200MP DNGs.
 
 ### Porting notes (for Ed and other forks)
 
@@ -357,6 +363,7 @@ Credits are in the commits and in the code comments.
 | Video aspect ratios (cinema) | `video/VideoAspect.kt`, `video_pipeline/VideoCrop.h`, `SessionEngine.cpp` | 57372f10, 6026a5b5 | Generic |
 | 4K60 10-bit fast path | `cpp/video/VideoFastPath`, `shaders/video_fast_yuv.comp`, `VideoRecorder.cpp` | 70181e75 | Generic shaders; tuned on the 17U |
 | Gyro stabilisation, Level horizon | `geometry/Stabilizer.h`, `jni/StabilizerJni.cpp`, `video/StabilizerSensor.kt` | 507f4e87, d6251961 | Generic (apos-fandango's gyro integrator) |
+| Linear DNG export (Renderer) | `convert/DngConverter.cpp` (writeLinearDng), `jni/RendererJni.cpp` (linearDng), `renderer/RendererExportCoordinator.kt` (exportLinearDng) | caa82332 | Generic |
 | Clean recording view, DND while recording | `CaptureLayout.kt` (and the recording rate of the scopes) | 36752802 | Generic |
 | Top sheet | `ui/ViewfinderQuickRail.kt`, `CaptureViewfinder.kt` | 1f66f6e1 | Generic |
 | Film sheet, hold to compare, ALL PARAMS | `ui/FilmStockSheet.kt`, `ui/FilmStrip.kt`, `CaptureFilmEvent.kt` | 06d22725, 6eceae7e, afc69cc5 | Generic |
