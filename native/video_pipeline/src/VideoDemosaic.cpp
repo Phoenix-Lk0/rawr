@@ -192,6 +192,10 @@ void VideoDemosaic::setLiveZoom(float zoom) noexcept {
     if (!live_) return;
     // videoZoomRect gives the base area back at 1x; the window only ever shrinks inside it, so the images sized for
     // the base hold every frame. The resample's push constants carry the window's size and scale.
+    // Below kBaseSnap the frame is the base area: a ring or lever rarely comes back to exactly 1.00x, and at 1x the
+    // recording keeps the 17U fast path and the gyro stabilisation (measured: back at 1.01x neither returned).
+    constexpr float kBaseSnap = 1.03f;
+    if (zoom < kBaseSnap) zoom = 1.0f;
     const VideoSourceRect window = videoZoomRect(base_, std::clamp(zoom, 1.0f, 16.0f));
     if (window.width == 0 || window.height == 0 || window.width > base_.width || window.height > base_.height) return;
     cropX_ = window.x;

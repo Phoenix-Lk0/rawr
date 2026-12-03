@@ -32,9 +32,11 @@ std::optional<VideoFastPath::Warp> stabilizerWarp(const VideoDemosaic& demosaic,
                                                   bool turnAvailable) {
     using namespace rawrcam::geometry;
     const float focal = stabilizerFocalPx().load(std::memory_order_relaxed);
-    // The fractional reduction records the whole area: no margin to move the frame in.
+    // The fractional reduction records the whole area: no margin to move the frame in. A recording that follows the
+    // zoom (Rawr 17U fork) is built resampled but at 1x records its base area 1:1, so it is stabilised there; zoomed
+    // in it is not, and the OIS takes over again (StabilizerState.applied).
     if (!stabilizerEnabled().load(std::memory_order_relaxed) || !(focal > 0.0f) || demosaic.sensorScale() != 1u ||
-        demosaic.resampled()) {
+        (demosaic.resampled() && !demosaic.liveAtBase())) {
         stabilizerRoomX().store(0.0f, std::memory_order_relaxed);
         stabilizerRoomY().store(0.0f, std::memory_order_relaxed);
         stabilizerRoomRoll().store(0.0f, std::memory_order_relaxed);

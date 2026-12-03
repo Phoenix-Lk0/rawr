@@ -329,7 +329,18 @@ void NativeAvRecorder::drainVideo() noexcept {
                 continue;
             }
             if (index == AMEDIACODEC_INFO_TRY_AGAIN_LATER || index == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
-                if (stopRequested_.load() && ++idleAfterStop > 500) throw std::runtime_error("HEVC EOS timeout");
+                if (stopRequested_.load() && ++idleAfterStop > 500) {
+                    // Rawr 17U fork: the encoder went quiet after stop without its end-of-stream buffer (seen once
+                    // on the 17U, 4K60 10-bit). Every frame it returned is in the file, so finish the MP4 and keep
+                    // the clip instead of failing it (the clip used to stay hidden as .pending in DCIM).
+                    std::lock_guard<std::mutex> lock(statsMutex_);
+                    eosTimedOut_ = true;
+                    __android_log_print(ANDROID_LOG_WARN, kTag,
+                                        "HEVC_EOS_TIMEOUT kept encoded=%llu bitDepth=%d fps=%d lastPtsUs=%lld waitedMs=%d",
+                                        static_cast<unsigned long long>(encodedFrames_), settings_.bitDepth,
+                                        settings_.fps, static_cast<long long>(lastVideoPtsUs_), idleAfterStop * 20);
+                    break;
+                }
                 continue;
             }
             if (index < 0) throw std::runtime_error("HEVC dequeue failed: " + std::to_string(index));
@@ -700,7 +711,8 @@ std::string NativeAvRecorder::statsJson() const {
            ",\"lastAudioPtsUs\":" + std::to_string(lastAudioPtsUs_) +
            ",\"audioRmsDbfs\":" + std::to_string(audioRmsDbfs) + ",\"audioPeak\":" + std::to_string(audioPeak_) +
            ",\"audioXruns\":" + std::to_string(audioXruns_) + ",\"metadata\":\"" + escaped(metadataStatus_) +
-           "\",\"failure\":\"" + escaped(failure_) + "\"}";
+           "\",\"eosTimeout\":" + std::string(eosTimedOut_ ? "true" : "false") +
+           ",\"failure\":\"" + escaped(failure_) + "\"}";
 }
 
 }  // namespace rawrcam::video

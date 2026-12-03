@@ -120,6 +120,7 @@ private:
     mutable std::mutex muxerMutex_;
     mutable std::mutex statsMutex_;
     std::string failure_;
+    bool eosTimedOut_ = false;  // Rawr 17U fork: stop ended without the encoder's EOS; clip kept
     std::string metadataStatus_ = "pending";
     uint64_t encodedFrames_ = 0;
     uint64_t encodedAudioPackets_ = 0;
