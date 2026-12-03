@@ -74,6 +74,18 @@ class VideoDemosaic final {
     // effect unless the recording was built to follow the zoom. Call before record() and before reading the geometry.
     void setLiveZoom(float zoom) noexcept;
     bool liveZoom() const noexcept { return live_; }
+    // Rawr 17U fork: the record area is the plain 1:1 quad crop (no 2x, no fractional reduction): what the
+    // 17U fast path needs. A recording that follows the zoom qualifies when its base area is that crop.
+    bool fastGeometry() const noexcept {
+        if (!quad_) return false;
+        if (live_) return !base_.reduceCfa && !base_.resample;
+        return !reduceCfa_ && !resample_;
+    }
+    // A recording that follows the zoom, at this frame's 1x: the window is the base area itself.
+    bool liveAtBase() const noexcept {
+        return live_ && cropX_ == base_.x && cropY_ == base_.y && sourceWidth_ == base_.width &&
+               sourceHeight_ == base_.height;
+    }
     // Re-reads the 2x reduction filter at recording start. Debug A/B:
     // `adb shell setprop debug.rawr.video_downscale box` restores the former
     // 2x2 box average; anything else uses the anti-aliasing filter.

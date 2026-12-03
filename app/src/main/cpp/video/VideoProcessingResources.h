@@ -90,6 +90,7 @@ class VideoProcessingResources final {
     std::unique_ptr<tonemap::TonemapEngine> fastBake_;
     std::unique_ptr<VideoFastPath> fast_;
     bool fastLogged_ = false;
+    bool fastZoomed_ = false;  // Rawr 17U fork: last frame of a zoom-following recording left the fast path for zoom
     std::array<std::unique_ptr<rawr::post::PostDemosaicProcessor>, rawrcam::imaging::kRealtimeFramesInFlight> post_{};
     std::array<std::unique_ptr<develop::rendered::DcpRenderStage>, rawrcam::imaging::kRealtimeFramesInFlight> dcp_{};
     std::array<rawrcam::vulkan::OwnedImage, rawrcam::imaging::kRealtimeFramesInFlight> monitor_{};

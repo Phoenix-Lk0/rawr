@@ -151,6 +151,7 @@ void VideoProcessingResources::beginRecording() {
     monitorSumMs_ = 0.0;
     monitorSamples_ = 0;
     fastLogged_ = false;
+    fastZoomed_ = false;
     stagePending_.fill(false);
     stageSumMs_.fill(0.0);
     stageSamples_ = 0;
@@ -197,8 +198,10 @@ VideoProcessingResources::Prepared VideoProcessingResources::prepare(rawrcam::vu
     char fastProp[PROP_VALUE_MAX] = {};
     __system_property_get("debug.rawr.video.fast", fastProp);
     const bool fastTenBit = key.outputFormat == VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+    // Rawr 17U fork: a recording that follows the zoom (Photography Kit, Leitz ring) gets it too when its base
+    // area is the 1:1 crop, used while the zoom is at 1x (it lost the fast path at 4K60: 23% frames dropped).
     if (fastProp[0] != '0' && (fastTenBit || key.outputFormat == VK_FORMAT_R8G8B8A8_UNORM) &&
-        out.demosaic->sensorScale() == 1u && std::string(out.demosaic->method()) == "quad_guided_chroma") {
+        out.demosaic->fastGeometry()) {
         try {
             out.fastBake = makeTonemap(context, VK_FORMAT_R16G16B16A16_SFLOAT, renderLut);
             out.fast = std::make_unique<VideoFastPath>(context.physicalDevice(), context.device(), key.width,

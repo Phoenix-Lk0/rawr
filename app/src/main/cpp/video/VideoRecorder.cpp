@@ -8,6 +8,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -274,10 +275,21 @@ void VideoRecorder::record(VkCommandBuffer command, uint32_t frameSlot, uint32_t
         fastReason = "dcp";
     else if (lensDistortion || lensMirror != 0u)
         fastReason = "geometry";
+    else if (resources_.demosaic_->liveZoom() && !resources_.demosaic_->liveAtBase())
+        fastReason = "zoom";  // Rawr 17U fork: zoomed in a recording that follows the zoom; back at 1x it returns.
     if (!resources_.fastLogged_) {
         resources_.fastLogged_ = true;
-        __android_log_print(ANDROID_LOG_INFO, "RawrNativeVideo", "VIDEO_FAST_PATH active=%d reason=%s",
-                            fastReason ? 0 : 1, fastReason ? fastReason : "none");
+        __android_log_print(ANDROID_LOG_INFO, "RawrNativeVideo", "VIDEO_FAST_PATH active=%d reason=%s live=%d",
+                            fastReason ? 0 : 1, fastReason ? fastReason : "none",
+                            resources_.demosaic_->liveZoom() ? 1 : 0);
+        resources_.fastZoomed_ = fastReason && std::strcmp(fastReason, "zoom") == 0;
+    } else if (resources_.fast_ && resources_.demosaic_->liveZoom()) {
+        const bool zoomed = fastReason && std::strcmp(fastReason, "zoom") == 0;
+        if (zoomed != resources_.fastZoomed_) {
+            resources_.fastZoomed_ = zoomed;
+            __android_log_print(ANDROID_LOG_INFO, "RawrNativeVideo", "VIDEO_FAST_PATH switch active=%d reason=%s",
+                                fastReason ? 0 : 1, fastReason ? fastReason : "none");
+        }
     }
     if (!fastReason) {
         tonemap::TonemapRecordInfo bakeTone{};

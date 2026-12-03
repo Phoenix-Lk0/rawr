@@ -30,6 +30,7 @@ object GripSettings {
     private val halfPressState = mutableStateOf(HalfPress.Off)
     private val zoomWhileRecordingState = mutableStateOf(true)
     private val seenState = mutableStateOf(false)
+    private val attachedState = mutableStateOf(false)
 
     val usb: Boolean get() = usbState.value
     val openOnAttach: Boolean get() = openOnAttachState.value
@@ -39,8 +40,20 @@ object GripSettings {
     val halfPress: HalfPress get() = halfPressState.value
     /** The stock-camera zoom keeps zooming (digitally) while a HEVC / APV video records. */
     val zoomWhileRecording: Boolean get() = zoomWhileRecordingState.value
-    /** Recordings are built to follow the zoom: the lever or the dial zooms like the stock camera, and this is on. */
-    val liveVideoZoom: Boolean get() = seen && zoomWhileRecording && (lever == Lever.Zoom || dial == Dial.Zoom)
+    /**
+     * Recordings are built to follow the zoom: the grip is attached now and its lever or dial zooms like the stock
+     * camera (with this on), or the Leitz ring does. Rawr 17U fork: it used to stay on once a grip had been seen, with
+     * no grip attached and the setting out of reach; the recording keeps the 4K60 fast path while the zoom is at 1x.
+     */
+    val liveVideoZoom: Boolean
+        get() = (attached && zoomWhileRecording && (lever == Lever.Zoom || dial == Dial.Zoom)) ||
+            LeitzRing.use == LeitzRing.Use.Zoom
+    /** The grip is attached and read over USB right now (GripUsbReader). */
+    val attached: Boolean get() = attachedState.value
+
+    fun setAttached(on: Boolean) {
+        attachedState.value = on
+    }
     /** A grip has been attached to this phone at least once: the settings home shows the grip's page. */
     val seen: Boolean get() = seenState.value
 

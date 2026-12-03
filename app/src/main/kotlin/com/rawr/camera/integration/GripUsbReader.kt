@@ -224,6 +224,7 @@ object GripUsbReader {
         running = true
         readers.forEach { it.isDaemon = true; it.start() }
         Log.i(TAG, "reading ${readers.size} endpoint(s)")
+        main.post { GripSettings.setAttached(true) }
     }
 
     private fun codes(report: ByteArray, offsets: IntProgression): Set<Int> = buildSet {
@@ -272,6 +273,7 @@ object GripUsbReader {
     private fun closeReader(why: String) {
         if (!running) return
         running = false
+        main.post { GripSettings.setAttached(false) }
         threads.forEach { runCatching { it.join(400) } }
         threads = emptyList()
         val conn = connection
