@@ -50,6 +50,7 @@ internal class RendererStore private constructor(private val context: Context) {
     val jobs = repository.jobs
     val busy = exports.busy
     val completion = exports.completion
+    val linearResult = exports.linearResult
     val progress = exports.progress
     suspend fun awaitReady() = repository.awaitReady()
     fun refresh() = repository.refresh()
@@ -90,6 +91,7 @@ internal class RendererStore private constructor(private val context: Context) {
     fun hasInterruptedExport() = exports.hasInterruptedExport()
     fun resumeInterrupted() = exports.resumeInterrupted()
     fun export(id: String, original: Boolean = false, resume: Boolean = false) = exports.export(id, original, resume)
+    fun exportLinearDng(id: String) = exports.exportLinearDng(id)
 
     private val mutableBulk = MutableStateFlow(BulkRenderState())
     val bulk = mutableBulk.asStateFlow()

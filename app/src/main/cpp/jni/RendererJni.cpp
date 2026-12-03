@@ -1,6 +1,9 @@
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
+#include <fcntl.h>
 #include <jni.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -24,6 +27,7 @@
 #include "color/AutoKeyExposure.h"
 #include "color/ColorMath.h"
 #include "color/FilmExposure.h"
+#include "convert/DngConverter.h"
 #include "develop/DevelopContextBuilder.h"
 #include "encoding/dng/DngCaptureWriter.h"
 #include "encoding/jpeg/JpegCaptureWriter.h"
@@ -59,6 +63,7 @@ struct Session {
     std::unique_ptr<rawrcam::renderer::RendererEngine> engine;
     std::atomic<rawrcam::renderer::RendererEngine*> activeEngine{nullptr};
     std::string cache, files, lib;
+    std::string sourcePath;  // Rawr 17U fork: the input DNG, for the Linear DNG's metadata
     jobject assets;
     // Caches follow the CFA the source is read with: an override, or a block
     // mosaic found by detection (older caches of such a file hold the raw
@@ -67,7 +72,7 @@ struct Session {
             const rawrcam::renderer::CfaOverride& cfa)
         : source(path, cfa),
           cache(path + ".linear" + cfa.key() + (source.block > 1 ? "-b" + std::to_string(source.block) : "")),
-          files(dir), lib(library), assets(e->NewGlobalRef(a)) {}
+          files(dir), lib(library), sourcePath(path), assets(e->NewGlobalRef(a)) {}
 };
 std::mutex handlesMutex;
 std::unordered_map<jlong, std::shared_ptr<Session>> handles;
@@ -700,6 +705,87 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
         return nullptr;
     }
 }
+// Rawr 17U fork: Linear DNG export. The full-resolution demosaic (the same cache the JPEG export starts from, before
+// white balance and tone mapping, lens shading applied as the recipe says) written as a LinearRaw DNG with the
+// source's colour metadata, so a raw developer takes the Rawr demosaic instead of its own. Returns "" on success,
+// "cancelled", or an error message.
+extern "C" JNIEXPORT jstring JNICALL Java_com_rawr_camera_renderer_RendererNative_linearDng(
+    JNIEnv* e, jobject, jlong id, jstring recipe, jint fd, jlong wallClockUnixMillis, jint utcOffsetMinutes) {
+    try {
+        auto s = get(id);
+        if (!s->engine)
+            s->engine = std::make_unique<rawrcam::renderer::RendererEngine>(s->files, s->lib,
+                                                                            AAssetManager_fromJava(e, s->assets));
+        s->activeEngine.store(s->engine.get());
+        auto& engine = *s->engine;
+        engine.cancelled = false;
+        engine.progress = 0;
+        engine.stage = 0;
+        const uint32_t width = s->source.info().width, height = s->source.info().height;
+        const auto croppedPixels = uint64_t(s->source.crop[2]) * s->source.crop[3];
+        if (croppedPixels >= 180000000u)
+            throw std::runtime_error("Linear DNG is not available for 200MP DNGs (about 1.2 GB per file)");
+        auto o = options(e, recipe, int(width), int(height), int(width), int(height));
+        // The white balance of the recipe names the demosaic cache, as in render().
+        Json recipeJson(e, recipe);
+        Json frame(e, recipeJson.child("resolvedFrame"));
+        float wb[4]{s->source.wb[0], s->source.wb[1], s->source.wb[1], s->source.wb[2]};
+        {
+            jstring k = e->NewStringUTF("whiteBalanceRggb");
+            auto a = e->CallObjectMethod(
+                frame.value, e->GetMethodID(frame.cls, "optJSONArray", "(Ljava/lang/String;)Lorg/json/JSONArray;"), k);
+            e->DeleteLocalRef(k);
+            if (a) {
+                auto cls = e->FindClass("org/json/JSONArray");
+                if (e->CallIntMethod(a, e->GetMethodID(cls, "length", "()I")) == 4)
+                    for (int i = 0; i < 4; ++i)
+                        wb[i] = float(e->CallDoubleMethod(a, e->GetMethodID(cls, "optDouble", "(ID)D"), i, double(wb[i])));
+                e->DeleteLocalRef(a);
+                e->DeleteLocalRef(cls);
+            }
+        }
+        s->source.wb = {wb[0], (wb[1] + wb[2]) * .5f, wb[3]};
+        auto path = s->cache + (o.shading ? "-lsc" : "-plain");
+        for (float gain : s->source.wb) path += "-" + std::to_string(gain);
+        path += "." + o.demosaic + (o.dualAutoContrast ? "-auto" : "-manual") + std::to_string(o.dualContrastPercent);
+        path += "-balanced-v2";
+        const uint64_t expected = uint64_t(width) * height * 8;
+        if (!std::filesystem::exists(path) || std::filesystem::file_size(path) != expected) {
+            engine.stage = 3;
+            engine.prepare(s->source, path, o);
+        }
+        if (engine.cancelled) return e->NewStringUTF("cancelled");
+        const int cacheFd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        if (cacheFd < 0) throw std::runtime_error("Cannot open the demosaic cache");
+        void* mapped = mmap(nullptr, size_t(expected), PROT_READ, MAP_SHARED, cacheFd, 0);
+        ::close(cacheFd);
+        if (mapped == MAP_FAILED) throw std::runtime_error("Cannot map the demosaic cache");
+        rawrcam::convert::LinearImage image;
+        image.rgbaHalf = static_cast<const uint16_t*>(mapped);
+        image.width = width;
+        image.height = height;
+        image.crop = s->source.crop;
+        image.keepWarp = o.distortion;
+        rawrcam::convert::ConvertOptions convertOptions;
+        convertOptions.wallClockUnixMillis = wallClockUnixMillis;
+        convertOptions.utcOffsetMinutes = std::int16_t(utcOffsetMinutes);
+        engine.stage = 5;
+        const auto result = rawrcam::convert::writeLinearDng(
+            s->sourcePath, image, "/proc/self/fd/" + std::to_string(fd),
+            [&](uint32_t done, uint32_t total) { engine.progress = 50 + int(49.0 * done / std::max(1u, total)); },
+            [&] { return engine.cancelled.load(); }, convertOptions);
+        munmap(mapped, size_t(expected));
+        __android_log_print(ANDROID_LOG_INFO, "RawrRenderer",
+                            "LINEAR_DNG ok=%d %ux%u peak=%.3f shading=%d warp=%d demosaic=%s error=%s", result.ok ? 1 : 0,
+                            result.width, result.height, result.linearPeak, o.shading ? 1 : 0, o.distortion ? 1 : 0,
+                            o.demosaic.c_str(), result.error.c_str());
+        if (result.cancelled) return e->NewStringUTF("cancelled");
+        return e->NewStringUTF(result.ok ? "" : result.error.c_str());
+    } catch (const std::exception& x) {
+        return e->NewStringUTF(x.what());
+    }
+}
+
 // These UI-facing operations borrow the engine only while holding the registry
 // lock. They must not become the last shared_ptr owner and destroy a GPU session
 // on the caller's thread if close() runs concurrently.

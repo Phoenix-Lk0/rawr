@@ -47,7 +47,8 @@ internal fun RendererEditor(job: RenderJob, session: RendererEditorSession, prev
     busy: Boolean, onBackToQueue: ()->Unit, onExport: ()->Unit,
     onShadowLift: (RenderJob, com.rawr.camera.settings.model.AutoKeyExposure)->Unit = { _, _ -> },
     onLocalTone: (RenderJob, Float)->Unit = { _, _ -> },
-    onSourceCfa: (RenderJob, RendererRecipe.SourceCfa)->Unit = { _, _ -> }) {
+    onSourceCfa: (RenderJob, RendererRecipe.SourceCfa)->Unit = { _, _ -> },
+    onExportLinear: ()->Unit = {}) {
     val controller by session.controller.collectAsStateWithLifecycle()
     val settings by controller.state.collectAsStateWithLifecycle()
     val preview by previewSession.state.collectAsStateWithLifecycle()
@@ -68,7 +69,7 @@ internal fun RendererEditor(job: RenderJob, session: RendererEditorSession, prev
         metadata = { dismiss -> RendererMetadata(job, previewSession, dismiss) },
         onShadowLift = { if (!busy) onShadowLift(job, it) },
         onLocalTone = { if (!busy) onLocalTone(job, it) },
-        onSourceCfa = { if (!busy) onSourceCfa(job, it) }, floatSource = floatSource)
+        onSourceCfa = { if (!busy) onSourceCfa(job, it) }, floatSource = floatSource, onExportLinear = onExportLinear)
 }
 
 /** UI-only editor. Tests drive this exact layout without native rendering or job mutation. */
@@ -82,7 +83,8 @@ internal fun RendererEditorContent(
     onShadowLift: (com.rawr.camera.settings.model.AutoKeyExposure) -> Unit = {},
     onLocalTone: (Float) -> Unit = {},
     onSourceCfa: (RendererRecipe.SourceCfa) -> Unit = {},
-    floatSource: Boolean = false
+    floatSource: Boolean = false,
+    onExportLinear: () -> Unit = {}
 ) {
     var waveformVisible by remember(job.id) { mutableStateOf(false) }
     var metadataVisible by remember(job.id) { mutableStateOf(false) }
@@ -107,7 +109,7 @@ internal fun RendererEditorContent(
     Column(Modifier.fillMaxSize().testTag("renderer_editor")) {
         RendererToolbar(pane, busy, waveformVisible, metadataVisible, onBackToQueue,
             onFit = { zoom = 1f; offset = Offset.Zero },
-            onTogglePane = { pane = if (pane == 0) 1 else 0 }, onExport = onExport,
+            onTogglePane = { pane = if (pane == 0) 1 else 0 }, onExport = onExport, onExportLinear = onExportLinear,
             onWaveform = { waveformVisible = !waveformVisible },
             onMetadata = { metadataVisible = !metadataVisible })
         if (metadataVisible) metadata { metadataVisible = false }
@@ -216,7 +218,7 @@ private fun RendererCanvas(
 @Composable
 private fun RendererToolbar(pane: Int, busy: Boolean, waveform: Boolean, metadata: Boolean,
     onBack: () -> Unit, onFit: () -> Unit, onTogglePane: () -> Unit, onExport: () -> Unit,
-    onWaveform: () -> Unit, onMetadata: () -> Unit) {
+    onWaveform: () -> Unit, onMetadata: () -> Unit, onExportLinear: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(48.dp).background(CaptureColors.Background),
         verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 8.dp),
@@ -238,8 +240,20 @@ private fun RendererToolbar(pane: Int, busy: Boolean, waveform: Boolean, metadat
         Spacer(Modifier.weight(.2f))
         TextButton(onClick = onTogglePane, contentPadding = PaddingValues(horizontal = 8.dp),
             modifier = Modifier.weight(1f).testTag("renderer_toggle_pane")) { Text(if (pane == 0) "EDIT" else "HIDE", style = EditorHeadingStyle) }
-        TextButton(enabled = !busy, onClick = onExport, contentPadding = PaddingValues(horizontal = 8.dp),
-            modifier = Modifier.weight(1.3f)) { Text(if (busy) "BUSY" else "EXPORT", style = EditorHeadingStyle) }
+        // Rawr 17U fork: EXPORT offers the JPEG and a Linear DNG (the Rawr demosaic for raw developers).
+        var exportMenu by remember { mutableStateOf(false) }
+        Box(Modifier.weight(1.3f)) {
+            TextButton(enabled = !busy, onClick = { exportMenu = true }, contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.fillMaxWidth().testTag("renderer_export")) {
+                Text(if (busy) "BUSY" else "EXPORT", style = EditorHeadingStyle)
+            }
+            androidx.compose.material3.DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text("JPEG") },
+                    onClick = { exportMenu = false; onExport() }, modifier = Modifier.testTag("renderer_export_jpeg"))
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Linear DNG") },
+                    onClick = { exportMenu = false; onExportLinear() }, modifier = Modifier.testTag("renderer_export_linear"))
+            }
+        }
     }
 }
 
