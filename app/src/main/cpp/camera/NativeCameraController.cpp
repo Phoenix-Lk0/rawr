@@ -1657,6 +1657,23 @@ struct NativeCameraController::Impl final : CameraEventSink {
             captureChanged.notify_all();
             return;
         }
+        {
+            // Rawr 17U fork: the OIS mode the HAL reports, logged when it changes (does a lens ignore OIS off?).
+            static int lastOisResult = -2;
+            static bool lastOisRequest = true;
+            ACameraMetadata_const_entry oisNow{};
+            const int reportedOis = ACameraMetadata_getConstEntry(result, ACAMERA_LENS_OPTICAL_STABILIZATION_MODE,
+                                                                  &oisNow) == ACAMERA_OK && oisNow.count == 1
+                                        ? int(oisNow.data.u8[0]) : -1;
+            if (reportedOis != lastOisResult || control.oisEnabled != lastOisRequest) {
+                lastOisResult = reportedOis;
+                lastOisRequest = control.oisEnabled;
+                diag("CAMERA_OIS_RESULT requested=" + std::string(control.oisEnabled ? "on" : "off") +
+                     " result=" + (reportedOis < 0 ? std::string("missing") : std::to_string(reportedOis)) +
+                     " supported=" + (control.capabilities.oisSupported ? "1" : "0") +
+                     " cameraId=" + control.capabilities.cameraId);
+            }
+        }
         if (actions.optimizedStill && actions.frame->optimizedStillRequestId) {
             // OIS as the HAL applied it to this still (the preview's mode is copied onto the still request).
             ACameraMetadata_const_entry oisResult{};

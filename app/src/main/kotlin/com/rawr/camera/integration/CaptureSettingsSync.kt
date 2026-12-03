@@ -50,12 +50,16 @@ internal class CaptureSettingsSync(
         syncSetting({ it.controlSurfaceStyle }) { controller.dispatch(SetControlSurfaceStyle(it)) }
         syncSetting({ it.lensBarGrouping }) { controller.dispatch(com.rawr.camera.architecture.SetLensBarGrouping(it)) }
         syncSetting({ it.lensBarSize }) { controller.dispatch(com.rawr.camera.architecture.SetLensBarSize(it)) }
-        // OIS follows its setting, except while the gyro stabilisation runs (video/NativeStabilizer.kt: StabilizerState).
+        // OIS follows its setting, except while the gyro stabilisation is applied to the recording
+        // (video/NativeStabilizer.kt: StabilizerState.applied; Rawr 17U fork: it was off whenever Stabilisation was set).
         syncStream(
-            combine(values.map { it.oisEnabledPreference }, com.rawr.camera.video.StabilizerState.active) { ois, stab ->
+            combine(values.map { it.oisEnabledPreference }, com.rawr.camera.video.StabilizerState.applied) { ois, stab ->
                 ois && !stab
             }.distinctUntilChanged()
-        ) { previewCoordinator.setOisEnabled(it) }
+        ) {
+            com.rawr.camera.video.StabilizerState.setOis(it)
+            previewCoordinator.setOisEnabled(it)
+        }
         syncSetting({ it.lensProfiles }) { previewCoordinator.setLensProfiles(it) }
         // Start on the last used lens. Startup only: later values come from
         // the user's own switches, and replaying one could undo a newer switch.

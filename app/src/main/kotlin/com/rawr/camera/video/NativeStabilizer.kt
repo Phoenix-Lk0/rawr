@@ -16,6 +16,8 @@ internal object NativeStabilizer {
     external fun push(timeNs: Long, pitch: Float, yaw: Float, roll: Float, rawPitch: Float, rawYaw: Float, rawRoll: Float)
     /** Room of the current recording as angles {x, y, roll} in radians; zeros when there is none. */
     external fun room(): FloatArray
+    /** Rawr 17U fork: the stabilisation was applied to a recorded frame in the last half second. */
+    external fun applied(): Boolean
 }
 
 /**
@@ -27,4 +29,18 @@ object StabilizerState {
     private val activeFlow = MutableStateFlow(false)
     val active: StateFlow<Boolean> = activeFlow
     internal fun setActive(on: Boolean) { activeFlow.value = on }
+
+    /**
+     * Rawr 17U fork: the stabilisation is really being applied to the recording (not just set on): Open Gate, the
+     * full processing path and zoom-following recordings leave it no room, and turning OIS off there left neither
+     * (reported by Internet Explorer on Telegram). OIS goes off only while this is true.
+     */
+    private val appliedFlow = MutableStateFlow(false)
+    val applied: StateFlow<Boolean> = appliedFlow
+    internal fun setApplied(on: Boolean) { appliedFlow.value = on }
+
+    /** Rawr 17U fork: the lens OIS as last requested (CaptureSettingsSync), for the recording line's STAB value. */
+    private val oisFlow = MutableStateFlow(true)
+    val ois: StateFlow<Boolean> = oisFlow
+    fun setOis(on: Boolean) { oisFlow.value = on }
 }

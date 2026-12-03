@@ -106,6 +106,13 @@ inline std::atomic<float>& stabilizerFocalPx() noexcept {
 }
 // Shift room the current recording leaves on each axis, as an angle (radians): the gyro integrator keeps the
 // shake inside it, pulling its smoothed path along at the edge. 0 = no room (no stabilisation).
+// Rawr 17U fork: CLOCK_MONOTONIC time of the last recorded frame the stabilisation was applied to (a warp in the fast
+// path); 0 = never. The lens OIS is turned off only while this is recent (video/NativeStabilizer.kt).
+inline std::atomic<int64_t>& stabilizerAppliedNs() noexcept {
+    static std::atomic<int64_t> value{0};
+    return value;
+}
+
 inline std::atomic<float>& stabilizerRoomX() noexcept {
     static std::atomic<float> value{0.0f};
     return value;

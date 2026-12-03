@@ -71,6 +71,7 @@ internal class StabilizerSensor(context: Context) : SensorEventListener {
         enabled = want
         runCatching { NativeStabilizer.setEnabled(want) }
         StabilizerState.setActive(want)
+        if (!want) StabilizerState.setApplied(false)
         if (want && !listening) {
             listening = manager?.registerListener(this, gyro, 5_000) == true
         } else if (!want && listening) {
@@ -119,6 +120,7 @@ internal class StabilizerSensor(context: Context) : SensorEventListener {
         if (--roomCountdown <= 0) {
             roomCountdown = 50
             room = runCatching { NativeStabilizer.room() }.getOrNull()?.takeIf { it.size == 3 } ?: room
+            StabilizerState.setApplied(runCatching { NativeStabilizer.applied() }.getOrDefault(false))
         }
         // Device rates to camera axes (x right, y down, z forward in the image).
         val w = floatArrayOf(-event.values[1], -event.values[0], -event.values[2])

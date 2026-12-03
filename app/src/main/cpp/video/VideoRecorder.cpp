@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <ctime>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -298,6 +299,12 @@ void VideoRecorder::record(VkCommandBuffer command, uint32_t frameSlot, uint32_t
         const auto& buffer = *output_.yuvFrames_[imageIndex].buffer;
         const auto warp = stabilizerWarp(*resources_.demosaic_, resources_.processingKey_.kept,
                                          resources_.fast_->turnAvailable());
+        if (warp) {
+            timespec now{};
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            rawrcam::geometry::stabilizerAppliedNs().store(int64_t(now.tv_sec) * 1'000'000'000 + now.tv_nsec,
+                                                           std::memory_order_relaxed);
+        }
         const VideoFastPath::EncoderTarget target{buffer.buffer,       buffer.yOffsetWords, buffer.yStrideWords,
                                                   buffer.cOffsetWords, buffer.cStrideWords, buffer.swapUV};
         resources_.fast_->record(command, frameSlot, developedFrame, *resources_.demosaic_, *resources_.fastBake_,
