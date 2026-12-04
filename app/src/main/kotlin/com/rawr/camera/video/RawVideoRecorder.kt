@@ -69,6 +69,9 @@ class RawVideoRecorder(private val context: Context, private val preview: RawPre
             // The largest frame: 16 bits per pixel (a RAW10 stream needs less). The recorded area: RawVideoArea.
             val area = RawVideoArea.of(snapshot, chosen)
             header.put("area", JSONObject().put("x", area.x).put("width", area.width).put("rows", area.rows))
+            // Rawr 17U fork: the raw-frame area the lens shading maps in the META records span (the image: the whole
+            // width, the rows above the mode's padding).
+            header.put("shadingMapArea", JSONObject().put("x", 0).put("y", 0).put("width", rawWidth).put("height", area.rows))
             check(RawVideoNative.nativeStart(fd, header.toString(), rawWidth.toLong() * rawHeight * 2, chosen,
                     area.rows, area.width, area.x)) {
                 "RAW writer did not start"

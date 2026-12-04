@@ -202,6 +202,8 @@ bool RawVideoWriter::start(int fd, const std::string& headerJson, size_t maxFram
             for (size_t i = 0; i < kMaxTiles; ++i) tables_.push_back(std::make_unique<TileTable>());
         for (auto& t : tables_) t->valid = false;
         received_ = written_ = dropped_ = audioBytes_ = rawBytes_ = fileBytes_ = metas_ = 0;
+        shadingMaps_ = 0;
+        lastShading_.clear();
         encodeMsTotal_ = encodeMsMax_ = encodeMsLast_ = 0;
         maxQueued_ = 0;
         firstTs_ = lastTs_ = 0;
@@ -416,7 +418,8 @@ void RawVideoWriter::offerFrame(AImage* image, AHardwareBuffer* ahb, int acquire
 }
 
 void RawVideoWriter::offerMeta(int64_t timestampNs, const std::array<float, 4>& blackRggb, float white,
-                               const std::array<float, 3>& neutral, int32_t iso, int64_t exposureNs) {
+                               const std::array<float, 3>& neutral, int32_t iso, int64_t exposureNs,
+                               const std::vector<float>* shading, uint32_t shadingCols, uint32_t shadingRows) {
     if (!active()) return;
     Record r{{'M', 'E', 'T', 'A'}, timestampNs, {}};
     for (float b : blackRggb) putRaw(r.payload, b);
@@ -424,7 +427,17 @@ void RawVideoWriter::offerMeta(int64_t timestampNs, const std::array<float, 4>& 
     for (float n : neutral) putRaw(r.payload, n);
     putRaw(r.payload, iso);
     putRaw(r.payload, exposureNs);
+    const bool mapValid = shading && shadingCols >= 2 && shadingRows >= 2 &&
+                          shading->size() == size_t(shadingCols) * shadingRows * 4u;
     std::lock_guard lock(mutex_);
+    // Rawr 17U fork: the lens shading map rides on the META when it changed (see the file layout above).
+    if (mapValid && *shading != lastShading_) {
+        putRaw(r.payload, shadingCols);
+        putRaw(r.payload, shadingRows);
+        for (float g : *shading) putRaw(r.payload, g);
+        lastShading_ = *shading;
+        ++shadingMaps_;
+    }
     ++metas_;
     records_.push_back(std::move(r));
     cv_.notify_all();
@@ -847,7 +860,7 @@ std::string RawVideoWriter::stats() const {
     std::ostringstream s;
     s << "{\"codec\":\"RAW\",\"format\":\"" << format_ << "\",\"received\":" << received_ << ",\"written\":" << written_
       << ",\"dropped\":" << dropped_ << ",\"skippedAtStart\":" << skippedAtStart_ << ",\"queued\":" << full_.size()
-      << ",\"inflight\":" << inflight_.size() << ",\"maxQueued\":" << maxQueued_ << ",\"metas\":" << metas_
+      << ",\"inflight\":" << inflight_.size() << ",\"maxQueued\":" << maxQueued_ << ",\"metas\":" << metas_ << ",\"shadingMaps\":" << shadingMaps_
       << ",\"cameraGaps\":" << cameraGaps_ << ",\"cameraMissed\":" << cameraMissed_
       << ",\"copyMsAvg\":" << (copies_ ? copyMsTotal_ / double(copies_) : 0.0) << ",\"copyMsPeak\":" << copyMsMax_
       << ",\"workers\":" << workerCount_ << ",\"nice\":" << workerNice_ << ",\"perfHint\":" << (hintCreated_ ? 1 : 0)

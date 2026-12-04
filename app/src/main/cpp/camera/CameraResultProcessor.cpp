@@ -58,7 +58,8 @@ CameraResultActions CameraResultProcessor::process(const CameraRequest* requestC
         }
         video::RawVideoWriter::instance().offerMeta(int64_t(frame->timestampNs), frame->blackLevelPhysicalRggb,
                                                     frame->effectiveWhiteLevel, neutral, frame->sensitivity,
-                                                    frame->exposureTimeNs);
+                                                    frame->exposureTimeNs, &frame->lensShadingMap,
+                                                    frame->lensShadingMapWidth, frame->lensShadingMapHeight);
     }
 #endif
     if (frame && cameraContext && cameraContext->rawPacked14) {
