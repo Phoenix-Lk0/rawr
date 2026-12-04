@@ -6,7 +6,7 @@ first and moves to `xiaomi-17u` once verified.
 
 ## Unreleased
 
-- Synced with Ed's main: #175 (faster Rexture and AMaZE; the Ultra HDR gain map fitted on the GPU) and #176 (the burst journal is written while the next frame is read back; the base DNG no longer holds the merge back).
+- Synced with Ed's 0.5.2: #175 (faster Rexture and AMaZE; the Ultra HDR gain map fitted on the GPU) and #176 (the burst journal is written while the next frame is read back; the base DNG no longer holds the merge back). The version moves to 0.5.2.
 - HEVC 4K60: far fewer dropped frames in recordings that follow the zoom, while at 1x (23% were lost on the 1x). Those recordings always took the full processing path, which struggles at 4K60; at 1x they now take the 17U fast path (0 to 1 dropped frames per recording in our tests on the 1x and the 0.6x). Zoomed in, they take the full path. Zoom while recording is now on only while a Photography Kit grip is attached, or with the Leitzphone ring set to Zoom (it stayed on once a grip had been seen).
 - Zoom while recording: below 1.03x counts as 1x, so the fast path and the gyro stabilisation come back when the ring or lever returns near 1x.
 - Gyro stabilisation: now applies in recordings that follow the zoom while at 1x; zoomed in, the lens OIS takes over.
