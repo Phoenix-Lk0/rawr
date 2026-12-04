@@ -249,7 +249,8 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - **RAW video (testing)** (Settings > Video > Codec: RAW): the sensor's RAW frames, losslessly compressed (lossless
   JPEG / LJ92, as in compressed CinemaDNG) on the GPU with Vulkan compute (CPU NEON fallback, bit-identical; the
   first frame of each take is decoded back and checked), written with the sound to one `.rraw` file; each frame
-  carries its black and white levels, neutral, ISO and shutter. Open Gate only: the whole 4:3 sensor at 30 fps
+  carries its black and white levels, neutral, ISO and shutter, and the camera's lens shading map whenever it changes
+  (the CinemaDNG conversion applies it as a GainMap, so the lens vignetting is corrected). Open Gate only: the whole 4:3 sensor at 30 fps
   (4096x3072 on the 17U), the 4:3 Open Gate area above 30 fps (3408x2560), so framing to 16:9 or any aspect is done
   in editing. The viewfinder shows the camera's own processed stream while recording (no RAW development per
   frame), a **BUFFER nn%** readout warns before frames are lost, and Settings > Video > RAW > CinemaDNG converts a

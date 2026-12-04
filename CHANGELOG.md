@@ -6,12 +6,15 @@ first and moves to `xiaomi-17u` once verified.
 
 ## Unreleased
 
-- HEVC 4K60: no more dropped frames (23% before on the 1x) in recordings that follow the zoom, while at 1x. Those recordings always took the full processing path, which can't keep up at 4K60; at 1x they now take the 17U fast path, tested with 0 dropped frames on the 1x and the 0.6x. Zoomed in, they take the full path, and at 4K60 some frames are still lost there, more on the 0.6x (being looked at). Zoom while recording is now on only while a Photography Kit grip is attached, or with the Leitzphone ring set to Zoom (it stayed on once a grip had been seen).
+- HEVC 4K60: far fewer dropped frames in recordings that follow the zoom, while at 1x (23% were lost on the 1x). Those recordings always took the full processing path, which struggles at 4K60; at 1x they now take the 17U fast path (0 to 1 dropped frames per recording in our tests on the 1x and the 0.6x). Zoomed in, they take the full path. Zoom while recording is now on only while a Photography Kit grip is attached, or with the Leitzphone ring set to Zoom (it stayed on once a grip had been seen).
 - Zoom while recording: below 1.03x counts as 1x, so the fast path and the gyro stabilisation come back when the ring or lever returns near 1x.
 - Gyro stabilisation: now applies in recordings that follow the zoom while at 1x; zoomed in, the lens OIS takes over.
 - OIS: turned off only while the gyro stabilisation is actually applied to the recording. It used to go off whenever Stabilisation was set, also in recordings the gyro stabilisation can't touch (Open Gate, the full processing path), which then had neither (reported by Internet Explorer on Telegram). The recording line shows STAB: GYRO, OIS or OFF (asked for by Internet Explorer).
 - HEVC: when the encoder doesn't confirm the end of the file on stop (seen twice at 4K60 10-bit), the clip is now finished and kept with every frame encoded. It used to fail with "HEVC EOS timeout" and stay hidden in DCIM.
 - Renderer: EXPORT now offers JPEG or Linear DNG. The Linear DNG is the Rawr demosaic (camera colours, before white balance and tone mapping) with the original's colour data, so Lightroom and other raw developers skip their own demosaic; white balance stays editable. Meant for LOFIC DNGs in Lightroom (suggested by Internet Explorer on Telegram); works on any DNG except 200MP. In testing: feedback from Lightroom users is welcome.
+- HEVC 4K60, zoom while recording: the encoder's buffers are now set up when the recording starts, instead of mid-recording at the first zoom, which cost a run of frames. In our tests with 10 s of zoom: 4 frames lost on the 1x (24 before) and 2 on the 0.6x (68 before), at the moment of the switch. Still being worked on.
+- RAW video: the .rraw now keeps the camera's lens shading map, and the CinemaDNG conversion applies it (GainMap, as in the photos' DNGs), so the lens vignetting is corrected in DaVinci Resolve and other DNG apps. Readers that don't know it skip it; the format is described in RawVideoWriter.h.
+- Synced with Ed's main: #175 (faster Rexture and AMaZE; the Ultra HDR gain map fitted on the GPU) and #176 (the burst journal is written while the next frame is read back; the base DNG no longer holds the merge back).
 
 ## 0.5.1-17u.25
 
