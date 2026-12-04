@@ -166,6 +166,7 @@ class LoficActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (postureListener.canDetectOrientation()) postureListener.enable()
         startThreads()
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             // The camera first (the result reads index 0); the notifications for the "JPEG saved" notice.
@@ -180,6 +181,7 @@ class LoficActivity : Activity() {
     }
 
     override fun onPause() {
+        postureListener.disable()
         closeCamera()
         stopThreads()
         super.onPause()
@@ -790,12 +792,19 @@ class LoficActivity : Activity() {
     private fun matrix(t: ColorSpaceTransform?): Array<Rational>? =
         t?.let { m -> Array(9) { i -> m.getElement(i % 3, i / 3) } }
 
-    private fun dngOrientation(): Int = when (characteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90) {
-        90 -> 6
-        180 -> 3
-        270 -> 8
-        else -> 1
+    // Rawr 17U fork: the phone's posture (clockwise display-rotation degrees), so a landscape photo is saved as one.
+    @Volatile private var deviceRotationDegrees = 0
+    private val postureListener by lazy {
+        object : android.view.OrientationEventListener(this) {
+            override fun onOrientationChanged(angle: Int) {
+                if (angle != ORIENTATION_UNKNOWN)
+                    deviceRotationDegrees = com.rawr.camera.ui.physicalAngleToDisplayRotation(angle)
+            }
+        }
     }
+
+    private fun dngOrientation(): Int = LoficSaver.tiffOrientation(
+        characteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90, deviceRotationDegrees)
 
     private fun save(s: LoficSetup, frameMode: Int, longBytes: ByteArray, shortBytes: ByteArray, frameTimestamp: Long) {
         try {

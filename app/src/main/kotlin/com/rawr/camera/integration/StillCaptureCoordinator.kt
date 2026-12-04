@@ -159,7 +159,8 @@ class StillCaptureCoordinator(
             // Rawr 17U fork: the "1x LOFIC" lens takes its photo from the viewfinder's Long/Short pair (L2); the
             // app's own still path is left out (it would read the packed Long as RAW16).
             if (com.rawr.camera.lofic.LoficSaver.handles()) {
-                com.rawr.camera.lofic.LoficSaver.capture(application, autoExposure()) { message ->
+                com.rawr.camera.lofic.LoficSaver.capture(application, autoExposure(),
+                    preview.captureDeviceRotationDegrees) { message ->
                     Log.i(TAG, message)
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         android.widget.Toast.makeText(application, message, android.widget.Toast.LENGTH_LONG).show()

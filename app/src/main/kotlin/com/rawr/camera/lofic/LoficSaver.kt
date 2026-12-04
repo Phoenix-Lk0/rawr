@@ -33,12 +33,30 @@ internal object LoficSaver {
     /** True when the shutter belongs to a LOFIC session; the photo is then taken here. */
     fun handles(): Boolean = try { LoficNative.active() } catch (e: Throwable) { false }
 
-    fun capture(context: Context, autoExposure: Boolean = false, onDone: (String) -> Unit = {}) {
+    /**
+     * Rawr 17U fork: TIFF orientation of a LOFIC DNG from the sensor's mount and the phone's posture (clockwise
+     * display-rotation degrees, as the app's DNGs use: geometry/OrientationTransform.h presentationQuarterTurns).
+     * The orientation used to come from the sensor alone, so a landscape photo was saved as portrait.
+     */
+    fun tiffOrientation(sensorDegrees: Int, deviceRotationDegrees: Int): Int =
+        when (((sensorDegrees - deviceRotationDegrees) % 360 + 360) % 360 / 90) {
+            1 -> 6
+            2 -> 3
+            3 -> 8
+            else -> 1
+        }
+
+    /** The phone's posture when the shutter was pressed (clockwise display-rotation degrees). */
+    @Volatile private var deviceRotationDegrees = 0
+
+    fun capture(context: Context, autoExposure: Boolean = false, deviceRotationDegrees: Int = 0,
+                onDone: (String) -> Unit = {}) {
         if (busy) {
             onDone("LOFIC: still saving the previous photo")
             return
         }
         busy = true
+        this.deviceRotationDegrees = deviceRotationDegrees
         val app = context.applicationContext
         // Multi-frame: the frames after the first one taken are kept, so the burst is consecutive frames.
         runCatching { LoficNative.follow(if (frameCount() > 1) frameCount() else 0) }
@@ -387,12 +405,7 @@ internal object LoficSaver {
         val c = (context.getSystemService(Context.CAMERA_SERVICE) as CameraManager).getCameraCharacteristics(CAMERA_ID)
         val neutral = neutralValues.takeIf { n -> n.all { it > 0f } }
             ?.map { Rational((it * 1_000_000f).toInt(), 1_000_000) }?.toTypedArray()
-        val orientation = when (c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90) {
-            90 -> 6
-            180 -> 3
-            270 -> 8
-            else -> 1
-        }
+        val orientation = tiffOrientation(c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90, deviceRotationDegrees)
         val writer = LoficDngWriter(
             width = width,
             height = rows,
