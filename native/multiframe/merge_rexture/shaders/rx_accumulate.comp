@@ -6,6 +6,7 @@
 //   exp(-1/2 d^T Q d) * robustness,    d = q - (m - 1/2),   Q = inverse base covariance at o (red / blue samples use Q / 1.2^2)
 // where robustness is the frame's half-resolution weight at o / 2. Per pixel and colour the burst keeps sum(w x), sum(w),
 // and sum over frames of (sum of the frame's w)^2 (effective frame count); debug builds also sum w^2 (variance factor).
+// Shadow companions scale these variance sums by their noise relative to the base.
 // Packed state: A = (s.rgb, w.r), B = (w.g, w.b), C = (sq.rgb) in fp16. Reads the raw frame directly.
 // Companions of a different exposure are scaled to the base (gain0 / gain1). Starts from accumulate.comp.
 // Detail fit (rx_fit.comp): the green samples whose bilinear footprint covers o (|d| < 1 on both axes, weight
@@ -41,6 +42,8 @@ layout(push_constant) uniform P {
     int frames;              // 1 or 2: frames added by this pass (state is read and written once per pass)
     float gain0, gain1;      // reference exposure / frame exposure of the pass's frames (1 for equal exposures)
     int fit;                 // 1: also keep the detail fit sums
+    int shadowMask;          // bit per companion: apply same-ISO shadow weighting
+    float alpha, beta;
 } p;
 
 // RX_LEAN (production build without Rexturation): the detail fit and verification paths are compiled out. Uniformly off they
@@ -73,6 +76,21 @@ vec2 loadFlow(int f, ivec2 q) { return f == 0 ? imageLoad(flowI, q).xy : imageLo
 float loadEr(int f, ivec2 q) { return f == 0 ? imageLoad(erI, q).x : imageLoad(erB, q).x; }
 float frameGain(int f) { return f == 0 ? p.gain0 : p.gain1; }
 float loadFitW(int f, ivec2 q) { return f == 0 ? imageLoad(fitWI, q).x : imageLoad(fitWB, q).x; }
+
+#ifdef RX_SHADOW
+float quadUsability(int f, ivec2 q) {
+    const ivec2 topLeft = q & ~ivec2(1);
+    const ivec2 lastSite = ivec2(p.w - 1, p.h - 1);
+    float peak = 0.0;
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 2; ++x) {
+            const ivec2 site = min(topLeft + ivec2(x, y), lastSite);
+            peak = max(peak, rxNormFromRaw(float(loadRaw(f, site)), site, p.black, p.white));
+        }
+    // All four sites leave the merge together before any one channel clips.
+    return 1.0 - smoothstep(0.90 * RX_CLIP_NORM, 0.98 * RX_CLIP_NORM, peak);
+}
+#endif
 
 struct PixelAccumulation {
     vec3 sumS, sumW, sumSq, sumF2;
@@ -118,6 +136,10 @@ void accumulateFrame(int f, ivec2 o, float fitBase, inout PixelAccumulation acc)
     const float eg = frameGain(f);
     const bool dropClipped = eg < 1.0 - 1e-3;
     vec3 fs = vec3(0.0), fw = vec3(0.0), f2 = vec3(0.0);
+#ifdef RX_SHADOW
+    const bool shadow = (p.shadowMask & (1 << f)) != 0;
+    vec3 kernelWeight = vec3(0.0), noiseWeightSum = vec3(0.0);
+#endif
     vec4 fs4 = vec4(0.0);   // detail fit: the frame's footprint greens: (b (y - base), b^2, b bE, b bS)
     vec2 fs2 = vec2(0.0);   //   (b bSE, b bSW)
     for (int dy = -1; dy <= 1; ++dy)
@@ -134,22 +156,49 @@ void accumulateFrame(int f, ivec2 o, float fitBase, inout PixelAccumulation acc)
 #else
             float xn = rxNormFromRaw(float(loadRaw(f, q)), q, p.black, p.white);
 #endif
+            const float x = eg * xn;
+            float sampleWeight = 1.0;
+#ifdef RX_SHADOW
+            float relativeVariance = 1.0;
+            if (shadow) {
+                relativeVariance = rxShadowVarianceRatio(x, eg, p.alpha, p.beta);
+                // The fit sees the same clipped and noise-weighted observations as the merge. Otherwise the fit
+                // residual is dominated by the normal frames' noise and can add that noise back after the merge.
+                sampleWeight = quadUsability(f, q) * rxShadowNoiseWeight(relativeVariance);
+            }
+#endif
             if (FIT_ON && cc == 1 && xn < RX_CLIP_NORM && abs(d.x) < 1.0 && abs(d.y) < 1.0) {
                 // the sample sits at o + d: its footprint covers o (weight bw) and the neighbours towards d
                 const float ax = abs(d.x), ay = abs(d.y), bw = (1.0 - ax) * (1.0 - ay);
-                fs4 += bw * vec4(eg * xn - fitBase, bw, d.x > 0.0 ? ax * (1.0 - ay) : 0.0, d.y > 0.0 ? (1.0 - ax) * ay : 0.0);
-                if (d.y > 0.0) fs2 += bw * ax * ay * vec2(d.x > 0.0 ? 1.0 : 0.0, d.x < 0.0 ? 1.0 : 0.0);
+                const float fitWeight = bw * sampleWeight;
+                fs4 += fitWeight * vec4(x - fitBase, bw, d.x > 0.0 ? ax * (1.0 - ay) : 0.0, d.y > 0.0 ? (1.0 - ax) * ay : 0.0);
+                if (d.y > 0.0) fs2 += fitWeight * ax * ay * vec2(d.x > 0.0 ? 1.0 : 0.0, d.x < 0.0 ? 1.0 : 0.0);
             }
-            if (dropClipped && xn >= RX_CLIP_NORM) continue;
-            float ww = exp(-0.5 * z) * r * p.frameWeight;
-            float x = eg * xn;
+            const float kernel = exp(-0.5 * z) * r * p.frameWeight;
+            float ww = kernel;
+#ifdef RX_SHADOW
+            if (shadow) {
+                ww *= sampleWeight;
+                kernelWeight[cc] += kernel;
+                noiseWeightSum[cc] += ww * sqrt(relativeVariance);
+                f2[cc] += ww * ww * relativeVariance;
+            } else
+#endif
+            {
+                if (dropClipped && xn >= RX_CLIP_NORM) continue;
+                f2[cc] += ww * ww;
+            }
             fs[cc] += ww * x;
             fw[cc] += ww;
-            f2[cc] += ww * ww;
         }
+    vec3 normalizationWeight = fw;
+#ifdef RX_SHADOW
+    if (shadow) normalizationWeight = kernelWeight;
+#endif
+    vec3 sc;
     {
         const float rw = max(r * p.frameWeight, 1e-30);
-        const vec3 sc = pow(vec3(1.0) / max(fw / rw, vec3(FRAME_NORM_FLOOR)), vec3(FRAME_NORM_GAMMA));
+        sc = pow(vec3(1.0) / max(normalizationWeight / rw, vec3(FRAME_NORM_FLOOR)), vec3(FRAME_NORM_GAMMA));
         fs *= sc;
         fw *= sc;
         f2 *= sc * sc;
@@ -161,7 +210,14 @@ void accumulateFrame(int f, ivec2 o, float fitBase, inout PixelAccumulation acc)
     }
     acc.sumS += fs;
     acc.sumW += fw;
-    acc.sumSq += fw * fw;
+#ifdef RX_SHADOW
+    // The existing variance estimate treats taps from one frame as correlated. Scale their summed weight by that
+    // frame's noise SD relative to the base before squaring, so a cleaner frame does not look like low coverage.
+    const vec3 varianceWeight = shadow ? noiseWeightSum * sc : fw;
+#else
+    const vec3 varianceWeight = fw;
+#endif
+    acc.sumSq += varianceWeight * varianceWeight;
     acc.sumF2 += f2;
 }
 

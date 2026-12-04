@@ -46,6 +46,8 @@ struct FrozenBurst {
     std::vector<rawrcam::metadata::FrameMetadataSnapshot> metadata;
     std::vector<rawrcam::color::FrameColorTransform> colors;
     std::uint32_t referenceIndex = 0;
+    // Live ZSL capture only: this many trailing frames were collected after the shutter and cannot be the base.
+    std::uint32_t rextureLongFrameCount = 0;
     // Full-size bursts start after the shutter press (a separate photo session can take ~0.6 s to open), so the
     // base is the sharpest of their first frames (FullSizeBaseFrame.h): the closest to the press without trusting
     // the first one, which the press can shake. The middle one would land the moment about half a burst later.

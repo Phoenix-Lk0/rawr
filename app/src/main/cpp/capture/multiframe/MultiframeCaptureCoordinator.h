@@ -68,6 +68,8 @@ class MultiframeCaptureCoordinator final {
     // up to maxFrames post-shutter frames tagged with its requestId, sized to
     // the free ring slots. Null when the ring cannot take a burst.
     std::shared_ptr<BracketCollector> armLongExposureBurst(std::uint32_t maxFrames) noexcept;
+    std::shared_ptr<BracketCollector> armRextureLongFrames(std::uint32_t maxFrames) noexcept;
+    bool appendRextureLongFrame(FrozenBurst frame, std::uint32_t maxFrames) noexcept;
     std::string pollMultiframeDngCompletion();
     std::string pollMultiframeJpegCompletion();
     void setFilmAssetManager(AAssetManager* assets) {
@@ -90,10 +92,9 @@ class MultiframeCaptureCoordinator final {
     std::unique_ptr<MultiframeFrameRing> multiframeFrameRing_;
     std::unique_ptr<MfsrCaptureService> mfsrService_;
     std::unique_ptr<PendingMultiframeCapture> pendingMultiframeCapture_;
-    // HDR+ bracketed: collector awaiting this capture's tagged dark frames
-    // (frame lane, under the session lock like the ring).
+    // Collector awaiting tagged post-shutter frames, under the session lock like the ring.
     std::shared_ptr<BracketCollector> activeBracket_;
-    std::uint64_t nextBracketRequestId_ = 1;
+    std::uint64_t nextBracketRequestId_ = metadata::kFirstMultiframeBracketRequestId;
     struct BracketHoldCounters {
         std::atomic<std::uint64_t> opened{0}, done{0};
     };

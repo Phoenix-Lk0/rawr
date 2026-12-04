@@ -601,6 +601,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             multiframeChromaDenoise = p[Keys.multiframeChromaDenoise] ?: d.multiframeChromaDenoise,
             multiframeRextureNativeRgb = p[Keys.multiframeRextureNativeRgb] ?: d.multiframeRextureNativeRgb,
             multiframeRextureDetailRestore = p[Keys.multiframeRextureDetailRestore] ?: d.multiframeRextureDetailRestore,
+            multiframeRextureLongFrame = p[Keys.multiframeRextureLongFrame] ?: d.multiframeRextureLongFrame,
             multiframeTuning =
                 MultiframeTuning(
                     mergeAlgorithm = enumOrDefault(p[Keys.multiframeMergeAlgorithm], d.multiframeTuning.mergeAlgorithm)
@@ -853,6 +854,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p[Keys.multiframeChromaDenoise] = v.multiframeChromaDenoise
         p[Keys.multiframeRextureNativeRgb] = v.multiframeRextureNativeRgb
         p[Keys.multiframeRextureDetailRestore] = v.multiframeRextureDetailRestore
+        p[Keys.multiframeRextureLongFrame] = v.multiframeRextureLongFrame
         // Noise-profile selection was removed (always burst-fitted).
         p.remove(Keys.multiframeNoiseProfile)
         p.remove(Keys.camera2NoiseModelEnabled)
@@ -1243,6 +1245,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val multiframeChromaDenoise = booleanPreferencesKey("multiframe_chroma_denoise")
         val multiframeRextureNativeRgb = booleanPreferencesKey("multiframe_rexture_native_rgb")
         val multiframeRextureDetailRestore = booleanPreferencesKey("multiframe_rexture_detail_restore")
+        val multiframeRextureLongFrame = booleanPreferencesKey("multiframe_rexture_long_frame")
         val camera2NoiseModelEnabled = booleanPreferencesKey("camera2_noise_model_enabled")
         val multiframeNoiseProfile = stringPreferencesKey("multiframe_noise_profile")
         val multiframeMergeAlgorithm = stringPreferencesKey("multiframe_merge_algorithm")

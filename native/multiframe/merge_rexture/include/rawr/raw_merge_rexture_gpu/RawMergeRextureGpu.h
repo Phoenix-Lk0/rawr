@@ -27,6 +27,8 @@ struct Config {
     // broad area (a sea, waves), the merge blended a few misplaced copies of the texture (soft, painted, glints dimmed); the base
     // frame's own detail finer than ~0.05 c/px is put back there. Static areas and small or patchy movers are left as merged.
     bool movingRestore = true;
+    // Experimental same-ISO shadow companions. The caller keeps the base at normal exposure.
+    bool shadowWeighting = false;
 };
 
 [[nodiscard]] inline bool valid(const Config& c) noexcept {

@@ -27,6 +27,7 @@ int main(int argc, char** argv) {
         assert(legacy.tone.adaptiveTone.liftEv == 0.0f);
         assert(!legacy.dng.outputFd.valid() && !legacy.jpeg.output.outputFd.valid());
         assert(!legacy.dng.gps && !legacy.mergedDng.gps && !legacy.jpeg.output.gps);
+        assert(legacy.tuning.rextureLongFrameCount == 0u);
     }
     std::string directory = (std::filesystem::temp_directory_path() / "rawr-capture-job-XXXXXX").string();
     assert(mkdtemp(directory.data()));
@@ -97,6 +98,7 @@ int main(int argc, char** argv) {
     j.tuning.hdrplusStrength = 18.0f;
     j.tuning.hdrplusTileSize = 16;
     j.tuning.rextureDetailRestore = 1;   // not the default: the round trip must keep it
+    j.tuning.rextureLongFrameCount = 2;
     auto path = jobPath(root, j.dng.displayName);
     save(path, j);
     auto restored = load(path);
@@ -197,6 +199,7 @@ int main(int argc, char** argv) {
     assert(restored.tuning.mergeAlgorithm == 2 && restored.tuning.hdrplusStrength == 18.0f &&
            restored.tuning.hdrplusTileSize == 16);
     assert(restored.tuning.rextureDetailRestore == 1);
+    assert(restored.tuning.rextureLongFrameCount == 2u);
     // Jobs written before the Rexture detail-restoration flag carry the tuning up to bracketCurveEv: they read it as on.
     {
         std::ifstream in(path, std::ios::binary);

@@ -460,6 +460,7 @@ struct TuneOpts {
     std::string injectFlow;  // rexture verification: dump dir whose frames/<i>/flow replaces the estimated fine flow
     bool rextureDetailRestore = false;  // --rexture-detail-restore 0|1 (the app's Rexturation, off by default)
     bool rextureMovingRestore = true;   // --rexture-moving 0|1 (moving-texture restore, on by default)
+    bool rextureShadowWeighting = false;
     rawr::raw_merge_hdrplus_gpu::Config hdrplus{};
 };
 
@@ -981,6 +982,16 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
         runRef = static_cast<std::uint32_t>(refOrig - start);
         metaRef = static_cast<std::uint32_t>(refOrig);
     }
+    if (tune.rextureShadowWeighting) {
+        const auto referenceIso = metadata[metaRef].sensitivity;
+        const auto referenceExposure = runFrames[runRef].exposure;
+        for (std::size_t i = 0; i < runFrames.size(); ++i) {
+            const auto exposure = runFrames[i].exposure;
+            if (referenceExposure > 0.0f && exposure > 0.0f && referenceExposure / exposure < 1.0f / 1.05f &&
+                metadata[metaRef - runRef + i].sensitivity != referenceIso)
+                throw std::invalid_argument("--rexture-shadow-weighting requires long frames at the reference ISO");
+        }
+    }
     rawr::raw_gpu_pipeline::AndroidBurstCoordinator coordinator;
     if (std::getenv("RAWR_WARMUP") != nullptr) {
         // Exercise the app's pre-warm path: pipelines now, arena in initialize().
@@ -998,6 +1009,7 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
     }
     coordinator.setRextureDetailRestore(tune.rextureDetailRestore);
     coordinator.setRextureMovingRestore(tune.rextureMovingRestore);
+    coordinator.setRextureShadowWeighting(tune.rextureShadowWeighting);
     coordinator.initialize(context.pd, context.dev, context.qf,
                            [&](const VkSubmitInfo& info, VkFence fence) {
                                vktest::ck(vkQueueSubmit(context.q, 1, &info, fence), "burst queue submit");
@@ -1293,7 +1305,8 @@ int main(int argc, char** argv) {
         " [--dump-linear] [--native-rgb 0|1] [--dump-cfa] [--repeat N] [--noise-source recorded|camera2|legacy|calibrated|burst]"
         " [--cal-profile FILE]"
          " [--max-frames I] [--rexture-detail-restore 0|1] [--rexture-moving 0|1] [--suffix STR] [--dump-base] [--dump-all-singles] [--dump-raw16] [--export-dng DIR] [--export-merged-dng FILE] [--merge rexture|hdrplus-freq] [--rexture-strip-rows N] [--hdrplus-strength F] [--hdrplus-tile 16|32] [--hdrplus-search 32|64|128] [--hdrplus-faithful] [--affine-deadzone F] [--affine-softness F] [--affine-isotropic] [--fallback-chroma GAIN] [--fallback-luma GAIN] [--fallback-max-sigma PX] [--no-hot-pixels] [--hot-pixel-list FILE]"
-         " [--reference recorded|middle|sharpest|darkest] INPUT [INPUT2 ...]\n"
+         " [--rexture-shadow-weighting] [--reference recorded|middle|sharpest|darkest] INPUT [INPUT2 ...]\n"
+         "  --rexture-shadow-weighting: treat brighter companions at the same ISO as shadow frames; select a normal base.\n"
          "  INPUT: FILE.rzsl | DNG_DIR or dng:DNG_DIR (every *.dng, name-sorted, is one burst)"
          " | rawburst:DIR | synthetic:{shifted,static,flat,motion,dark}";
     try {
@@ -1325,6 +1338,7 @@ int main(int argc, char** argv) {
             else if (a == "--max-frames") tune.maxFrames = std::stoi(need(a.c_str()));
             else if (a == "--rexture-detail-restore") tune.rextureDetailRestore = std::stoi(need(a.c_str())) != 0;
             else if (a == "--rexture-moving") tune.rextureMovingRestore = std::stoi(need(a.c_str())) != 0;
+            else if (a == "--rexture-shadow-weighting") tune.rextureShadowWeighting = true;
             else if (a == "--suffix") tune.suffix = need(a.c_str());
             else if (a == "--dump-base") tune.dumpBase = true;
             else if (a == "--dump-all-singles") tune.dumpAllSingles = true;
@@ -1357,6 +1371,8 @@ int main(int argc, char** argv) {
             tune.noiseSource != "calibrated" && tune.noiseSource != "burst")
             throw std::invalid_argument("noise-source must be recorded, camera2, legacy, calibrated, or burst");
         if (inputs.empty()) throw std::invalid_argument("no INPUT given");
+        if (tune.rextureShadowWeighting && tune.mergeAlgorithm != "rexture")
+            throw std::invalid_argument("--rexture-shadow-weighting needs --merge rexture");
         if (tune.reference != "recorded" && tune.reference != "middle" && tune.reference != "sharpest" &&
             tune.reference != "darkest")
             throw std::invalid_argument("reference must be recorded, middle, sharpest, or darkest");

@@ -331,7 +331,8 @@ bool FrameSubmitCoordinator::submitMatchedFrame(rawrcam::imaging::MatchedFrame& 
                           submitAhb(timestampNs, image, meta.snapshot.blackLevelPhysicalRggb,
                                     meta.snapshot.effectiveWhiteLevel, meta.colorState.baselineWbRggb,
                                     meta.colorState.cameraToLinearSrgbRowMajor, meta.snapshot, meta.colorState);
-    if (capturePort_.isStillCaptureRequested()) {
+    if (capturePort_.isStillCaptureRequested() &&
+        !metadata::isMultiframeBracketRequest(meta.snapshot.optimizedStillRequestId.value_or(0))) {
         const bool claimed =
             capturePort_.deferSubmittedFrame(meta.snapshot, meta.colorState, tonemapParams_,
                                              lifecyclePort_.postGainFor(meta.snapshot), filmSimEnabled_, filmLook_);

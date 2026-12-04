@@ -63,6 +63,18 @@ rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
     }
     // Strength and tile size are fixed (Config defaults); the journaled tuning slots are reserved.
     coordinator.setRextureDetailRestore(tuning.rextureDetailRestore != 0);
+    std::optional<std::uint32_t> firstLongFrame;
+    const auto longCount = tuning.rextureLongFrameCount;
+    if (tuning.mergeAlgorithm == kMergeAlgorithmRexture && longCount > 0u && longCount <= kMaxRextureLongFrames &&
+        burst.frames.size() == burst.metadata.size() && burst.frames.size() >= longCount + 2u) {
+        const auto normalCount = burst.frames.size() - longCount;
+        if (burst.referenceIndex < normalCount &&
+            std::all_of(burst.metadata.begin() + normalCount, burst.metadata.end(), [&](const auto& longer) {
+                return usableRextureLongFrame(burst.metadata[burst.referenceIndex], longer);
+            }))
+            firstLongFrame = static_cast<std::uint32_t>(normalCount);
+    }
+    coordinator.setRextureShadowWeighting(firstLongFrame.has_value(), firstLongFrame);
     coordinator.initialize(context.physicalDevice(), context.device(), context.queueFamily(), mergeSubmit, width,
                            height, stageSink, mergeConfig, algorithm, hdrplusConfig);
     ScopedSemaphore mfStartSem(context.device(), useMfQueue);

@@ -865,6 +865,7 @@ data class SettingsValues(
     val multiframeRextureNativeRgb: Boolean = true,
     /** Rexturation (Rexture's detail fit, native rx_fit pass; on by default): merged image, so it is in the DNG and the JPEG. */
     val multiframeRextureDetailRestore: Boolean = true,
+    val multiframeRextureLongFrame: Boolean = false,
     val multiframeTuning: MultiframeTuning = MultiframeTuning(),
     /** Per-lens multiframe tuning keyed by lens id (profile name); lenses without an entry use [multiframeTuning]. */
     val multiframeTuningByLens: Map<String, MultiframeTuning> = emptyMap(),

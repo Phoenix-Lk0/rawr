@@ -55,8 +55,12 @@ struct LkPc {
 struct RobustPc {
     float alpha, beta;
     std::int32_t debug;
+    float gain;
 };
-ShaderId accumulationShader(bool debug, bool fit, const RawNormalization& normalization) {
+bool isShadowCompanion(float gain) { return gain > 0.0f && gain < 1.0f / 1.05f; }
+
+ShaderId accumulationShader(bool debug, bool fit, const RawNormalization& normalization, std::int32_t shadowMask) {
+    if (shadowMask != 0) return ShaderId::RxAccumulateShadow;
     if (debug) return ShaderId::RxAccumulate;
     if (!fit) return ShaderId::RxAccumulateLean;
     const auto& b = normalization.blackByPhase;
@@ -72,7 +76,10 @@ struct AccPc {
     std::int32_t frames;
     float gain0, gain1;  // reference exposure / frame exposure of the pass's frames
     std::int32_t fit;    // 1: add the companions' green samples to the detail fit sums
+    std::int32_t shadowMask;
+    float alpha, beta;
 };
+static_assert(offsetof(AccPc, shadowMask) == 56 && sizeof(AccPc) == 68, "AccPc must match rx_accumulate's push block");
 struct FinalPc {
     float black[4];
     float white;
@@ -468,12 +475,13 @@ void RextureRecorder::recordBurstClear(VkCommandBuffer c) const {
                          nullptr);
 }
 
-void RextureRecorder::recordRobustness(VkCommandBuffer c, bool debug, std::uint32_t slot) const {
+void RextureRecorder::recordRobustness(VkCommandBuffer c, bool debug, std::uint32_t slot, float gain, bool allowShadow) const {
     const auto& er = arena_.image(slot == 1 ? "rx_er_b" : "rx_er");
-    RobustPc p{config_.noiseAlpha, config_.noiseBeta, debug ? 1 : 0};
+    const RobustPc p{config_.noiseAlpha, config_.noiseBeta, debug ? 1 : 0, gain};
+    const auto shader = config_.shadowWeighting && allowShadow && isShadowCompanion(gain) ? ShaderId::RxRobustShadow : ShaderId::RxRobust;
     const ArenaImage& dbgPre = debug ? arena_.image("rx_dbg_pre") : er;       // never written without debug
     const ArenaImage& dbgScale = debug ? arena_.image("rx_dbg_scale") : er;
-    executor_.record(c, ShaderId::RxRobust,
+    executor_.record(c, shader,
                      {{ib(0, arena_.image(slot == 1 ? "rx_flow_l3_b" : "rx_flow_l3")), ib(1, arena_.image("rx_base_mean")),
                        ib(2, arena_.image("rx_base_var")), ib(3, arena_.image("rx_alt_mean")),
                        ib(4, arena_.image("rx_alt_var")), ib(5, er), ib(6, arena_.image("rx_support")),
@@ -490,7 +498,7 @@ namespace {
 ImageBinding raw8(VkImageView v) { return {8, v, VK_IMAGE_LAYOUT_GENERAL}; }
 }  // namespace
 void RextureRecorder::recordAccumulate(VkCommandBuffer c, VkImageView rawU16, const MultiframeFrameParameters& f,
-                                       bool debug, float gain) const {
+                                       bool debug, float gain, bool allowShadow) const {
     if (!rawU16) throw std::invalid_argument("rexture recorder: null RAW16 view");
     const auto& a = arena_.image("rx_acc_a");
     AccPc p{};
@@ -504,9 +512,12 @@ void RextureRecorder::recordAccumulate(VkCommandBuffer c, VkImageView rawU16, co
     p.frames = 1;
     p.gain0 = p.gain1 = gain;
     p.fit = config_.detailRestore ? 1 : 0;
+    p.shadowMask = config_.shadowWeighting && allowShadow && isShadowCompanion(gain) ? 1 : 0;
+    p.alpha = config_.noiseAlpha;
+    p.beta = config_.noiseBeta;
     ImageBinding raw{0, rawU16, VK_IMAGE_LAYOUT_GENERAL};
     const ArenaImage& ss2 = debug ? arena_.image("rx_dbg_ss2") : a;   // never touched without debug
-    executor_.record(c, accumulationShader(debug, config_.detailRestore, f.normalization),
+    executor_.record(c, accumulationShader(debug, config_.detailRestore, f.normalization, p.shadowMask),
                      {{raw, ib(1, arena_.image("rx_flow_l3")), ib(2, arena_.image("rx_er")), ib(3, arena_.image("rx_base_cov")),
                        ib(4, a), ib(5, arena_.image("rx_acc_b")), ib(6, arena_.image("rx_acc_c")), ib(7, ss2),
                        raw8(rawU16), ib(9, arena_.image("rx_flow_l3")), ib(10, arena_.image("rx_er")),
@@ -836,7 +847,7 @@ void RextureRecorder::recordRcd(VkCommandBuffer c, VkImageView rawU16, const Mul
 
 namespace rawr::raw_gpu_pipeline {
 void RextureRecorder::recordAccumulatePair(VkCommandBuffer c, VkImageView rawSlot0, VkImageView rawSlot1,
-                                           const MultiframeFrameParameters& f, float gain0, float gain1) const {
+                                           const MultiframeFrameParameters& f, float gain0, float gain1, int allowedShadowMask) const {
     if (!rawSlot0 || !rawSlot1) throw std::invalid_argument("rexture recorder: null RAW16 view");
     const auto& a = arena_.image("rx_acc_a");
     AccPc p{};
@@ -851,8 +862,12 @@ void RextureRecorder::recordAccumulatePair(VkCommandBuffer c, VkImageView rawSlo
     p.gain0 = gain0;
     p.gain1 = gain1;
     p.fit = config_.detailRestore ? 1 : 0;
+    if (config_.shadowWeighting)
+        p.shadowMask = allowedShadowMask & ((isShadowCompanion(gain0) ? 1 : 0) | (isShadowCompanion(gain1) ? 2 : 0));
+    p.alpha = config_.noiseAlpha;
+    p.beta = config_.noiseBeta;
     ImageBinding raw{0, rawSlot0, VK_IMAGE_LAYOUT_GENERAL};
-    executor_.record(c, accumulationShader(false, config_.detailRestore, f.normalization),
+    executor_.record(c, accumulationShader(false, config_.detailRestore, f.normalization, p.shadowMask),
                      {{raw, ib(1, arena_.image("rx_flow_l3")), ib(2, arena_.image("rx_er")), ib(3, arena_.image("rx_base_cov")),
                        ib(4, a), ib(5, arena_.image("rx_acc_b")), ib(6, arena_.image("rx_acc_c")), ib(7, a), raw8(rawSlot1),
                        ib(9, arena_.image("rx_flow_l3_b")), ib(10, arena_.image("rx_er_b")),

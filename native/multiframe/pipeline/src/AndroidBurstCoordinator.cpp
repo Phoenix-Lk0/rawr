@@ -368,8 +368,10 @@ bool AndroidBurstCoordinator::estimateNoiseFromBurst(const std::vector<BurstFram
                                                      const FrameLoad& frameLoad, BurstStageTimings& timings) {
     const auto timestamp = [&](std::uint32_t query) { recordTimestamp(query); };
     bool noiseEstimated = false;
-    if (merge_.estimateNoiseFromBurst && frames.size() >= 2) {
-        std::uint32_t neighbour = ref + 1u < frames.size() ? ref + 1u : ref - 1u;
+    const auto normalCount = algorithm_ == MergeAlgorithm::Rexture && rextureShadowWeighting_ && rextureFirstLongFrame_
+                                 ? std::min<std::size_t>(*rextureFirstLongFrame_, frames.size()) : frames.size();
+    if (merge_.estimateNoiseFromBurst && normalCount >= 2u && ref < normalCount) {
+        std::uint32_t neighbour = ref + 1u < normalCount ? ref + 1u : ref - 1u;
 #ifdef RAWR_HDRB  // Rawr 17U fork: HDR+ Bracketed (Steve's v26)
         if (hdrplus_.bracketed) neighbour = bracketNoiseNeighbour(frames, ref, neighbour);
 #endif
@@ -482,6 +484,7 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
     config.burstFrames = float(frames.size());
     config.detailRestore = rextureDetailRestore_;
     config.movingRestore = rextureMovingRestore_;
+    config.shadowWeighting = rextureShadowWeighting_;
     RextureRecorder recorder(arena_, executor_, config);
     // RAWR_REXTURE_PROFILE: GPU time per dispatch group (timestamps after each group), per-chunk wall time and the host time
     // between chunks, printed at the end. Never set in production.
@@ -544,6 +547,7 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
                          fr.parameters.normalization.blackByPhase == frames[ref].parameters.normalization.blackByPhase;
     // AE may still be settling while the ZSL ring fills: every companion is scaled to the base's exposure, as in the HDR+ path.
     const auto gainOf = [&](std::uint32_t i) { return exposureGain(frames, ref, i); };
+    const auto allowShadow = [&](std::uint32_t i) { return !rextureFirstLongFrame_ || i >= *rextureFirstLongFrame_; };
     int pending = -1;  // first frame of a pair waiting for its partner (production path)
     std::uint32_t companions = 0;
     for (std::uint32_t i = 0; i < frames.size(); ++i) {
@@ -576,12 +580,12 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
                 });
             rextureObserver_("companion_align", i, arena_);
             timings.robustnessMs += profiled(13u, i, 1u + fitMark, [&] {
-                recorder.recordRobustness(command_, rextureDebug_);
+                recorder.recordRobustness(command_, rextureDebug_, 0, gainOf(i), allowShadow(i));
                 recorder.recordFitMotion(command_, frames[i].raw.view, frames[i].parameters, gainOf(i));
             });
             rextureObserver_("companion_robust", i, arena_);
             timings.accumulationMs += profiled(14u, i, 1u, [&] {
-                recorder.recordAccumulate(command_, frames[i].raw.view, frames[i].parameters, rextureDebug_, gainOf(i));
+                recorder.recordAccumulate(command_, frames[i].raw.view, frames[i].parameters, rextureDebug_, gainOf(i), allowShadow(i));
             });
         } else if (!samePairLevels) {
             timings.companionPrepareMs += profiled(11u, i, 3u + recorder.levelMarks(0) + recorder.levelMarks(1) + recorder.levelMarks(2), [&] {
@@ -590,11 +594,11 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
             });
             timings.alignmentMs += profiled(11u, i, 3u + 1u + fitMark, [&] {
                 recorder.recordAlignmentLevel(command_, 3u, false);
-                recorder.recordRobustness(command_, false);
+                recorder.recordRobustness(command_, false, 0, gainOf(i), allowShadow(i));
                 recorder.recordFitMotion(command_, frames[i].raw.view, frames[i].parameters, gainOf(i));
             });
             timings.accumulationMs += profiled(14u, i, 1u, [&] {
-                recorder.recordAccumulate(command_, frames[i].raw.view, frames[i].parameters, false, gainOf(i));
+                recorder.recordAccumulate(command_, frames[i].raw.view, frames[i].parameters, false, gainOf(i), allowShadow(i));
             });
         } else {
             // Three submissions per companion (a submission costs ~1.4 ms of GPU idle on Adreno, and the preview needs a gap
@@ -610,7 +614,7 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
             });
             timings.alignmentMs += profiled(11u, i, 3u + 1u + fitMark, [&] {
                 recorder.recordAlignmentLevel(command_, 3u, false, slot);
-                recorder.recordRobustness(command_, false, slot);
+                recorder.recordRobustness(command_, false, slot, gainOf(i), allowShadow(i));
                 recorder.recordFitMotion(command_, frames[i].raw.view, frames[i].parameters, gainOf(i), slot);
             });
             if (pending < 0) {
@@ -618,8 +622,10 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
                 continue;
             }
             timings.accumulationMs += profiled(14u, i, 1u, [&] {
-                recorder.recordAccumulatePair(command_, frames[pending].raw.view, frames[i].raw.view, frames[i].parameters,
-                                              gainOf(static_cast<std::uint32_t>(pending)), gainOf(i));
+                const auto first = static_cast<std::uint32_t>(pending);
+                const int shadowMask = (allowShadow(first) ? 1 : 0) | (allowShadow(i) ? 2 : 0);
+                recorder.recordAccumulatePair(command_, frames[first].raw.view, frames[i].raw.view, frames[i].parameters,
+                                              gainOf(first), gainOf(i), shadowMask);
             });
             ++companions;
             if (frameConsumed) frameConsumed(static_cast<std::uint32_t>(pending));
@@ -631,7 +637,7 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
     if (pending >= 0) {  // odd companion count: the last frame alone
         const auto i = static_cast<std::uint32_t>(pending);
         timings.accumulationMs += profiled(14u, i, 1u, [&] {
-            recorder.recordAccumulate(command_, frames[i].raw.view, frames[i].parameters, false, gainOf(i));
+            recorder.recordAccumulate(command_, frames[i].raw.view, frames[i].parameters, false, gainOf(i), allowShadow(i));
         });
         ++companions;
         if (frameConsumed) frameConsumed(i);

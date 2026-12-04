@@ -85,6 +85,8 @@ class NativeCameraController {
     // requestId; the viewfinder stalls until the last returns. False when not
     // needed or not submitted.
     bool captureLongExposure(uint64_t requestId, LongExposure* submitted, uint32_t count = 1);
+    // A tagged same-ISO burst on the preview RAW stream, based on a frozen ZSL frame.
+    bool captureRextureLongFrames(uint64_t requestId, const metadata::FrameMetadataSnapshot& base, uint32_t count);
     // Capture-stream routes (LensRoute::photoStream): `count` full-size
     // stills at the viewfinder's exposure, tagged requestId.
     bool captureFullSize(uint64_t requestId, uint32_t count, bool retainFocus = false, bool moreExposures = false);

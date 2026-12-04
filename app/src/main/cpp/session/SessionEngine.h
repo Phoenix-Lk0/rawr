@@ -151,7 +151,8 @@ class SessionEngine {
     void setPersistentEngineEnabled(bool enabled);
     // longFrames: HDR+ Bracketed post-shutter frames planned after these
     // maxFrames burst frames; frozen as burst frames when they would be skipped.
-    uint32_t prepareExperimentalMultiframe(uint32_t maxFrames, uint32_t longFrames = 0u);
+    // rextureLongFrame: Rexture's post-shutter long frames (Ed's #180).
+    uint32_t prepareExperimentalMultiframe(uint32_t maxFrames, uint32_t longFrames = 0u, bool rextureLongFrame = false);
     uint64_t startPreparedMultiframeCapture(rawrcam::encoding::dng::DngCaptureContext baseDng,
                                             rawrcam::encoding::dng::DngCaptureContext mergedDng,
                                             rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,

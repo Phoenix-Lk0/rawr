@@ -277,6 +277,8 @@ struct Reader {
         constexpr uint32_t kBeforeLongFrameBytes = kBeforeBracketBytes + sizeof(float) + sizeof(uint32_t);
         static_assert(offsetof(multiframe::MultiframeTuning, longFrameEv) == kBeforeLongFrameBytes,
                       "MultiframeTuning journal long-frame layout");
+        static_assert(offsetof(multiframe::MultiframeTuning, rextureLongFrameCount) == kBeforeLongFrameBytes + sizeof(float),
+                      "MultiframeTuning journal long-frame count layout");
         constexpr uint32_t kBeforeCurveShareBytes = kBeforeLongFrameBytes + 2u * sizeof(float) + sizeof(uint32_t);
         static_assert(offsetof(multiframe::MultiframeTuning, bracketCurveEv) == kBeforeCurveShareBytes,
                       "MultiframeTuning journal curve-share layout");

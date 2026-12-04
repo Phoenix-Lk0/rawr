@@ -208,7 +208,7 @@ void SessionEngine::setPersistentEngineEnabled(bool enabled) {
     capture_.multiframe().setPersistentEngineEnabled(enabled);
     LOGI("PERSISTENT_ENGINE enabled=%s", enabled ? "true" : "false");
 }
-uint32_t SessionEngine::prepareExperimentalMultiframe(uint32_t maxFrames, uint32_t longFrames) {
+uint32_t SessionEngine::prepareExperimentalMultiframe(uint32_t maxFrames, uint32_t longFrames, bool rextureLongFrame) {
     // HDR+ Bracketed: when the shutter/gain limits would leave the long
     // frames too dark to help (they would be skipped), freeze their slots as
     // burst frames instead. Checked outside mu_ like other camera calls.
@@ -236,17 +236,48 @@ uint32_t SessionEngine::prepareExperimentalMultiframe(uint32_t maxFrames, uint32
         }
         return prepareFullSizeBurst(cap);
     }
-    bool skipLong = false;
+    // Rawr 17U fork: HDR+ Bracketed (longFrames > 0) plans its own post-shutter frames; Rexture's long frames (Ed's
+    // #180, rextureLongFrame) are for Rexture only, so the two never meet.
     if (longFrames > 0u) {
         const auto* controller = cameraControls_.controller();
-        skipLong = controller && !controller->longFramesWorthwhile();
+        const bool skipLong = controller && !controller->longFramesWorthwhile();
         if (skipLong) LOGI("MULTIFRAME_BRACKET_PRESKIP burst=%u long=%u", maxFrames + longFrames, longFrames);
+        std::lock_guard<std::mutex> lock(mu_);
+        bracketSkippedForPending_ = skipLong;
+        uint32_t burst = std::min<uint32_t>(skipLong ? maxFrames + longFrames : maxFrames, capture::kMaxBurstFrames);
+        // The streaming RAW ring enforces its own byte budget; do not impose a separate resolution-based count.
+        return capture_.multiframe().prepareExperimentalMultiframeOnShutter(burst);
     }
-    std::lock_guard<std::mutex> lock(mu_);
-    bracketSkippedForPending_ = skipLong;
-    uint32_t burst = std::min<uint32_t>(skipLong ? maxFrames + longFrames : maxFrames, capture::kMaxBurstFrames);
-    // The streaming RAW ring enforces its own byte budget; do not impose a separate resolution-based count.
-    return capture_.multiframe().prepareExperimentalMultiframeOnShutter(burst);
+    const uint32_t limit = std::min<uint32_t>(maxFrames, capture::kMaxBurstFrames);
+    auto* controller = cameraControls_.controller();
+    std::unique_lock<std::mutex> lock(mu_);
+    bracketSkippedForPending_ = false;
+    auto& multiframe = capture_.multiframe();
+    const uint32_t normalCount = multiframe.prepareExperimentalMultiframeOnShutter(limit);
+    if (normalCount < 2u || !rextureLongFrame || limit < 3u || !controller) return normalCount;
+    const auto base = multiframe.preparedReferenceMetadata();
+    if (!base || base->sensitivity <= 0 || base->exposureTimeNs <= 0) return normalCount;
+    const auto collector = multiframe.armRextureLongFrames(limit);
+    if (!collector) return normalCount;
+    const auto requestId = collector->requestId();
+    lock.unlock();
+    std::vector<capture::multiframe::FrozenBurst> frames;
+    try {
+        if (controller->captureRextureLongFrames(requestId, *base, collector->expected())) {
+            // Up to two capped handheld exposures, plus preview requests already in flight.
+            frames = collector->take(std::chrono::steady_clock::now() + std::chrono::milliseconds(650));
+        }
+    } catch (const std::exception& e) {
+        LOGW("MULTIFRAME_REXTURE_LONG_FRAME_ACQUIRE_FAIL %s", e.what());
+    }
+    lock.lock();
+    multiframe.abandonBracket(requestId);
+    std::uint32_t appended = 0;
+    for (auto& frame : frames)
+        if (multiframe.appendRextureLongFrame(std::move(frame), limit)) ++appended;
+    LOGI("MULTIFRAME_REXTURE_LONG_FRAME_RESULT request=%llu expected=%u received=%zu accepted=%u",
+         static_cast<unsigned long long>(requestId), collector->expected(), frames.size(), appended);
+    return multiframe.preparedFrameCount();
 }
 uint32_t SessionEngine::prepareLongExposureBurst(uint32_t maxFrames, int64_t exposureTimeNs) {
     auto* controller = cameraControls_.controller();

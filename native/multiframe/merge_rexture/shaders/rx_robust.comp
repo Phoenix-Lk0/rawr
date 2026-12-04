@@ -25,7 +25,7 @@ layout(set = 0, binding = 8, r32f) writeonly uniform image2D dbgScaleI;   // ver
 // restore (rx_moving.comp) needs the share of companions rejected for motion; frames shifted out of the image near its border
 // are not motion
 layout(set = 0, binding = 9, rg16f) uniform image2D motI;
-layout(push_constant) uniform P { float alpha, beta; int debug; } p;
+layout(push_constant) uniform P { float alpha, beta; int debug; float gain; } p;
 
 const float MOTION_THRESHOLD = 0.65, ROBUST_S1 = 1.5, ROBUST_S2 = 9.0, ROB_K = 0.1;
 // Where the flow disagrees AND the base frame holds texture above its noise (3 x 3 guide variance over its expected noise
@@ -99,7 +99,12 @@ float preAt(ivec2 q, ivec2 gsz) {
     vec3 d = a - bm;
     float ds = dot(d, d);
     vec3 vn = (p.alpha * max(a, vec3(0.0)) + p.beta) * vec3(1.0, 0.5, 1.0);
-    float nl = (8.0 / 9.0) * (vn.x + vn.y + vn.z), nd = (2.0 / 9.0) * (vn.x + vn.y + vn.z);
+    float noise = vn.x + vn.y + vn.z;
+#ifdef RX_SHADOW
+    const vec3 altNoise = (p.gain * p.alpha * max(a, vec3(0.0)) + p.gain * p.gain * p.beta) * vec3(1.0, 0.5, 1.0);
+    noise = 0.5 * (noise + altNoise.x + altNoise.y + altNoise.z);
+#endif
+    float nl = (8.0 / 9.0) * noise, nd = (2.0 / 9.0) * noise;
     float shrink = ds / max(ds + nd, 1e-30);
     if (ds > 0.0) ds = ds * shrink * shrink;
     float sc = tileScale(clamp(q / 8, ivec2(0), tn - 1));    // tile of the quad: (2 q) / 16
@@ -110,6 +115,10 @@ float preAt(ivec2 q, ivec2 gsz) {
     vec3 mv = min(v, bv);
     float ssg = max(mv.x + mv.y + mv.z, nl);
     float kq = ROB_K * ROBUST_S2 / max(sc, 1e-6);
+#ifdef RX_SHADOW
+    // A heavier companion needs stronger agreement because a misplaced sample has more influence.
+    kq *= sqrt(rxShadowNoiseWeight(rxShadowVarianceRatio(a.y, p.gain, p.alpha, p.beta)));
+#endif
     float r = exp(-kq * ds / ssg);
     bool good = inb && !any(isnan(bm)) && !any(isinf(bm)) && sc > 0.0;
     return good ? r : 0.0;

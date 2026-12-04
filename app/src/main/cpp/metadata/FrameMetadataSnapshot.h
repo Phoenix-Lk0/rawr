@@ -9,13 +9,20 @@
 
 namespace rawrcam::metadata {
 
+// Separate preview-stream bracket tags from single-photo IDs and full-size burst tags.
+inline constexpr uint64_t kFirstMultiframeBracketRequestId = uint64_t{1} << 61u;
+inline constexpr bool isMultiframeBracketRequest(uint64_t tag) noexcept {
+    return tag >= kFirstMultiframeBracketRequestId && tag < (kFirstMultiframeBracketRequestId << 1u);
+}
+
 inline constexpr uint64_t kSensitivityProbeRequestId = ~uint64_t{0};
 // One-shot frame before full-size stills (CameraDeviceSession::submitFullSizeDecision).
 inline constexpr uint64_t kFullSizeDecisionRequestId = ~uint64_t{0} - 1;
 
-// Calibration and decision requests are not images from the still-only stream.
+// Preview-stream brackets, calibration and decision requests are not images from the still-only stream.
 inline bool isCaptureStreamStill(bool photoStream, uint64_t tag) {
-    return photoStream && tag != 0 && tag != kSensitivityProbeRequestId && tag != kFullSizeDecisionRequestId;
+    return photoStream && tag != 0 && !isMultiframeBracketRequest(tag) &&
+           tag != kSensitivityProbeRequestId && tag != kFullSizeDecisionRequestId;
 }
 
 enum class EffectiveWhiteLevelSource : std::uint8_t {
