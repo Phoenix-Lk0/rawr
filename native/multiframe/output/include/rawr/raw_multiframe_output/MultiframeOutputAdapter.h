@@ -89,6 +89,9 @@ class MultiframeOutputAdapter final {
     // reset). The app needs none: its Vulkan dispatch routes VK_NULL_HANDLE to its shared disk-backed cache.
     void setPipelineCache(VkPipelineCache cache) noexcept { pipelineCache_ = cache; }
     PackedRaw16 readBase(VkImage rawR16Uint);
+    // The same readback into the caller's buffer (resized to the frame), for a caller that reads many frames and
+    // reuses its buffers.
+    void readBaseInto(VkImage rawR16Uint, std::vector<std::uint8_t>& pixels);
     // mergedView: the RGBA16F merge output, or (parameters.sourceIsCfaR32f) a
     // normalized R32F CFA plane of the same extent.
     PackedRaw16 projectMerged(VkImage mergedImage, VkImageView mergedView, const CfaProjectionParameters& parameters);
@@ -128,6 +131,7 @@ class MultiframeOutputAdapter final {
     void recordReadback(VkImage source, bool sourceIsProjection);
     void runProjection(VkImage mergedImage, VkImageView mergedView, const CfaProjectionParameters& parameters);
     PackedRaw16 copyMapped() const;
+    void runBaseReadback(VkImage rawR16Uint);
     void prepare(VkImageView mergedView, std::uint32_t lscWidth, std::uint32_t lscHeight,
                  const std::vector<float>& lscGains, const SensorClipParams& sensorClip, bool packedCfa,
                  const SiteChromaParams& siteChroma);

@@ -94,11 +94,11 @@ void saveBurstFrames(const std::string& path, CaptureJob& job, multiframe::Froze
             check(vkQueueSubmit(vk.queue(), 1, &info, fence));
         },
         job.frame.width, job.frame.height);
-    save(path, job, [&](size_t i) {
+    // Frame i+1 is read back while frame i is written: the journal has to be durable before the merge's outputs.
+    saveOverlapped(path, job, [&](size_t i, std::vector<uint8_t>& pixels) {
         const auto begin = std::chrono::steady_clock::now();
-        auto pixels = adapter.readBase(burst.frames[i].raw.image).pixels;
+        adapter.readBaseInto(burst.frames[i].raw.image, pixels);
         readbackMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
-        return pixels;
     });
     const double totalMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     __android_log_print(ANDROID_LOG_INFO, "RawrCamNative",

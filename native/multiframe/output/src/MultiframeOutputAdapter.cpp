@@ -269,6 +269,17 @@ PackedRaw16 MultiframeOutputAdapter::copyMapped() const {
 }
 
 PackedRaw16 MultiframeOutputAdapter::readBase(VkImage rawR16Uint) {
+    runBaseReadback(rawR16Uint);
+    return copyMapped();
+}
+
+void MultiframeOutputAdapter::readBaseInto(VkImage rawR16Uint, std::vector<std::uint8_t>& pixels) {
+    runBaseReadback(rawR16Uint);
+    pixels.resize(static_cast<std::size_t>(readbackBytes_));
+    std::memcpy(pixels.data(), mapped_, pixels.size());
+}
+
+void MultiframeOutputAdapter::runBaseReadback(VkImage rawR16Uint) {
     if (!device_ || !rawR16Uint) {
         throw std::invalid_argument("multiframe output: invalid base image");
     }
@@ -287,7 +298,6 @@ PackedRaw16 MultiframeOutputAdapter::readBase(VkImage rawR16Uint) {
     submitInfo.pCommandBuffers = &command_;
     submit_(submitInfo, fence_);
     check(vkWaitForFences(device_, 1, &fence_, VK_TRUE, UINT64_MAX), "multiframe output base fence");
-    return copyMapped();
 }
 
 PackedRaw16 MultiframeOutputAdapter::projectMerged(VkImage mergedImage, VkImageView mergedView,

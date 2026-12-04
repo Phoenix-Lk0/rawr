@@ -40,6 +40,10 @@ void save(const std::string& path, CaptureJob& job, const std::function<std::vec
 // Bursts whose frames fill one reused buffer (no per-frame allocation).
 void save(const std::string& path, CaptureJob& job,
           const std::function<void(size_t, std::vector<uint8_t>&)>& fillFrame);
+// The same journal with the read of frame i+1 overlapping the write of frame i (two buffers, a writer thread), for
+// frames that take as long to fetch as to store (GPU readback).
+void saveOverlapped(const std::string& path, CaptureJob& job,
+                    const std::function<void(size_t, std::vector<uint8_t>&)>& fillFrame);
 CaptureJob load(const std::string& path,
                 const std::function<void(CaptureJob&, size_t, const std::vector<uint8_t>&)>& consume = {});
 // Header only (frames validated by extent, not read): frame i's packed RAW16

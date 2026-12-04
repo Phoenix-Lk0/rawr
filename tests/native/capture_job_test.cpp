@@ -254,6 +254,56 @@ int main(int argc, char** argv) {
     }
     assert(failed && !std::filesystem::exists(burstPath + ".tmp"));
     assert(load(burstPath).multiframe);
+    // The overlapped writer (frame i+1 read while frame i is stored) leaves the same file as the plain one.
+    {
+        const auto bytesOf = [](const std::string& file) {
+            std::ifstream in(file, std::ios::binary);
+            return std::vector<char>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        };
+        auto many = j;
+        many.metadata.assign(7, j.frame.metadata);
+        many.parameters.resize(7);
+        many.sharpnessScores.assign(7, 1.0f);
+        const auto fill = [&](size_t i, std::vector<uint8_t>& raw) {
+            raw = j.frame.raw16;
+            raw[0] = uint8_t(i + 7);
+            raw[raw.size() - 1] = uint8_t(200 - i);
+        };
+        const auto plainPath = jobPath(root, "burst_plain.dng");
+        const auto overlapPath = jobPath(root, "burst_overlap.dng");
+        save(plainPath, many, std::function<void(size_t, std::vector<uint8_t>&)>(fill));
+        saveOverlapped(overlapPath, many, fill);
+        assert(bytesOf(plainPath) == bytesOf(overlapPath));
+        size_t seen = 0;
+        (void)load(overlapPath, [&](CaptureJob&, size_t i, const std::vector<uint8_t>& raw) {
+            assert(raw.size() == 384 && raw[0] == i + 7 && raw[383] == 200 - i);
+            ++seen;
+        });
+        assert(seen == 7);
+        // A read that fails part-way leaves the committed journal alone and no temporary file behind.
+        bool overlapFailed = false;
+        try {
+            saveOverlapped(overlapPath, many, [&](size_t i, std::vector<uint8_t>& raw) {
+                if (i == 4) throw std::runtime_error("readback failure");
+                fill(i, raw);
+            });
+        } catch (const std::runtime_error&) {
+            overlapFailed = true;
+        }
+        assert(overlapFailed && !std::filesystem::exists(overlapPath + ".tmp"));
+        assert(bytesOf(plainPath) == bytesOf(overlapPath));
+        // A frame of the wrong size is refused the same way.
+        overlapFailed = false;
+        try {
+            saveOverlapped(overlapPath, many, [&](size_t i, std::vector<uint8_t>& raw) {
+                fill(i, raw);
+                if (i == 2) raw.pop_back();
+            });
+        } catch (const std::runtime_error&) {
+            overlapFailed = true;
+        }
+        assert(overlapFailed && !std::filesystem::exists(overlapPath + ".tmp"));
+    }
     std::filesystem::resize_file(path, 32);
     failed = false;
     try {
