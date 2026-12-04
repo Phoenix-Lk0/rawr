@@ -6,10 +6,12 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "develop/highlight/LensShadingMapSnapshot.h"
 #include "color/DcpProfile.h"
+#include "color/UltraHdrParams.h"
 #include "tonemap/ColorRenderProfile.h"
 
 struct AAssetManager;
@@ -131,6 +133,7 @@ struct RenderedStillContext {
     // the tonemap/film output (SDR base) in the same command buffer.
     // Disabled by default; preview never allocates map resources.
     bool ultraHdrEnabled = false;
+    std::optional<color::UltraHdrParams> gainMapFitParams;
     gainmap::GainmapParams gainmapParams{};
     // Calibrated camera->linear-sRGB (row-major) for the HDR input. The
     // gainmap default is AP1->sRGB, which only fits an AP1 working space;
@@ -141,6 +144,7 @@ struct RenderedStillContext {
 };
 
 struct RenderedStillCompletion {
+    std::optional<color::GainMapFitResult> fittedGainMap;
     uint64_t requestId = 0;
     bool success = false;
     std::string error;

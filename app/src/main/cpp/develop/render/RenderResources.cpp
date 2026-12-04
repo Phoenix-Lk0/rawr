@@ -110,11 +110,20 @@ void RenderResources::createPixels(const RenderedStillContext& rendered) {
             captureColor = false;
             emit("STILL_GAINMAP_CAPTURE_COLOR unavailable=map_extent retaining_brightness_map");
         }
-        const uint32_t storageHeight = mapHeight_ * (captureColor ? 2u : 1u);
+        mapStorageHeight_ = mapHeight_ * (captureColor ? 2u : 1u);
+        if (rendered.gainMapFitParams) {
+            try {
+                if (!gainMapFit_) gainMapFit_ = std::make_unique<GainMapFitStage>(physicalDevice_, device_);
+                fitThisCapture_ = true;
+            } catch (const std::exception& e) {
+                emit(std::string("STILL_GAINMAP_FIT cpu fallback: ") + e.what());
+            }
+        }
         map_ = rawrcam::vulkan::createOwnedImage(
-            physicalDevice_, device_, mapWidth_, storageHeight, VK_FORMAT_R8G8B8A8_UNORM,
+            physicalDevice_, device_, mapWidth_, mapStorageHeight_, VK_FORMAT_R8G8B8A8_UNORM,
             VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        const uint64_t mapBytes64 = static_cast<uint64_t>(mapWidth_) * storageHeight * 4u;
+        const auto readbackHeight = fitThisCapture_ ? mapHeight_ : mapStorageHeight_;
+        const uint64_t mapBytes64 = static_cast<uint64_t>(mapWidth_) * readbackHeight * 4u;
         mapReadbackBytes_ = static_cast<VkDeviceSize>(mapBytes64);
         VkBufferCreateInfo mbi{};
         mbi.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -542,8 +551,11 @@ void RenderResources::releasePixels() noexcept {
     mapReadbackBytes_ = 0;
     mapWidth_ = 0;
     mapHeight_ = 0;
+    mapStorageHeight_ = 0;
+    fitThisCapture_ = false;
 }
 void RenderResources::bind(const RenderDeviceContext& context) noexcept {
+    if (device_ != context.device) gainMapFit_.reset();
     physicalDevice_ = context.physicalDevice;
     device_ = context.device;
     queue_ = context.queue;
@@ -561,6 +573,7 @@ VkImageView RenderResources::prepareGlow(uint32_t width, uint32_t height) {
     return glowGain_.view;
 }
 void RenderResources::reset() noexcept {
+    gainMapFit_.reset();
     dcpStage_.reset();
     // Destroy local tone while device_ is still valid: its destructor
     // issues vkDestroy* on its stored VkDevice. Must precede the nulling

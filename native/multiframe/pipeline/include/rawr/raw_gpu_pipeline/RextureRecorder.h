@@ -65,11 +65,16 @@ class RextureRecorder final {
     // the merged own-site CFA and its RCD demosaic (near flagged tiles only) and the finalize into linear_output (RGBA16F), then the strip-wise
     // grain pass that lowers the noise where few frames were merged to the level of the merged areas around it.
     void recordFinalize(VkCommandBuffer, VkImageView baseRawU16, const MultiframeFrameParameters&, bool debug) const;
+    // Ordered parts of recordFinalize, split at existing compute barriers for live preview scheduling.
+    void recordFinalImage(VkCommandBuffer, VkImageView baseRawU16, const MultiframeFrameParameters&, bool debug) const;
+    void recordGrainPass(VkCommandBuffer) const;
+    void recordRestoration(VkCommandBuffer, VkImageView baseRawU16, const MultiframeFrameParameters&) const;
     // Tests and tools only: rows per strip of the grain pass (0 = default). The output must not depend on it.
     static void setStripRowsForTesting(std::uint32_t rows) noexcept;
 
-    // Number of marks recordFinalize emits for an image of this height.
-    static std::uint32_t finalizeMarks(std::uint32_t height, bool debug, bool detail = false) noexcept;
+    static std::uint32_t finalImageMarks(std::uint32_t height, bool debug) noexcept;
+    // Number of marks recordFinalize emits for the selected passes.
+    static std::uint32_t finalizeMarks(std::uint32_t height, bool debug, bool detail = false, bool moving = false) noexcept;
 
     // Profiling: called with the stage name after each dispatch group of the companion stages (never set in production).
     using Mark = std::function<void(const char*)>;
@@ -90,7 +95,6 @@ class RextureRecorder final {
     VulkanExecutor& executor_;
     rawr::raw_merge_rexture_gpu::Config config_;
     void recordPyramid(VkCommandBuffer, bool base) const;
-    void recordGrainPass(VkCommandBuffer) const;
     void recordMovingRestore(VkCommandBuffer, VkImageView rawU16, const MultiframeFrameParameters& f) const;
     // Detail fit (rx_fit.comp, config.detailRestore): op 0 base green plane, 1 fitted green (after the final pass), 2 its detail
     // added to the output (after the grain pass), 3 a companion's motion weight.

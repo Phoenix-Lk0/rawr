@@ -18,8 +18,6 @@
 namespace rawr::raw_gpu_pipeline {
 namespace {
 constexpr std::uint32_t kTimestampQueryCapacity = 64u;
-// Rexture frames at or above this many pixels prefetch the next companion during the merge of the current one.
-constexpr std::uint64_t kPrefetchMinPixels = 16'000'000;
 void check(VkResult r, const char* what) {
     if (r != VK_SUCCESS) throw std::runtime_error(what);
 }
@@ -415,7 +413,7 @@ bool AndroidBurstCoordinator::estimateNoiseFromBurst(const std::vector<BurstFram
     return noiseEstimated;
 }
 BurstRunResult AndroidBurstCoordinator::run(const std::vector<BurstFrame>& frames, std::uint32_t ref,
-                                            FrameConsumed frameConsumed, FrameLoad frameLoad) {
+                                            FrameConsumed frameConsumed, FrameLoad frameLoad, bool livePreview) {
     std::lock_guard<std::mutex> runLock(runMutex_);
     if (!device_ || !arenaReady_ || frames.size() < 2 || ref >= frames.size())
         throw std::invalid_argument("multiframe burst: invalid run");
@@ -430,14 +428,19 @@ BurstRunResult AndroidBurstCoordinator::run(const std::vector<BurstFrame>& frame
     // 1=reference, 11=prepare/alignment, 12=kernel/stats,
     // 13=robustness, 14=accumulate, 20=finalize.
     chunkStats_ = {};
-    if (algorithm_ == MergeAlgorithm::Rexture) return runRexture(frames, ref, frameConsumed, frameLoad);
+    if (algorithm_ == MergeAlgorithm::Rexture) return runRexture(frames, ref, frameConsumed, frameLoad, livePreview);
 #ifdef RAWR_HDRB  // Rawr 17U fork: HDR+ Bracketed, its own run (AndroidBurstCoordinatorBracket.cpp, Steve's v26)
     if (hdrplus_.bracketed) return runHdrPlusBracketed(frames, ref, frameConsumed, frameLoad);
 #endif
     return runHdrPlusFrequency(frames, ref, frameConsumed, frameLoad);
 }
 BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>& frames, std::uint32_t ref,
-                                                   const FrameConsumed& frameConsumed, const FrameLoad& frameLoad) {
+                                                   const FrameConsumed& frameConsumed, const FrameLoad& frameLoad, bool livePreview) {
+    // The journal loader replaces the entire RAW view, including its geometry, on the prefetch thread.
+    for (const auto& frame : frames) {
+        if (frame.raw.ref.width != width_ || frame.raw.ref.height != height_)
+            throw std::invalid_argument("multiframe burst: RAW geometry mismatch");
+    }
     if (frameLoad) frameLoad(ref);
     using Clock = std::chrono::steady_clock;
     const auto runBegin = Clock::now();
@@ -455,7 +458,7 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
     // worker while the GPU merges the current one, instead of between the chunks. One frame more is resident. The loader
     // is only ever called by one thread at a time: this one up to here (the base and the noise neighbour), then the worker,
     // which starts with the first companion while the base frame is prepared.
-    const bool prefetchEnabled = frameLoad && std::uint64_t(width_) * height_ >= kPrefetchMinPixels;
+    const bool prefetchEnabled = frameLoad && rexturePrefetchEnabled(width_, height_);
     std::future<void> prefetch;
     std::uint32_t prefetchIndex = UINT32_MAX;
     if (prefetchEnabled) {
@@ -545,8 +548,6 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
     std::uint32_t companions = 0;
     for (std::uint32_t i = 0; i < frames.size(); ++i) {
         if (i == ref) continue;
-        if (frames[i].raw.ref.width != width_ || frames[i].raw.ref.height != height_)
-            throw std::invalid_argument("multiframe burst: RAW geometry mismatch");
         const auto loadBegin = Clock::now();
         if (prefetch.valid() && prefetchIndex == i) {
             prefetch.get();  // rethrows a load failure here, as the synchronous load would
@@ -636,9 +637,26 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
         if (frameConsumed) frameConsumed(i);
     }
     if (rextureObserver_) rextureObserver_("companions_done", ref, arena_);
-    timings.finalizeMs = profiled(20u, ref, RextureRecorder::finalizeMarks(height_, rextureDebug_, rextureDetailRestore_), [&] {
-        recorder.recordFinalize(command_, frames[ref].raw.view, frames[ref].parameters, rextureDebug_);
-    });
+    const auto& base = frames[ref];
+    if (!livePreview || rextureDebug_) {
+        const auto marks = RextureRecorder::finalizeMarks(height_, rextureDebug_, config.detailRestore, config.movingRestore);
+        timings.finalizeMs = profiled(20u, ref, marks, [&] {
+            recorder.recordFinalize(command_, base.raw.view, base.parameters, rextureDebug_);
+        });
+    } else {
+        // A single full-image finalization can hold the GPU for several preview frames.
+        // Fence each dependent group so pending preview work can run between them.
+        timings.finalizeMs = profiled(20u, ref, RextureRecorder::finalImageMarks(height_, false), [&] {
+            recorder.recordFinalImage(command_, base.raw.view, base.parameters, false);
+        });
+        timings.finalizeMs += profiled(20u, ref, 1u, [&] { recorder.recordGrainPass(command_); });
+        const std::uint32_t restoreMarks = (config.detailRestore ? 2u : 0u) + (config.movingRestore ? 1u : 0u);
+        if (restoreMarks > 0u) {
+            timings.finalizeMs += profiled(20u, ref, restoreMarks, [&] {
+                recorder.recordRestoration(command_, base.raw.view, base.parameters);
+            });
+        }
+    }
     if (profile) {
         std::fprintf(stderr, "rexture_profile companions=%u chunks=%u gpu_ms=%.2f chunk_wall_ms=%.2f frame_load_ms=%.2f stages:",
                      companions, chunkCount, gpuInChunks, wallInChunks, hostLoad);

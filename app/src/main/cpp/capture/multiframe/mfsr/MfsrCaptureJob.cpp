@@ -144,13 +144,18 @@ void MfsrCaptureJob::runStages(Published& published) {
     // merges whole at full speed, one that does not is split into the tallest windows that do. The arena is sized
     // by the window geometry, not the frame count, so splitting is the only lever that shortens it. A 12 GB 17U at
     // 8160x6144 needs ~3.8 GB with ~2.8 GB available and was killed. debug.rawr.strip_mp (16..56 MP) overrides.
-    // Rexture streams: the base, the first frame of a pair, the one in flight, and from 16 MP up the prefetched next one
-    // (measured: 3 frame images resident at 50 MP before the prefetch, 4 with it). The HDR+ merges (Quality, Bracketed)
-    // keep every frame resident.
-    const std::uint32_t streamedResident = std::uint64_t(ctx.rawWidth) * ctx.rawHeight >= 16'000'000u ? 4u : 3u;
-    const std::uint32_t residentFrames = job && (work->tuning.mergeAlgorithm == 2u || work->tuning.mergeAlgorithm == 3u)
-                                             ? std::uint32_t(job->frames.size())
-                                             : std::uint32_t(std::min<std::size_t>(streamedResident, job ? job->frames.size() : 0u));
+    const auto residentFrames = [&](std::uint32_t rows) -> std::size_t {
+        if (!job) return 0;
+        // Rawr 17U fork: HDR+ Bracketed (3, Steve's patch) keeps every frame resident too.
+        if (!job->loadFrame || work->tuning.mergeAlgorithm == kMergeAlgorithmHdrPlusQuality ||
+            work->tuning.mergeAlgorithm == 3u)
+            return job->frames.size();
+        // Rexture holds the base, up to two companions for accumulation, and optionally one frame ahead.
+        const unsigned companions = rawr::raw_gpu_pipeline::rexturePrefetchEnabled(ctx.rawWidth, rows) ? 3u : 2u;
+        // The noise fit loads the base's neighbour before the first pair. It stays resident until its turn.
+        const unsigned noiseNeighbour = job->referenceIndex >= companions ? 1u : 0u;
+        return std::min<std::size_t>(job->frames.size(), 1u + companions + noiseNeighbour);
+    };
     std::uint64_t memAvailable = readMemAvailableBytes();
     std::uint64_t stripPixels = kStripMergePixels;
     const char* stripReason = "whole";
@@ -174,7 +179,7 @@ void MfsrCaptureJob::runStages(Published& published) {
             const std::uint64_t fit = memoryFitStripPixels(
                 ctx.rawWidth, ctx.rawHeight, kStripMergePixels, kMinStripPixels, budget, [&](std::uint32_t rows) {
                     return estimateMergeArenaBytes(ctx.rawWidth, rows, work->tuning.mergeAlgorithm) +
-                           std::uint64_t(ctx.rawWidth) * rows * sizeof(std::uint16_t) * residentFrames;
+                           std::uint64_t(ctx.rawWidth) * rows * sizeof(std::uint16_t) * residentFrames(rows);
                 });
             if (fit < kStripMergePixels) {
                 stripPixels = fit;
@@ -209,7 +214,7 @@ void MfsrCaptureJob::runStages(Published& published) {
              "arena1xMaxMB=%.0f residentFrameMB=%.0f availMB=%.0f",
              ctx.rawWidth, ctx.rawHeight, mergeRows, job->frames.size(), strips.size(), double(stripPixels) / 1e6,
              stripReason, double(arenaEstimate) / (1024.0 * 1024.0),
-             double(frameBytes * residentFrames) / (1024.0 * 1024.0), double(memAvailable) / (1024.0 * 1024.0));
+             double(frameBytes * residentFrames(mergeRows)) / (1024.0 * 1024.0), double(memAvailable) / (1024.0 * 1024.0));
     }
     // Both merges work on the RAW grid.
     const auto tuning = [&] {
@@ -1174,7 +1179,17 @@ void MfsrCaptureJob::runStages(Published& published) {
                     LOGI("DISTORTION_CORRECTION_APPLY model=rational source=profile merged=%ux%u",
                          renderedContext.width, renderedContext.height);
                 renderedContext.ultraHdrEnabled = mergedJpeg.output.ultraHdr.enabled;
-                renderedContext.gainmapParams = mergedJpeg.output.ultraHdr.toGainmapParams();
+                const auto& uh = mergedJpeg.output.ultraHdr;
+                renderedContext.gainmapParams = uh.toGainmapParams();
+                const auto& crop = job->referenceMetadata.cameraContext;
+                // Fit the same pixels the JPEG writer will encode. Diagnostics sample the original wide map.
+                const bool cropEdges = crop && (crop->cropLeft || crop->cropRight || crop->cropTop || crop->cropBottom);
+                const uint64_t pixels = uint64_t(renderedContext.width) * renderedContext.height;
+                if (tuning.mergeAlgorithm == kMergeAlgorithmRexture && uh.enabled && uh.fullResMap &&
+                    uh.gamma == 1.f && uh.gainMapMinLog2 == 0.f && uh.gainMapMaxLog2 > 0.f &&
+                    uh.offsetSdr > 0.f && uh.offsetHdr > 0.f &&
+                    !cropEdges && !renderedContext.diagnosticsEnabled && pixels <= 13'000'000)
+                    renderedContext.gainMapFitParams = uh;
                 // HDR gainmap input is camera RGB: same calibrated matrix the
                 // tonemap/film path uses (never the AP1->sRGB default).
                 renderedContext.gainmapCstRowMajor = job->referenceColor.cameraToLinearSrgbRowMajor;
@@ -1318,6 +1333,7 @@ void MfsrCaptureJob::runStages(Published& published) {
                                                                      ctx.rawHeight, cropL, cropT, cropR, cropB)
                                                     : KeptRgba8{};
                     if (mfUltraHdr) {
+                        jpegContext.output.fittedGainMap = renderedDone->fittedGainMap;
                         mfWriterAccepted = jpegWriter.startUltraHdr(
                             requestId, keptMain.data, keptMain.bytes, keptMain.width, keptMain.height, keptMap.data,
                             keptMap.bytes, keptMap.width, keptMap.height, std::move(jpegContext.output));

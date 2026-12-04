@@ -12,7 +12,7 @@ SRC="$ROOT/shaders/amaze.wgsl"
 OUT="$ROOT/shaders/spv"
 mkdir -p "$OUT"
 # Order matters: src/Pipeline.cpp records the passes in this sequence.
-for PASS in amaze_gradients amaze_candidates amaze_choose amaze_cddiff amaze_weights \
+for PASS in amaze_gradients amaze_candidates amaze_choose amaze_weights \
             amaze_nyquist amaze_nyquist_vote amaze_area amaze_hvwt_seq amaze_green \
             amaze_refine amaze_diagonal amaze_pmwt_seq amaze_rbint amaze_correct \
             amaze_chroma amaze_finish; do

@@ -32,6 +32,7 @@ enum class ChromaSubsampling : std::uint8_t {
 struct JpegCaptureContext {
     // Owned destination; moves to JpegCaptureWriter, which closes it on every outcome.
     OutputFd outputFd;
+    std::optional<rawrcam::color::GainMapFitResult> fittedGainMap;
     int deviceRotationDegrees = 0;
     std::int64_t wallClockUnixMillis = 0;
     std::int16_t utcOffsetMinutes = 0;

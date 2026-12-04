@@ -76,8 +76,8 @@ struct PipelineConfig {
     // so the output is camera-linear like RCD's.
     float outputScale = 1.0f;
     float outputAlpha = 1.0f;
-    // Tiles recorded concurrently per pass; each owns ~3.9 MB of scratch. Adreno 840 (12 and 50 MP): 8-16 slots run at the same
-    // speed, 12 is about 2-3% faster than 16 and holds 15 MB less; below 6 the passes starve (4: +18%, 2: +60%).
+    // Concurrent tiles per dispatch. Each slot holds one normalized CFA plane and 13 scratch planes
+    // of 160 x 160 float32 values (about 1.37 MiB per slot).
     uint32_t tileSlots = 12;
 };
 

@@ -1,4 +1,5 @@
 #version 450
+#extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : enable
 // Rexture robustness of one companion frame, fused: motion prior (flow spread of the 3 x 3 neighbouring fine tiles),
 // bilinear flow field, photometric test on the half-resolution guide (noise-corrected difference of the base's and the
@@ -79,10 +80,15 @@ float preAt(ivec2 q, ivec2 gsz) {
     ivec2 c = ivec2(roundEven(l));
     vec3 accM = vec3(0.0), accV = vec3(0.0);
     float z = 0.0;
-    for (int dy = -1; dy <= 1; ++dy)
-        for (int dx = -1; dx <= 1; ++dx) {
-            ivec2 tq = clamp(c + ivec2(dx, dy), ivec2(0), gsz - 1);
-            float w = dq(float(tq.y) - l.y) * dq(float(tq.x) - l.x);
+    // The 3x3 warp uses three weights per axis. Keep the original row-major accumulation order.
+    ivec3 x = clamp(c.x + ivec3(-1, 0, 1), ivec3(0), ivec3(gsz.x - 1));
+    ivec3 y = clamp(c.y + ivec3(-1, 0, 1), ivec3(0), ivec3(gsz.y - 1));
+    vec3 wx = vec3(dq(float(x.x) - l.x), dq(float(x.y) - l.x), dq(float(x.z) - l.x));
+    vec3 wy = vec3(dq(float(y.x) - l.y), dq(float(y.y) - l.y), dq(float(y.z) - l.y));
+    [[unroll]] for (int j = 0; j < 3; ++j)
+        [[unroll]] for (int i = 0; i < 3; ++i) {
+            ivec2 tq = ivec2(x[i], y[j]);
+            float w = wy[j] * wx[i];
             accM += w * imageLoad(altMeanI, tq).xyz;
             accV += w * imageLoad(altVarI, tq).xyz;
             z += w;

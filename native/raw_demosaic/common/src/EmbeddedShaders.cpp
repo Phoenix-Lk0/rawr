@@ -9,11 +9,9 @@
 #include <vector>
 
 #include "amaze_import.h"
-#include "amaze_export.h"
 #include "amaze_gradients.h"
 #include "amaze_candidates.h"
 #include "amaze_choose.h"
-#include "amaze_cddiff.h"
 #include "amaze_weights.h"
 #include "amaze_nyquist.h"
 #include "amaze_nyquist_vote.h"
@@ -71,11 +69,9 @@ std::vector<uint32_t> words(const unsigned char* bytes, size_t size) {
 ::amaze::ShaderProvider embeddedAmazeShaders() {
     return [](std::string_view name) -> std::vector<uint32_t> {
         if (name == "amaze_import.comp") return words(amaze_import_spv, amaze_import_spv_size);
-        if (name == "amaze_export.comp") return words(amaze_export_spv, amaze_export_spv_size);
         if (name == "amaze_gradients.wgsl") return words(amaze_gradients_spv, amaze_gradients_spv_size);
         if (name == "amaze_candidates.wgsl") return words(amaze_candidates_spv, amaze_candidates_spv_size);
         if (name == "amaze_choose.wgsl") return words(amaze_choose_spv, amaze_choose_spv_size);
-        if (name == "amaze_cddiff.wgsl") return words(amaze_cddiff_spv, amaze_cddiff_spv_size);
         if (name == "amaze_weights.wgsl") return words(amaze_weights_spv, amaze_weights_spv_size);
         if (name == "amaze_nyquist.wgsl") return words(amaze_nyquist_spv, amaze_nyquist_spv_size);
         if (name == "amaze_nyquist_vote.wgsl") return words(amaze_nyquist_vote_spv, amaze_nyquist_vote_spv_size);

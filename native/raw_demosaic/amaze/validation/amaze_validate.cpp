@@ -263,18 +263,18 @@ int main(int argc, char** argv) {
                 ck(vkGetQueryPoolResults(c.dev, queries, 0, uint32_t(t.size()), t.size() * 8, t.data(), 8,
                                          VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT),
                    "query results");
-                std::vector<double> perPass(19, 0.0);
+                std::vector<double> perPass(17, 0.0);
                 double total = 0;
                 for (size_t i = 0; i < hookPass.size(); ++i) {
                     const double ms = double(t[i + 1] - t[i]) * double(props.limits.timestampPeriod) / 1e6;
                     perPass[hookPass[i]] += ms;
                     total += ms;
                 }
-                static const char* names[19] = {"import", "gradients", "candidates", "choose", "cddiff", "weights",
+                static const char* names[17] = {"import", "gradients", "candidates", "choose", "weights",
                                                 "nyquist", "nyquist_vote", "area", "hvwt_seq", "green", "refine",
-                                                "diagonal", "pmwt_seq", "rbint", "correct", "chroma", "finish", "export"};
-                for (int i = 0; i < 19; ++i) std::cout << "PASS " << names[i] << " " << perPass[i] << "\n";
-                std::cout << "PASS_TOTAL " << total << " batches=" << hookPass.size() / 19 << "\n";
+                                                "diagonal", "pmwt_seq", "rbint", "correct", "chroma", "finish"};
+                for (int i = 0; i < 17; ++i) std::cout << "PASS " << names[i] << " " << perPass[i] << "\n";
+                std::cout << "PASS_TOTAL " << total << " batches=" << hookPass.size() / 17 << "\n";
             }
             std::cout << "run" << run << "_ms="
                       << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()

@@ -47,6 +47,7 @@ enum class ShaderId : std::uint32_t {
     RxBlockMatchR1,
     RxBlockMatchR4,
     RxLk,
+    RxLkFine,
     RxFill,
     RxRobust,
     RxAccumulate,
@@ -65,6 +66,7 @@ enum class ShaderId : std::uint32_t {
     RxAccumulateLeanFit,
     RxFitMotion,
     RxMergedCfa,
+    RxAccumulateFitUniformBlack,
     Count
 };
 struct ImageBinding {

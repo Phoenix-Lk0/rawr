@@ -343,6 +343,9 @@ GainmapRecording recordGainmapAndReadback(RenderResources& resources, RenderComm
                                 (unsigned long long)rendered.requestId);
         }
         resources.gainmap().record(gri);
+        if (auto* fit = resources.gainMapFit())
+            fit->record(commands.command(), resources.map().view, resources.output().view, rendered.width,
+                        rendered.height, gri.params.writeHdrChromaticity, *rendered.gainMapFitParams);
         if (commands.timingPool())
             vkCmdWriteTimestamp(commands.command(), VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, commands.timingPool(), 9);
     } else if (commands.timingPool()) {
@@ -397,7 +400,10 @@ GainmapRecording recordGainmapAndReadback(RenderResources& resources, RenderComm
                              0, 0, nullptr, 0, nullptr, 1, &mapCopy);
         VkBufferImageCopy mbc{};
         mbc.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        mbc.imageExtent = {resources.outputView().gainmapWidth, resources.gainmapStorageHeight(), 1};
+        // With a fitted map the JPEG needs only the first plane. The optional
+        // second plane contains the scene chromaticity already applied on GPU.
+        const auto view = resources.outputView();
+        mbc.imageExtent = {view.gainmapWidth, resources.gainMapFit() ? view.gainmapHeight : resources.gainmapStorageHeight(), 1};
         vkCmdCopyImageToBuffer(commands.command(), resources.map().image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                resources.gainmapReadbackBuffer(), 1, &mbc);
     }
@@ -522,6 +528,8 @@ RenderedStillCompletion executeStillRender(RenderResources& resources, RenderCom
                             (unsigned long long)rendered.requestId);
         const auto tFence = std::chrono::steady_clock::now();
         resources.invalidateReadback();
+        if (auto* fit = resources.gainMapFit())
+            done.fittedGainMap = fit->result(resources.gainmapStorageHeight() != resources.outputView().gainmapHeight);
         // Setup is CPU-side only (resources, engines, recording); every
         // fence wait (intermediate chunks + final) covers the GPU
         // timestamp ranges plus scheduling and queue gaps, and the

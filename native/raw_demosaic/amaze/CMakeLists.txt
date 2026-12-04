@@ -20,14 +20,14 @@ target_compile_options(amaze PRIVATE $<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-
 target_link_libraries(amaze PUBLIC ${VULKAN_LIB})
 
 # Host validation against librtprocess (see validation/README.md). Loads the
-# committed naga SPIR-V plus the two GLSL glue passes compiled here.
+# committed naga SPIR-V plus the GLSL import pass compiled here.
 option(AMAZE_BUILD_TESTS "Build standalone Vulkan validation harness" OFF)
 if(AMAZE_BUILD_TESTS)
   find_program(GLSLC glslc REQUIRED)
   set(AMAZE_GLSL_OUT ${CMAKE_CURRENT_BINARY_DIR}/spv)
   file(MAKE_DIRECTORY ${AMAZE_GLSL_OUT})
   set(AMAZE_GLSL_SPV)
-  foreach(NAME amaze_import amaze_export)
+  foreach(NAME amaze_import)
     add_custom_command(OUTPUT ${AMAZE_GLSL_OUT}/${NAME}.spv
       COMMAND ${GLSLC} --target-env=vulkan1.1 -O -I${CMAKE_CURRENT_SOURCE_DIR}/shaders
               ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${NAME}.comp -o ${AMAZE_GLSL_OUT}/${NAME}.spv

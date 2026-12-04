@@ -56,6 +56,14 @@ struct RobustPc {
     float alpha, beta;
     std::int32_t debug;
 };
+ShaderId accumulationShader(bool debug, bool fit, const RawNormalization& normalization) {
+    if (debug) return ShaderId::RxAccumulate;
+    if (!fit) return ShaderId::RxAccumulateLean;
+    const auto& b = normalization.blackByPhase;
+    const bool uniformBlack = b[0] == b[1] && b[0] == b[2] && b[0] == b[3];
+    return uniformBlack ? ShaderId::RxAccumulateFitUniformBlack : ShaderId::RxAccumulateLeanFit;
+}
+
 struct AccPc {
     float black[4];
     float white;
@@ -320,8 +328,7 @@ namespace {
 constexpr std::uint32_t kTileSize[4] = {8, 16, 16, 16};
 constexpr std::uint32_t kRadius[4] = {4, 4, 4, 1};
 constexpr std::int32_t kMetric[4] = {1, 1, 1, 0};
-// Tiles per workgroup of rx_block_match_r1 (its TPW). Small on purpose: on Adreno 840 3 tiles (7 KB of shared memory) beat 12 (28 KB)
-// by 1.5x, the group count being what hides the shared-memory latency.
+// Matches TPW in rx_block_match_r1: 27 of 32 lanes score three sets of nine candidates.
 constexpr std::uint32_t kBmR1TilesPerGroup = 3;
 constexpr std::uint32_t kUpsampleScale[4] = {0, 4, 4, 2};
 constexpr std::int32_t kLkIterations = 6;
@@ -395,8 +402,9 @@ void RextureRecorder::recordAlignmentLevel(VkCommandBuffer c, std::uint32_t l, b
         const std::uint32_t coarseTs = kTileSize[l - 1];
         CandPc p{std::int32_t((kUpsampleScale[l] * coarseTs) / 16u), float(kUpsampleScale[l]), std::int32_t(l),
                  config_.noiseAlpha, config_.noiseBeta, debug ? 1 : 0, debug ? 0 : 1};  // the verification build keeps the reference's integer shifts
-        executor_.record(c, debug ? ShaderId::RxCandSelect : ShaderId::RxCandSelectLean, {{ib(0, ref), ib(1, mov), ib(2, coarse), ib(3, flow)}, {}}, &p,
-                         sizeof(p), tx, ty);
+        DispatchBindings inputs{{ib(0, ref), ib(1, mov), ib(2, coarse), ib(3, flow)}, {}};
+        if (!debug) inputs.images.push_back(ib(4, tiles));
+        executor_.record(c, debug ? ShaderId::RxCandSelect : ShaderId::RxCandSelectLean, inputs, &p, sizeof(p), tx, ty);
         computeWriteBarrier(c);
     }
     if (mark_ && l > 0) mark_(kLevelMark[0][l]);
@@ -422,7 +430,8 @@ void RextureRecorder::recordAlignmentLevel(VkCommandBuffer c, std::uint32_t l, b
     // The verification build keeps the reference's half steps.
     LkPc lk{std::int32_t(kTileSize[l]), fillLevel ? 2 : 3, debug ? kLkIterations : kLkIterationsFullStep, float(kRadius[l]),
             kHessianEps, debug ? 1.0f : kLkFullStep};
-    const ShaderId lkId = ShaderId::RxLk;
+    // The four-pixels-per-lane LK kernel covers a 16x16 tile at any pyramid level.
+    const ShaderId lkId = kTileSize[l] == 16u && !debug ? ShaderId::RxLkFine : ShaderId::RxLk;
     executor_.record(c, lkId, {{ib(0, ref), ib(1, mov), ib(2, flow), ib(3, tiles)}, {}}, &lk, sizeof(lk), tx, ty);
     computeWriteBarrier(c);
     if (mark_) mark_(kLevelMark[2][l]);
@@ -497,7 +506,7 @@ void RextureRecorder::recordAccumulate(VkCommandBuffer c, VkImageView rawU16, co
     p.fit = config_.detailRestore ? 1 : 0;
     ImageBinding raw{0, rawU16, VK_IMAGE_LAYOUT_GENERAL};
     const ArenaImage& ss2 = debug ? arena_.image("rx_dbg_ss2") : a;   // never touched without debug
-    executor_.record(c, debug ? ShaderId::RxAccumulate : (config_.detailRestore ? ShaderId::RxAccumulateLeanFit : ShaderId::RxAccumulateLean),
+    executor_.record(c, accumulationShader(debug, config_.detailRestore, f.normalization),
                      {{raw, ib(1, arena_.image("rx_flow_l3")), ib(2, arena_.image("rx_er")), ib(3, arena_.image("rx_base_cov")),
                        ib(4, a), ib(5, arena_.image("rx_acc_b")), ib(6, arena_.image("rx_acc_c")), ib(7, ss2),
                        raw8(rawU16), ib(9, arena_.image("rx_flow_l3")), ib(10, arena_.image("rx_er")),
@@ -513,6 +522,13 @@ void RextureRecorder::recordAccumulate(VkCommandBuffer c, VkImageView rawU16, co
 namespace rawr::raw_gpu_pipeline {
 void RextureRecorder::recordFinalize(VkCommandBuffer c, VkImageView rawU16, const MultiframeFrameParameters& f,
                                      bool debug) const {
+    recordFinalImage(c, rawU16, f, debug);
+    recordGrainPass(c);
+    recordRestoration(c, rawU16, f);
+}
+
+void RextureRecorder::recordFinalImage(VkCommandBuffer c, VkImageView rawU16, const MultiframeFrameParameters& f,
+                                       bool debug) const {
     if (!rawU16) throw std::invalid_argument("rexture recorder: null RAW16 view");
     const auto& out = arena_.image("linear_output");
     const std::int32_t w = std::int32_t(out.extent.width), h = std::int32_t(out.extent.height);
@@ -589,16 +605,20 @@ void RextureRecorder::recordFinalize(VkCommandBuffer c, VkImageView rawU16, cons
         computeWriteBarrier(c);
         if (mark_) mark_("final");
     }
-    // The detail fit's step starts from the grain pass's output, so the evening of few-frame areas stays where the fit has
-    // nothing to add (no companion support, no texture: see rx_fit.comp).
-    recordGrainPass(c);
+}
+
+void RextureRecorder::recordRestoration(VkCommandBuffer c, VkImageView rawU16, const MultiframeFrameParameters& f) const {
+    // The detail fit starts from the grain pass's output.
     if (config_.detailRestore) {
         recordFit(c, 1, rawU16, f);
         if (mark_) mark_("fit");
         recordFit(c, 2, rawU16, f);
         if (mark_) mark_("fit_add");
     }
-    if (rawU16) recordMovingRestore(c, rawU16, f);
+    if (config_.movingRestore) {
+        recordMovingRestore(c, rawU16, f);
+        if (mark_) mark_("moving");
+    }
 }
 
 // Moving-texture restore (rx_moving.comp): the base frame's fine detail back where most covering companions were rejected for
@@ -662,11 +682,15 @@ void RextureRecorder::recordFit(VkCommandBuffer c, std::int32_t op, VkImageView 
     computeWriteBarrier(c);
 }
 
-std::uint32_t RextureRecorder::finalizeMarks(std::uint32_t height, bool debug, bool detail) noexcept {
-    const std::uint32_t strip = debug ? height : std::uint32_t(std::max(16, gStripRows / 16 * 16));
+std::uint32_t RextureRecorder::finalImageMarks(std::uint32_t height, bool debug) noexcept {
+    if (debug) return 7u;  // six whole-image RCD marks and the final image
+    const std::uint32_t strip = std::uint32_t(std::max(16, gStripRows / 16 * 16));
     const std::uint32_t strips = (height + strip - 1u) / strip;
-    // flags, per strip (rcd, final), grain; the detail fit before and after the grain pass
-    return (debug ? 0u : 1u) + strips * (debug ? 1u : 2u) + 1u + (detail ? 2u : 0u);
+    return 1u + strips * 2u;  // flags, then RCD and final image for each strip
+}
+
+std::uint32_t RextureRecorder::finalizeMarks(std::uint32_t height, bool debug, bool detail, bool moving) noexcept {
+    return finalImageMarks(height, debug) + 1u + (detail ? 2u : 0u) + (moving ? 1u : 0u);
 }
 
 void RextureRecorder::setStripRowsForTesting(std::uint32_t rows) noexcept {
@@ -828,7 +852,7 @@ void RextureRecorder::recordAccumulatePair(VkCommandBuffer c, VkImageView rawSlo
     p.gain1 = gain1;
     p.fit = config_.detailRestore ? 1 : 0;
     ImageBinding raw{0, rawSlot0, VK_IMAGE_LAYOUT_GENERAL};
-    executor_.record(c, config_.detailRestore ? ShaderId::RxAccumulateLeanFit : ShaderId::RxAccumulateLean,
+    executor_.record(c, accumulationShader(false, config_.detailRestore, f.normalization),
                      {{raw, ib(1, arena_.image("rx_flow_l3")), ib(2, arena_.image("rx_er")), ib(3, arena_.image("rx_base_cov")),
                        ib(4, a), ib(5, arena_.image("rx_acc_b")), ib(6, arena_.image("rx_acc_c")), ib(7, a), raw8(rawSlot1),
                        ib(9, arena_.image("rx_flow_l3_b")), ib(10, arena_.image("rx_er_b")),

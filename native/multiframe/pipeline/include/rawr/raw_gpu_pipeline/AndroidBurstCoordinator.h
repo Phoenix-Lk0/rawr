@@ -18,6 +18,11 @@ namespace rawr::raw_gpu_pipeline {
 // HdrPlusFrequency: HDR+ per-frequency Wiener merge (upstream "Higher quality"). Rexture: kernel-regression Bayer merge
 // (module merge_rexture). Both write Bayer values into the RGBA16F output at 1x.
 enum class MergeAlgorithm : std::uint32_t { HdrPlusFrequency = 2, Rexture = 4 };
+
+inline constexpr bool rexturePrefetchEnabled(std::uint32_t width, std::uint32_t height) {
+    return std::uint64_t(width) * height >= 12'000'000u;
+}
+
 struct BurstFrame {
     rawr::zsl_ring::GpuRawImageView raw{};
     MultiframeFrameParameters parameters{};
@@ -97,10 +102,9 @@ class AndroidBurstCoordinator final {
     using Submit = std::function<void(const VkSubmitInfo&, VkFence)>;
     using StageSink = std::function<void(Stage, VkDeviceSize, VkDeviceSize)>;
     using FrameConsumed = std::function<void(std::uint32_t)>;
-    // Makes frames[i].raw usable (idempotent): run() calls it right before a
-    // frame's first use, so a single-pass merge holds only the reference and
-    // the companion in flight (FrameConsumed then frees it). Multi-pass merges
-    // load every frame first. Unset: frames are resident.
+    // Makes frames[i].raw usable (idempotent). Rexture may load one companion on
+    // a worker while the merge thread consumes an earlier one. Loads are serial.
+    // Leave unset when all frames are already resident.
     using FrameLoad = std::function<void(std::uint32_t)>;
     // Debug/verification hook for the Rexture merge: called after each stage group has finished on the GPU (the
     // arena's images then hold that stage's results). Unset in production.
@@ -136,8 +140,9 @@ class AndroidBurstCoordinator final {
     std::uint32_t nextAlgorithmId() const noexcept { return static_cast<std::uint32_t>(lastAlgorithm_); }
     void warmAll(VkPhysicalDevice physical, VkDevice device, std::uint32_t queueFamily, std::uint32_t width,
                  std::uint32_t height);
+    // A live preview shares the GPU. Yield between the Rexture final image, grain and restoration passes.
     BurstRunResult run(const std::vector<BurstFrame>& frames, std::uint32_t referenceIndex,
-                       FrameConsumed frameConsumed = {}, FrameLoad frameLoad = {});
+                       FrameConsumed frameConsumed = {}, FrameLoad frameLoad = {}, bool livePreview = false);
     // One-shot wait inserted on the next submitted chunk (cross-queue memory
     // edge, e.g. prior-queue writes to borrowed inputs). The coordinator does
     // not own the semaphore; the caller signals it before run() and destroys
@@ -200,7 +205,7 @@ class AndroidBurstCoordinator final {
     bool rextureMovingRestore_ = true;
     bool arenaRextureDetail_ = false;
     BurstRunResult runRexture(const std::vector<BurstFrame>& frames, std::uint32_t referenceIndex,
-                              const FrameConsumed& frameConsumed, const FrameLoad& frameLoad);
+                              const FrameConsumed& frameConsumed, const FrameLoad& frameLoad, bool livePreview);
     BurstRunResult runHdrPlusFrequency(const std::vector<BurstFrame>& frames, std::uint32_t referenceIndex,
                                        const FrameConsumed& frameConsumed, const FrameLoad& frameLoad);
 #ifdef RAWR_HDRB  // Rawr 17U fork: HDR+ Bracketed (Steve's v26), in AndroidBurstCoordinatorBracket.cpp

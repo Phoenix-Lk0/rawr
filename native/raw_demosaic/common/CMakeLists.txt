@@ -21,11 +21,11 @@ endmacro()
 # under amaze/shaders/spv (regenerate with amaze/tools/build_spv.sh).
 set(AMAZE_SH ${DM}/amaze/shaders)
 set(DM_EMBED_BINARY ${CMAKE_CURRENT_LIST_DIR}/../../vk_common/cmake/EmbedBinary.cmake)
-foreach(NAME amaze_import amaze_export)
+foreach(NAME amaze_import)
   dm_embed(${NAME} ${AMAZE_SH}/${NAME}.comp FLAGS --target-env=vulkan1.1 -O -I${AMAZE_SH}
     DEPENDS ${AMAZE_SH}/amaze_tile.glsl)
 endforeach()
-foreach(NAME amaze_gradients amaze_candidates amaze_choose amaze_cddiff amaze_weights amaze_nyquist
+foreach(NAME amaze_gradients amaze_candidates amaze_choose amaze_weights amaze_nyquist
              amaze_nyquist_vote amaze_area amaze_hvwt_seq amaze_green amaze_refine amaze_diagonal amaze_pmwt_seq
              amaze_rbint amaze_correct amaze_chroma amaze_finish)
   add_custom_command(OUTPUT ${DM_GEN}/${NAME}.h

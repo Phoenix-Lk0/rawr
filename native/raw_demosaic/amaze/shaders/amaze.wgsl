@@ -11,10 +11,10 @@
 // Compiled offline to SPIR-V by tools/build_spv.sh (naga). Edit this file, then
 // regenerate shaders/spv/*.spv; the app embeds the committed SPIR-V.
 // The first section is the shared tile ABI (Params, bindings, CFA sampling).
-// Per-tile ABI shared with amaze_import.comp / amaze_export.comp and src/Pipeline.cpp
+// Per-tile ABI shared with amaze_import.comp and src/Pipeline.cpp
 // (TileParams). In rawr `source` always holds f32 bits of the black-subtracted,
 // white-normalized CFA (_pad0 = 1); wb_* are applied here and removed on export.
-// _pad1 = output scale, _pad2 = output alpha, _pad4 = BayerPattern (GLSL passes only).
+// _pad1 and _pad2 hold output scale and alpha. _pad3 and _pad5 hold the full image width and height.
 struct Params {
   src_origin_x:u32, src_origin_y:u32, src_width:u32, src_height:u32,
   output_origin_x:u32, output_origin_y:u32, output_width:u32, output_height:u32,
@@ -24,18 +24,17 @@ struct Params {
   color_00:f32, color_01:f32, color_02:f32, color_10:f32,
   color_11:f32, color_12:f32, color_20:f32, color_21:f32,
   color_22:f32, _pad0:f32, _pad1:f32, _pad2:f32,
-  highlight_reconstruction:f32, _pad3:f32, _pad4:f32, _pad5:f32, // _pad3: calibrated display white
+  highlight_reconstruction:f32, _pad3:f32, _pad4:f32, _pad5:f32, // _pad4: BayerPattern for import
 };
 // Every dispatch covers one batch of tiles: workgroup_id.z selects the tile.
 // `params` holds the batch's tiles (bound at the batch offset); each tile owns
-// a fixed slot of the source, output and scratch buffers.
+// a fixed slot of the source and scratch buffers.
 @group(0) @binding(0) var<storage,read> source: array<u32>;
 @group(0) @binding(1) var<storage,read> params: array<Params>;
-@group(0) @binding(2) var<storage,read_write> output: array<vec4<f32>>;
+@group(0) @binding(6) var output: texture_storage_2d<rgba16float,write>;
 @group(0) @binding(3) var<storage,read_write> scratch: array<f32>;
 // Slot sizes: librtprocess tiles are at most 160x160 with 128x128 output.
 const SRC_PIX:u32=25600u;
-const OUT_PIX:u32=16384u;
 // Scalar scratch channels, SRC_PIX floats each (librtprocess array in brackets).
 const C_GV:u32=0u;     // vertical gradient [dirwts0]
 const C_GH:u32=1u;     // horizontal gradient [dirwts1]
@@ -44,20 +43,20 @@ const C_CFA:u32=3u;    // normalized, white-balanced CFA [cfa]
 const C_CD:u32=4u;     // 4: hcd 5: vcd 6: hcdalt 7: vcdalt candidates
 const C_DIFF:u32=8u;   // 8: dgintv 9: dginth
 const C_HVCD:u32=10u;  // 10: hcd 11: vcd 12: cddiffsq
-const C_HVWT0:u32=13u; // first hvwt estimate
-const C_NYQ:u32=14u;   // nyquist test
-const C_NYQ2:u32=15u;  // nyquist2 flags
-const C_HVWT1:u32=16u; // area-corrected hvwt
-const C_G:u32=17u;     // 17: green 18: hvwt 19: Dgrbh2 20: Dgrbv2
-const C_GREF:u32=21u;  // Nyquist-refined green
-const C_PM:u32=22u;    // 22: rbm 23: rbp 24: pmwt
-const C_RB:u32=25u;    // 25: rbint 26: pmwt (refined)
-const C_GC:u32=27u;    // 27: corrected green 28: Dgrb
-const C_HVWT:u32=29u;  // refined hvwt
-const C_VCD:u32=30u;   // vcd chain, then refined pmwt
-const C_HCD:u32=31u;   // hcd chain
-const C_DGRB:u32=32u;  // 32: Dgrb[0] 33: Dgrb[1]
-const CHANNELS:u32=34u;
+// Reuse only after the last reading dispatch and its compute barrier.
+const C_HVWT0:u32=5u;  // weights -> area, after the choice of candidates
+const C_NYQ:u32=4u;    // nyquist -> vote
+const C_NYQ2:u32=12u;  // vote -> refine, after nyquist consumed cddiffsq
+const C_HVWT1:u32=6u;  // area -> hvwt_seq
+const C_HVWT:u32=8u;   // hvwt_seq -> green
+const C_G:u32=4u;      // green, hvwt, two curvature planes; hvwt lives through finish
+const C_GREF:u32=9u;   // refine -> correct
+const C_PM:u32=10u;    // three diagonal values, after refine consumed H/V differences
+const C_PMWT:u32=4u;    // pmwt_seq -> rbint, after refine consumed green
+const C_RB:u32=6u;     // two rbint values, after refine consumed curvature
+const C_GC:u32=10u;    // corrected green and difference, after rbint consumed diagonals
+const C_DGRB:u32=6u;   // two chroma planes, after correct consumed rbint
+const CHANNELS:u32=13u;
 var<private> p:Params;
 var<private> slot:u32;
 fn begin_tile(z:u32){ p=params[z]; slot=z; }
@@ -85,7 +84,6 @@ fn normalized_sample(x:i32,y:i32)->f32 {
   let black=select(p.black_g0,p.black_g1,((p.src_origin_y+yy)&1u)==1u);
   return max(0.0,(v-black)/max(1.0,p.white-black)*p.wb_g);
 }
-fn out_index(x:u32,y:u32)->u32{return slot*OUT_PIX+y*p.output_width+x;}
 
 const AE:f32=0.00001;
 const AE2:f32=0.0000000001;
@@ -184,7 +182,7 @@ fn amaze_choose(@builtin(global_invocation_id) id:vec3<u32>,@builtin(workgroup_i
         if(x+2<w-4){nf=next.x;na=next.y;}
         r=achoice(cur.x,cur.y,pf,pa,nf,na,x,y,left,right);
       }
-      ss(x,y,C_HCD,r);prev=r;back=cur;cur=next;left=right;
+      ss(x,y,C_HVCD,r);prev=r;back=cur;cur=next;left=right;
     }
   }else if(t<2*(h+w)){
     let x=(t-2*h)>>1u;let y0=(t-2*h)&1;var prev=0.0;
@@ -198,16 +196,9 @@ fn amaze_choose(@builtin(global_invocation_id) id:vec3<u32>,@builtin(workgroup_i
         if(y+2<h-4){nf=next.x;na=next.y;}
         r=achoice(cur.x,cur.y,pf,pa,nf,na,x,y,up,down);
       }
-      ss(x,y,C_VCD,r);prev=r;back=cur;cur=next;up=down;
+      ss(x,y,C_HVCD+1u,r);prev=r;back=cur;cur=next;up=down;
     }
   }
-}
-@compute @workgroup_size(16,16)
-fn amaze_cddiff(@builtin(global_invocation_id) id:vec3<u32>,@builtin(workgroup_id) wg:vec3<u32>){
-  begin_tile(wg.z);
-  if(id.x>=p.src_width||id.y>=p.src_height){return;}
-  let x=i32(id.x);let y=i32(id.y);let hh=sg(x,y,C_HCD);let vv=sg(x,y,C_VCD);
-  ss(x,y,C_HVCD,hh);ss(x,y,C_HVCD+1u,vv);ss(x,y,C_HVCD+2u,asq(vv-hh));
 }
 // Explicit taps, same summation order as the loop form: a dynamically indexed
 // local array spills to memory on Adreno (measured 6x slower pass).
@@ -232,6 +223,7 @@ fn amaze_weights(@builtin(global_invocation_id) id:vec3<u32>,@builtin(workgroup_
   let a=hvar/(vvar+hvar);let b=hd/(vd+hd);
   let weight=select(b,a,(0.5-a)*(0.5-b)>0.0&&abs(0.5-b)<abs(0.5-a));
   ss(x,y,C_HVWT0,weight);
+  ss(x,y,C_HVCD+2u,asq(sg(x,y,C_HVCD+1u)-sg(x,y,C_HVCD)));
 }
 fn quinc(x:i32,y:i32,ch:u32,w:vec4<f32>)->f32{
   var sum=w.x*sg(x,y,ch);
@@ -446,7 +438,7 @@ fn amaze_pmwt_seq(@builtin(local_invocation_index) li:u32,@builtin(workgroup_id)
         let alt=0.25*(arow[up][x-1]+arow[up][x+1]+ain_row[down][x-1]+ain_row[down][x+1]);
         v=arefine(v,alt);
       }
-      ss(x,y,C_VCD,v);arow[cur][x]=v;
+      ss(x,y,C_PMWT,v);arow[cur][x]=v;
     }
     workgroupBarrier();
     // Row y is consumed; its slot takes row y+2 for the next iteration.
@@ -459,7 +451,7 @@ fn amaze_rbint(@builtin(global_invocation_id) id:vec3<u32>,@builtin(workgroup_id
   begin_tile(wg.z);
   if(id.x>=p.src_width||id.y>=p.src_height){return;}
   let x=i32(id.x);let y=i32(id.y);
-  let w=sg(x,y,C_VCD);
+  let w=sg(x,y,C_PMWT);
   ss(x,y,C_RB,0.5*(ac(x,y)+mix(sg(x,y,C_PM),sg(x,y,C_PM+1u),w)));ss(x,y,C_RB+1u,w);
 }
 // correct reads rbint and the CFA within +-2: stage both 20x20 windows.
@@ -513,16 +505,43 @@ fn amaze_chroma(@builtin(global_invocation_id) id:vec3<u32>,@builtin(workgroup_i
   }ss(x,y,C_DGRB,result.x);ss(x,y,C_DGRB+1u,result.y);
 }
 fn adgrb(x:i32,y:i32)->vec2<f32>{return vec2<f32>(sg(x,y,C_DGRB),sg(x,y,C_DGRB+1u));}
+// librtprocess's 3x3 border reconstruction in camera-linear space.
+fn border_rgb(pos: vec2<i32>, size: vec2<i32>) -> vec3<f32> {
+  let origin=vec2<i32>(i32(p.src_origin_x),i32(p.src_origin_y));
+  let end=min(size, origin+vec2<i32>(i32(p.src_width),i32(p.src_height)));
+  var sum=vec3<f32>(0.0); var count=vec3<f32>(0.0);
+  for(var dy = -1; dy <= 1; dy++){
+    for(var dx = -1; dx <= 1; dx++){
+      let q=pos+vec2<i32>(dx,dy);
+      if(any(q<origin)||any(q>=end)){continue;}
+      let local=q-origin;
+      let c=cfa_global(u32(local.x),u32(local.y));
+      sum[c]+=max(0.0,raw(local.x,local.y));count[c]+=1.0;
+    }
+  }
+  var rgb=sum/max(count,vec3<f32>(1.0));
+  let local=pos-origin;
+  rgb[cfa_global(u32(local.x),u32(local.y))]=max(0.0,raw(local.x,local.y));
+  return rgb;
+}
 @compute @workgroup_size(16,16)
 fn amaze_finish(@builtin(global_invocation_id) id:vec3<u32>,@builtin(workgroup_id) wg:vec3<u32>){
   begin_tile(wg.z);
   if(id.x>=p.output_width||id.y>=p.output_height){return;}
-  let x=i32(id.x+p.output_origin_x-p.src_origin_x);let y=i32(id.y+p.output_origin_y-p.src_origin_y);let g=sg(x,y,C_GC);
-  var diff=adgrb(x,y);
-  if(acol(x,y)==1u){
-    let n=sg(x,y-1,C_G+1u);let s=sg(x,y+1,C_G+1u);let w=1.0-sg(x-1,y,C_G+1u);let e=1.0-sg(x+1,y,C_G+1u);
-    diff=(n*adgrb(x,y-1)+s*adgrb(x,y+1)+w*adgrb(x-1,y)+e*adgrb(x+1,y))/max(AE,n+s+w+e);
+  let pos=vec2<i32>(i32(id.x+p.output_origin_x),i32(id.y+p.output_origin_y));
+  let size=vec2<i32>(i32(p._pad3),i32(p._pad5));
+  var exported:vec3<f32>;
+  if(any(pos<vec2<i32>(8))||any(pos>=size-vec2<i32>(8))){
+    exported=border_rgb(pos,size);
+  }else{
+    let x=i32(id.x+p.output_origin_x-p.src_origin_x);let y=i32(id.y+p.output_origin_y-p.src_origin_y);let g=sg(x,y,C_GC);
+    var diff=adgrb(x,y);
+    if(acol(x,y)==1u){
+      let n=sg(x,y-1,C_G+1u);let s=sg(x,y+1,C_G+1u);let w=1.0-sg(x-1,y,C_G+1u);let e=1.0-sg(x+1,y,C_G+1u);
+      diff=(n*adgrb(x,y-1)+s*adgrb(x,y+1)+w*adgrb(x-1,y)+e*adgrb(x+1,y))/max(AE,n+s+w+e);
+    }
+    // librtprocess clamps every reconstructed channel at zero (max(0, 65535 * v)).
+    exported=max(vec3<f32>(g-diff.x,g,g-diff.y),vec3<f32>(0.0))/vec3<f32>(p.wb_r,p.wb_g,p.wb_b);
   }
-  // librtprocess clamps every reconstructed channel at zero (max(0, 65535 * v)).
-  output[out_index(id.x,id.y)]=vec4<f32>(max(vec3<f32>(g-diff.x,g,g-diff.y),vec3<f32>(0.0)),1.0);
+  textureStore(output,pos,vec4<f32>(exported*p._pad1,p._pad2));
 }

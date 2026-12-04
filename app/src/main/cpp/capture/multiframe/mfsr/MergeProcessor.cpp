@@ -91,7 +91,8 @@ rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
         },
         burst.loadFrame ? rawr::raw_gpu_pipeline::AndroidBurstCoordinator::FrameLoad(
                               [&burst](std::uint32_t index) { burst.loadFrame(index); })
-                        : rawr::raw_gpu_pipeline::AndroidBurstCoordinator::FrameLoad{});
+                        : rawr::raw_gpu_pipeline::AndroidBurstCoordinator::FrameLoad{},
+        burst.snapshot != nullptr);
 
     return result;
 }

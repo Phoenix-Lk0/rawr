@@ -33,27 +33,26 @@ constexpr int kMargin = 16;
 constexpr int kStep = kTile - 2 * kMargin;
 constexpr uint32_t kLocal = 16;   // @workgroup_size(16,16) everywhere
 // Per-tile slot sizes and scalar scratch channels; must match amaze.wgsl
-// (SRC_PIX, OUT_PIX, CHANNELS) and amaze_tile.glsl.
+// (SRC_PIX, CHANNELS) and amaze_tile.glsl.
 constexpr VkDeviceSize kSrcPix = VkDeviceSize(kTile) * kTile;
-constexpr VkDeviceSize kOutPix = VkDeviceSize(kStep) * kStep;
-constexpr VkDeviceSize kChannels = 34;
+constexpr VkDeviceSize kChannels = 13;
 
-// Recorded in this order; must match tools/build_spv.sh. Import first, export last.
-constexpr std::array<const char*, 19> kPasses = {
-    "amaze_import",   "amaze_gradients", "amaze_candidates", "amaze_choose",       "amaze_cddiff",
+// Recorded in this order; must match tools/build_spv.sh. Import first, reconstruct and export in finish.
+constexpr std::array<const char*, 17> kPasses = {
+    "amaze_import",   "amaze_gradients", "amaze_candidates", "amaze_choose",
     "amaze_weights",  "amaze_nyquist",   "amaze_nyquist_vote", "amaze_area",       "amaze_hvwt_seq",
     "amaze_green",    "amaze_refine",    "amaze_diagonal",   "amaze_pmwt_seq",     "amaze_rbint",
-    "amaze_correct",  "amaze_chroma",    "amaze_finish",     "amaze_export"};
+    "amaze_correct",  "amaze_chroma",    "amaze_finish"};
 // Serial-chain passes: choose runs one invocation per (row|column, parity) in
 // workgroups of 64; the row-sequential refinements run as one workgroup per tile.
 // Every pass is one dispatch per tile batch, with workgroup z selecting the tile.
-constexpr size_t kChoosePass = 3, kHvwtPass = 9, kPmwtPass = 13;
+constexpr size_t kChoosePass = 3, kHvwtPass = 8, kPmwtPass = 12;
 constexpr uint32_t kChooseLocal = 64;
 static_assert(kTile <= 256, "row-sequential passes use one lane per tile column");
-// GLSL passes use "main"; naga keeps the WGSL entry point name.
-bool isGlsl(size_t pass) { return pass == 0 || pass + 1 == kPasses.size(); }
-// amaze_finish and amaze_export cover the tile's output region, the rest its source.
-bool coversOutput(size_t pass) { return pass + 2 >= kPasses.size(); }
+// The GLSL import pass uses "main"; naga keeps the WGSL entry point name.
+bool isGlsl(size_t pass) { return pass == 0; }
+// Only finish covers the output region of the tile.
+bool coversOutput(size_t pass) { return pass + 1 == kPasses.size(); }
 
 // Mirrors amaze.wgsl Params / amaze_tile.glsl TileParams.
 struct TileParams {
@@ -133,7 +132,7 @@ struct AmazePipeline::Impl {
     VkSampler packedSampler = VK_NULL_HANDLE;
 
     // Slot-strided tile buffers shared by one batch (the bulk of the footprint).
-    OwnedBuffer source, result, scratch;
+    OwnedBuffer source, scratch;
     VkDescriptorSet set = VK_NULL_HANDLE;
     OwnedBuffer params;
     void* paramsMapped = nullptr;
@@ -254,14 +253,13 @@ struct AmazePipeline::Impl {
             dummyNormalized = makeBuffer(16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
         // One layout for every pass; each module declares the subset it uses.
-        std::array<VkDescriptorSetLayoutBinding, 7> b{};
+        std::array<VkDescriptorSetLayoutBinding, 6> b{};
         b[0] = {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};          // source
         b[1] = {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};  // batch params
-        b[2] = {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};          // tile results
-        b[3] = {3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};          // scratch
-        b[4] = {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};  // packed CFA
-        b[5] = {6, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};           // output
-        b[6] = {7, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};          // float CFA
+        b[2] = {3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};          // scratch
+        b[3] = {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};  // packed CFA
+        b[4] = {6, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};           // output
+        b[5] = {7, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};          // float CFA
         VkDescriptorSetLayoutCreateInfo sl{};
         sl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         sl.bindingCount = uint32_t(b.size());
@@ -273,7 +271,7 @@ struct AmazePipeline::Impl {
         pl.pSetLayouts = &setLayout;
         check(vkCreatePipelineLayout(ctx.device, &pl, ctx.allocator, &pipelineLayout), "AMaZE pipeline layout failed");
 
-        std::array<VkDescriptorPoolSize, 4> ps{{{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4},
+        std::array<VkDescriptorPoolSize, 4> ps{{{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3},
                                                 {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1},
                                                 {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1},
                                                 {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1}}};
@@ -318,13 +316,11 @@ struct AmazePipeline::Impl {
         if (source.buffer) return;
         const VkDeviceSize n = batchTiles;
         source = makeBuffer(n * kSrcPix * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        result = makeBuffer(n * kOutPix * 16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         scratch = makeBuffer(n * kChannels * kSrcPix * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                              VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     }
     void releaseScratch() noexcept {
         destroy(scratch);
-        destroy(result);
         destroy(source);
     }
 
@@ -366,7 +362,7 @@ struct AmazePipeline::Impl {
             p.inputMode = inputMode;
             p.inputWidth = float(cfg.width);
             p.pattern = float(static_cast<uint32_t>(cfg.pattern));
-            p.reserved = float(cfg.height);  // amaze_export: the image border
+            p.reserved = float(cfg.height);  // finish: the image border
             const VkDeviceSize offset = (i / batchTiles) * batchParamStride + (i % batchTiles) * sizeof(TileParams);
             std::memcpy(static_cast<char*>(paramsMapped) + offset, &p, sizeof(p));
         }
@@ -377,7 +373,6 @@ struct AmazePipeline::Impl {
                    const LinearRgbImage& out) {
         VkDescriptorBufferInfo src{source.buffer, 0, VK_WHOLE_SIZE};
         VkDescriptorBufferInfo prm{params.buffer, 0, sizeof(TileParams) * batchTiles};
-        VkDescriptorBufferInfo res{result.buffer, 0, VK_WHOLE_SIZE};
         VkDescriptorBufferInfo scr{scratch.buffer, 0, VK_WHOLE_SIZE};
         VkDescriptorImageInfo packed{packedSampler, packedView ? packedView : dummyPacked.view,
                                      packedView ? packedLayout : VK_IMAGE_LAYOUT_GENERAL};
@@ -385,8 +380,8 @@ struct AmazePipeline::Impl {
                                    floatInput.buffer ? floatInput.offset : 0,
                                    floatInput.buffer ? floatInput.range : VK_WHOLE_SIZE};
         VkDescriptorImageInfo target{VK_NULL_HANDLE, out.view, VK_IMAGE_LAYOUT_GENERAL};
-        std::array<VkWriteDescriptorSet, 7> w{};
-        const std::array<uint32_t, 7> bindings{0, 1, 2, 3, 5, 6, 7};
+        std::array<VkWriteDescriptorSet, 6> w{};
+        const std::array<uint32_t, 6> bindings{0, 1, 3, 5, 6, 7};
         for (uint32_t i = 0; i < w.size(); ++i) {
             w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             w[i].dstSet = set;
@@ -397,13 +392,12 @@ struct AmazePipeline::Impl {
         w[0].pBufferInfo = &src;
         w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
         w[1].pBufferInfo = &prm;
-        w[2].pBufferInfo = &res;
-        w[3].pBufferInfo = &scr;
-        w[4].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        w[4].pImageInfo = &packed;
-        w[5].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-        w[5].pImageInfo = &target;
-        w[6].pBufferInfo = &cfa;
+        w[2].pBufferInfo = &scr;
+        w[3].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        w[3].pImageInfo = &packed;
+        w[4].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+        w[4].pImageInfo = &target;
+        w[5].pBufferInfo = &cfa;
         vkUpdateDescriptorSets(ctx.device, uint32_t(w.size()), w.data(), 0, nullptr);
     }
 

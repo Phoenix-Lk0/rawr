@@ -105,6 +105,7 @@ rawrcam_module(develop
     develop/demosaic/DualStillProcessor.cpp
     develop/render/StillImageRenderer.cpp
     develop/render/RenderResources.cpp
+    develop/render/GainMapFitStage.cpp
     develop/render/DcpRenderStage.cpp
     develop/render/RenderCommandSession.cpp
     develop/render/StillRenderSequence.cpp

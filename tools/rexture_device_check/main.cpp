@@ -41,6 +41,7 @@ std::mutex& queueMutex() {
 }
 
 struct Commands {
+    std::mutex commandMutex;
     VkDevice device{};
     VkCommandPool pool{};
     VkCommandBuffer command{};
@@ -63,6 +64,8 @@ struct Commands {
         if (pool) vkDestroyCommandPool(device, pool, nullptr);
     }
     template <typename F> void submit(VkQueue queue, F&& record) {
+        // Lazy frame uploads and stage readbacks share this command buffer and fence.
+        std::lock_guard<std::mutex> commandLock(commandMutex);
         vktest::ck(vkResetCommandBuffer(command, 0), "reset command");
         VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
