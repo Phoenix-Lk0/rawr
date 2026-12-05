@@ -104,7 +104,7 @@ class MultiLensActivity : Activity() {
 
     /** The controls' state: -1 = auto. Same values for the three lenses. */
     private class Exposure(var isoIndex: Int = -1, var shutterIndex: Int = -1, var ev: Double = 0.0, var wbIndex: Int = 0,
-                           var lowIso: Boolean = true)
+                           var lowIso: Boolean = true, var sensorModeTest: Boolean = false)
     private val exposure = Exposure()
     private val chips = mutableMapOf<String, TextView>()
     private var openControl: String? = null
@@ -400,16 +400,27 @@ class MultiLensActivity : Activity() {
             cells[key] = cell
             row.addView(cell, LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
         }
-        // Auto exposure of the photo: LOW ISO (the 1x's metering at the lowest ISO a handheld time allows, as the main
-        // camera exposes) or PHONE (the phone's own program, which shortens the time and raises the ISO).
+        // Auto exposure of the photo: LOW ISO (each lens's metering at the lowest ISO a handheld time allows, as the
+        // main camera exposes; one frame per lens, one after the other) or PHONE (the phone's own program, which
+        // shortens the time and raises the ISO; the three lenses on the same frame).
+        // TEST: DSG/DCG = LOW ISO plus the sensor-mode key of the 0.6x DSG and 1x DCG lens profiles on that lens's frame.
         val ae = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = panel()
             setOnClickListener {
-                exposure.lowIso = !exposure.lowIso
+                val e = exposure
+                when {
+                    e.lowIso && !e.sensorModeTest -> e.sensorModeTest = true
+                    e.lowIso -> { e.lowIso = false; e.sensorModeTest = false }
+                    else -> e.lowIso = true
+                }
                 showControls()
-                message(if (exposure.lowIso) "Auto exposure: low ISO, metered on the 1x" else "Auto exposure: the phone's own")
+                message(when {
+                    e.sensorModeTest -> "Test: low ISO with the DSG (0.6x) and DCG (1x) sensor modes requested"
+                    e.lowIso -> "Auto exposure: low ISO, one frame per lens"
+                    else -> "Auto exposure: the phone's own, one frame for all"
+                })
             }
         }
         ae.addView(TextView(this).apply {
@@ -475,7 +486,7 @@ class MultiLensActivity : Activity() {
         val manual = e.isoIndex >= 0 || e.shutterIndex >= 0
         chips["EV"]?.text = if (manual) "\u2013" else "%+.1f".format(Locale.US, e.ev)
         chips["WB"]?.text = WB_MODES[e.wbIndex].first
-        chips["AE"]?.text = if (manual) "\u2013" else if (e.lowIso) "LOW ISO" else "PHONE"
+        chips["AE"]?.text = if (manual) "\u2013" else if (e.sensorModeTest) "DSG/DCG" else if (e.lowIso) "LOW ISO" else "PHONE"
         cells.forEach { (key, cell) -> cell.background = panel(selected = key == openControl) }
     }
 
@@ -896,23 +907,46 @@ class MultiLensActivity : Activity() {
         message("Taking ${chosen.size} DNG...")
         chosen.forEach { it.pending?.close(); it.pending = null }
         try {
-            val request = newBuilder(device, CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
-                lenses.forEach { lens -> lens.preview?.let { addTarget(it) } }
-                chosen.forEach { lens -> lens.rawReader?.let { addTarget(it.surface) } }
-                fill(this)
-                lowIsoExposure(this)
-            }.build()
             val rotation = deviceRotationDegrees
-            s.capture(request, object : CameraCaptureSession.CaptureCallback() {
+            val results = java.util.concurrent.ConcurrentHashMap<String, TotalCaptureResult>()
+            val callback = object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureCompleted(s2: CameraCaptureSession, r: CaptureRequest, result: TotalCaptureResult) {
-                    waitForImages(chosen, result, rotation, System.nanoTime())
+                    // One request for all the lenses (tag null), or one per lens (its id as the tag).
+                    val id = r.tag as? String
+                    if (id == null) chosen.forEach { results[it.id] = result } else results[id] = result
+                    if (results.size == chosen.size) waitForImages(chosen, results, rotation, System.nanoTime())
                 }
                 override fun onCaptureFailed(s2: CameraCaptureSession, r: CaptureRequest,
                                              failure: android.hardware.camera2.CaptureFailure) {
                     shooting = false
                     message("Capture failed (${failure.reason})")
                 }
-            }, h)
+            }
+            val e = exposure
+            val perLensShots = e.lowIso && e.isoIndex < 0 && e.shutterIndex < 0 &&
+                !perLens(CaptureRequest.SENSOR_SENSITIVITY) && chosen.all { it.autoIso > 0 && it.autoExposureNs > 0L }
+            if (perLensShots) {
+                // LOW ISO: the 17 Ultra takes one exposure per request for the three lenses, and one exposure for all
+                // left the 0.6x and the 3.2x 3 EV under (7-8x gain when developed, very noisy). So one request per
+                // lens on consecutive frames, each with that lens's own exposure and only that lens's RAW.
+                val requests = chosen.map { lens ->
+                    newBuilder(device, CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+                        lenses.forEach { l -> l.preview?.let { addTarget(it) } }
+                        lens.rawReader?.let { addTarget(it.surface) }
+                        fill(this)
+                        lowIsoExposure(this, lens)
+                        setTag(lens.id)
+                    }.build()
+                }
+                s.captureBurst(requests, callback, h)
+            } else {
+                val request = newBuilder(device, CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+                    lenses.forEach { lens -> lens.preview?.let { addTarget(it) } }
+                    chosen.forEach { lens -> lens.rawReader?.let { addTarget(it.surface) } }
+                    fill(this)
+                }.build()
+                s.capture(request, callback, h)
+            }
         } catch (e: Exception) {
             shooting = false
             Log.w(TAG, "shoot", e)
@@ -922,31 +956,37 @@ class MultiLensActivity : Activity() {
 
     /**
      * Auto exposure, LOW ISO: the phone's program picks short times and a high ISO (1/100 s ISO 300 indoors, where the
-     * main camera took 1/27 s ISO 67). The photo takes the 1x's metered exposure instead, moved to the lowest ISO a
-     * handheld time (1/30 s) allows. The 17 Ultra takes one exposure for the three lenses, so a lens that meters
-     * darker than the 1x (smaller aperture) is brought up when its JPEG is developed (the Renderer meters each DNG).
+     * main camera took 1/27 s ISO 67). The request takes [lens]'s own metered exposure instead, moved to the lowest
+     * ISO a handheld time allows (1/30 s; 1/50 s on the tele).
      */
-    private fun lowIsoExposure(builder: CaptureRequest.Builder) {
-        val e = exposure
-        if (!e.lowIso || e.isoIndex >= 0 || e.shutterIndex >= 0 || perLens(CaptureRequest.SENSOR_SENSITIVITY)) return
-        val lead = lenses.firstOrNull { it.id == LEAD } ?: return
-        if (lead.autoIso <= 0 || lead.autoExposureNs <= 0L) return
-        val isoRange = lead.characteristics?.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) ?: return
-        val product = lead.autoIso.toDouble() * lead.autoExposureNs
-        val time = (product / isoRange.lower).toLong().coerceIn(100_000L, HANDHELD_NS)
+    private fun lowIsoExposure(builder: CaptureRequest.Builder, lens: Lens) {
+        val isoRange = lens.characteristics?.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) ?: return
+        val product = lens.autoIso.toDouble() * lens.autoExposureNs
+        val longest = if (lens.id == TELE) HANDHELD_TELE_NS else HANDHELD_NS
+        val time = (product / isoRange.lower).toLong().coerceIn(100_000L, longest)
         val iso = (product / time).roundToInt().coerceIn(isoRange.lower, isoRange.upper)
         builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
         builder.set(CaptureRequest.SENSOR_SENSITIVITY, iso)
         builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, time)
         builder.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(time, 33_333_333L))
-        Log.i(TAG, "MULTI_LOW_ISO lead=${lead.autoIso}/${lead.autoExposureNs} used=$iso/$time")
+        var mode = "-"
+        if (exposure.sensorModeTest) SENSOR_MODES[lens.id]?.let { value ->
+            // Test only: the lens profiles' key, here on the logical camera's request. It may be refused or ignored.
+            mode = try {
+                builder.set(CaptureRequest.Key(SENSOR_MODE_KEY, IntArray::class.java), intArrayOf(value))
+                "$value"
+            } catch (e: Exception) {
+                "refused(${e.javaClass.simpleName})"
+            }
+        }
+        Log.i(TAG, "MULTI_LOW_ISO lens=${lens.id} auto=${lens.autoIso}/${lens.autoExposureNs} used=$iso/$time sensorMode=$mode")
     }
 
     /** The RAW images arrive on their own readers, about when the result does: wait up to 2 s for all of them. */
-    private fun waitForImages(chosen: List<Lens>, result: TotalCaptureResult, rotation: Int, sinceNs: Long) {
+    private fun waitForImages(chosen: List<Lens>, results: Map<String, TotalCaptureResult>, rotation: Int, sinceNs: Long) {
         val h = handler ?: return
         if (chosen.any { it.pending == null } && System.nanoTime() - sinceNs < 2_000_000_000L) {
-            h.postDelayed({ waitForImages(chosen, result, rotation, sinceNs) }, 10)
+            h.postDelayed({ waitForImages(chosen, results, rotation, sinceNs) }, 10)
             return
         }
         val taken = chosen.mapNotNull { lens -> lens.pending?.let { image -> lens.pending = null; lens to image } }
@@ -956,7 +996,7 @@ class MultiLensActivity : Activity() {
             val saved = mutableListOf<Pair<android.net.Uri, String>>()
             for ((lens, image) in taken) {
                 try {
-                    saved += save(lens, image, result, rotation, stamp)
+                    saved += save(lens, image, results[lens.id] ?: error("no result"), rotation, stamp)
                 } catch (e: Exception) {
                     Log.w(TAG, "save ${lens.id}", e)
                 } finally {
@@ -1025,6 +1065,10 @@ class MultiLensActivity : Activity() {
         const val HINT = "Tap the 1x to focus, tap the box again to clear \u00b7 tick = save that lens"
         const val MANUAL_NOTE = "Manual: the same ISO and shutter on the three lenses; each lets in a different amount of light"
         const val HANDHELD_NS = 33_333_333L  // 1/30 s: the longest time LOW ISO auto exposure uses
+        const val HANDHELD_TELE_NS = 20_000_000L  // 1/50 s on the tele
+        const val TELE = "4"
+        const val SENSOR_MODE_KEY = "org.codeaurora.qcamera3.sensor_meta_data.current_mode"
+        val SENSOR_MODES = mapOf("3" to 3, "2" to 4)  // 0.6x DSG, 1x DCG (xiaomi_17_ultra.json)
         const val LEAD = "2"  // the 1x: the lens a whole-request focus point lands on
         // Xiaomi 17 Ultra: the logical camera 0's physical cameras, in grid order.
         val PHYSICAL = listOf("3" to "0.6x", "2" to "1x", "4" to "3.2x")
