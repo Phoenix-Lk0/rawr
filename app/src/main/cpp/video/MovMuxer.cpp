@@ -277,6 +277,7 @@ Bytes colr(int standard, int transfer, int range) {
     uint16_t primaries = 2, matrix = 2, curve = 2;
     switch (standard) {
         case -1: matrix = 1; break;                 // unspecified primaries, BT.709 matrix (LOG)
+        case -2: primaries = 9; matrix = 1; break;  // BT.2020 primaries, BT.709 matrix (HLG, Rawr 17U fork)
         case 1: primaries = 1; matrix = 1; break;  // BT.709
         case 2: primaries = 5; matrix = 5; break;  // BT.601 625
         case 4: primaries = 6; matrix = 6; break;  // BT.601 525

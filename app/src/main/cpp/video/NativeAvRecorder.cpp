@@ -218,7 +218,7 @@ void NativeAvRecorder::setFormat(Track track, AMediaFormat* format) {
         size_t size = 0;
         if (!AMediaFormat_getBuffer(format, "csd-0", &csd, &size))
             throw std::runtime_error("LOG encoder output missing HEVC codec configuration");
-        const auto patched = logHevcAccessUnit(static_cast<const uint8_t*>(csd), size, true);
+        const auto patched = logHevcAccessUnit(static_cast<const uint8_t*>(csd), size, true, logColour());
         AMediaFormat_setBuffer(format, "csd-0", patched.data(), patched.size());
     }
     if (track == Track::Video && !settings_.apv) {
@@ -253,10 +253,13 @@ void NativeAvRecorder::setFormat(Track track, AMediaFormat* format) {
         // the SPS to unspecified primaries and transfer with the BT.709 matrix; APV says the same in its colr box.
         video.apv = settings_.apv;
         if (settings_.apv && settings_.log) {
-            if (apvLogConfigInPlace(video.annexBConfig.data(), video.annexBConfig.size()) == 0)
+            const LogColour colour = logColour();
+            if (apvLogConfigInPlace(video.annexBConfig.data(), video.annexBConfig.size(), colour.primaries,
+                                    colour.transfer) == 0)
                 __android_log_print(ANDROID_LOG_WARN, kTag, "VIDEO_APV_LOG_COLOR config record not rewritten");
-            video.colorStandard = MovMuxer::kColorUnspecifiedBt709Matrix;
-            video.colorTransfer = 0;
+            const bool hlg = colour.transfer == kHlgColour.transfer;
+            video.colorStandard = hlg ? MovMuxer::kColorBt2020Bt709Matrix : MovMuxer::kColorUnspecifiedBt709Matrix;
+            video.colorTransfer = hlg ? 7 : 0;  // 7: HLG
         }
         muxer_->setVideo(video);
     } else {
@@ -279,7 +282,7 @@ void NativeAvRecorder::writeSample(Track track, const uint8_t* data, size_t capa
     sample.presentationTimeUs = std::max<int64_t>(0, presentationTimeUs - originBootUs_);
     std::vector<uint8_t> patched;
     if (track == Track::Video && settings_.log && !settings_.apv) {
-        patched = logHevcAccessUnit(data + info.offset, static_cast<size_t>(info.size));
+        patched = logHevcAccessUnit(data + info.offset, static_cast<size_t>(info.size), false, logColour());
         if (patched.size() > INT32_MAX) throw std::runtime_error("LOG sample too large");
         data = patched.data();
         sample.offset = 0;
@@ -290,7 +293,8 @@ void NativeAvRecorder::writeSample(Track track, const uint8_t* data, size_t capa
         // the encoder's output buffer can be mapped read-only (vivo X300 Ultra: writing it in place was a SIGSEGV,
         // SEGV_ACCERR, on the first LOG frame). One reused buffer; a ~4 MB memcpy per frame.
         apvScratch_.assign(data + info.offset, data + info.offset + info.size);
-        if (apvLogAccessUnitInPlace(apvScratch_.data(), apvScratch_.size()) == 0 && !apvLogWarned_) {
+        if (apvLogAccessUnitInPlace(apvScratch_.data(), apvScratch_.size(), logColour().primaries,
+                                    logColour().transfer) == 0 && !apvLogWarned_) {
             apvLogWarned_ = true;
             __android_log_print(ANDROID_LOG_WARN, kTag, "VIDEO_APV_LOG_COLOR not rewritten (no frame header found)");
         }

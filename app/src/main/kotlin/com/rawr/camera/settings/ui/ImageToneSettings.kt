@@ -321,7 +321,7 @@ internal fun LutProfileSettings(
                     LutGamut.entries
                 ) { dispatch.invoke(SetUserLutInputGamut(selected.id, it)) }
                 SettingDivider()
-                EnumChoice("Transfer", selected.inputTransfer, LutTransfer.entries) {
+                EnumChoice("Transfer", selected.inputTransfer, LutTransfer.lutTransfers) {
                     dispatch.invoke(SetUserLutInputTransfer(selected.id, it))
                 }
             }
@@ -347,7 +347,7 @@ internal fun LutProfileSettings(
                 EnumChoice(
                     "Transfer",
                     selected.outputTransfer,
-                    LutTransfer.entries,
+                    LutTransfer.lutTransfers,
                     enabled = outputEnabled
                 ) {
                     dispatch.invoke(SetUserLutOutputTransfer(selected.id, it))

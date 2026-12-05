@@ -18,6 +18,8 @@ enum class ColorRenderProfile : std::uint8_t {
     // AgX writes sRGB for stills/preview and Rec.709 for video.
     AgX = 9,
     AgXRec709 = 10,
+    // Rawr 17U fork: HDR video, HLG in Rec.2020 (scene-referred, like the LOG profiles).
+    Hlg = 11,
 };
 
 // AgX values sent from the app, in tonemap::AgxControl order.

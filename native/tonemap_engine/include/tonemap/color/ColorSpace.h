@@ -27,6 +27,9 @@ enum class TransferFunction : uint32_t {
     VLog = 8,
     FLog2C = 9,
     Rec709 = 10,
+    // Rawr 17U fork: HLG (ITU-R BT.2100) for HDR video. Scene-linear with diffuse white at 1.0 lands on the
+    // reference-white code 0.75 (BT.2408); above 0.5 of the HLG range it rolls off smoothly instead of clipping.
+    Hlg = 11,
 };
 
 struct ColorSpace {

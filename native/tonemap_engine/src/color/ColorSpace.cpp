@@ -65,6 +65,23 @@ Mat3 inverse3(const Mat3& m) {
 }
 }  // namespace
 
+// Rawr 17U fork: HLG helpers (see TransferFunction::Hlg). BT.2100 OETF constants.
+constexpr float HLG_A = 0.17883277f, HLG_B = 0.28466892f, HLG_C = 0.55991073f;
+constexpr float HLG_WHITE = 0.2647f;  // scene E for diffuse white: OETF 0.75
+constexpr float HLG_KNEE = 0.5f;      // E above this rolls off towards 1
+static float hlgEncode(float x) {
+    float e = std::max(x, 0.0f) * HLG_WHITE;
+    if (e > HLG_KNEE) e = HLG_KNEE + (1.0f - HLG_KNEE) * std::tanh((e - HLG_KNEE) / (1.0f - HLG_KNEE));
+    return e <= 1.0f / 12.0f ? std::sqrt(3.0f * e) : HLG_A * std::log(12.0f * e - HLG_B) + HLG_C;
+}
+static float hlgDecode(float v) {
+    v = std::clamp(v, 0.0f, 1.0f);
+    float e = v <= 0.5f ? v * v / 3.0f : (std::exp((v - HLG_C) / HLG_A) + HLG_B) / 12.0f;
+    if (e > HLG_KNEE)
+        e = HLG_KNEE + (1.0f - HLG_KNEE) * std::atanh(std::min((e - HLG_KNEE) / (1.0f - HLG_KNEE), 0.999999f));
+    return e / HLG_WHITE;
+}
+
 float encodeTransfer(float x, TransferFunction tf) {
     switch (tf) {
         case TransferFunction::Linear:
@@ -94,6 +111,8 @@ float encodeTransfer(float x, TransferFunction tf) {
         case TransferFunction::FLog2C:
             return x >= FLOG2C_LIN_CUT ? FLOG2C_C * std::log10(FLOG2C_A * x + FLOG2C_B) + FLOG2C_D
                                        : FLOG2C_E * x + FLOG2C_F;
+        case TransferFunction::Hlg:
+            return hlgEncode(x);
     }
     throw std::runtime_error("unknown transfer function");
 }
@@ -129,6 +148,8 @@ float decodeTransfer(float x, TransferFunction tf) {
         case TransferFunction::FLog2C:
             return x >= FLOG2C_LOG_CUT ? (std::pow(10.0f, (x - FLOG2C_D) / FLOG2C_C) - FLOG2C_B) / FLOG2C_A
                                        : (x - FLOG2C_F) / FLOG2C_E;
+        case TransferFunction::Hlg:
+            return hlgDecode(x);
     }
     throw std::runtime_error("unknown transfer function");
 }

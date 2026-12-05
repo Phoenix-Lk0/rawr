@@ -117,7 +117,7 @@ size_t startCode(const uint8_t* p, size_t remaining) {
 }
 }  // namespace
 
-std::vector<uint8_t> logHevcSps(const uint8_t* nal, size_t size) {
+std::vector<uint8_t> logHevcSps(const uint8_t* nal, size_t size, LogColour colour) {
     require(nal && size >= 3 && size <= 65535);
     require((nal[0] >> 1) == 33 && (nal[0] & 1) == 0 && (nal[1] >> 3) == 0 && (nal[1] & 7) != 0);
     Bits b;
@@ -160,8 +160,8 @@ std::vector<uint8_t> logHevcSps(const uint8_t* nal, size_t size) {
     appendBits(replacement, 5, 3);               // video_format unspecified
     appendBits(replacement, 0, 1);               // limited range
     appendBits(replacement, 1, 1);               // colour_description_present_flag
-    appendBits(replacement, 2, 8);               // primaries unspecified
-    appendBits(replacement, 2, 8);               // transfer unspecified (profile is in mdta)
+    appendBits(replacement, colour.primaries, 8);  // primaries: unspecified (LOG) or BT.2020 (HLG)
+    appendBits(replacement, colour.transfer, 8);   // transfer: unspecified (LOG, profile is in mdta) or HLG
     appendBits(replacement, 1, 8);               // BT.709 YCbCr matrix
     if (!hasVui) appendBits(replacement, 0, 7);  // remaining optional VUI flags
     require(b.pos < b.bits.size());              // SPS extensions and trailing bits must remain
@@ -183,7 +183,7 @@ std::vector<uint8_t> logHevcSps(const uint8_t* nal, size_t size) {
     return out;
 }
 
-std::vector<uint8_t> logHevcAccessUnit(const uint8_t* data, size_t size, bool requireSps) {
+std::vector<uint8_t> logHevcAccessUnit(const uint8_t* data, size_t size, bool requireSps, LogColour colour) {
     require(data && size >= 5);
     Bytes out;
     out.reserve(size);
@@ -206,7 +206,7 @@ std::vector<uint8_t> logHevcAccessUnit(const uint8_t* data, size_t size, bool re
         require(end - begin >= 2);
         Bytes patched;
         if (((data[begin] >> 1) & 63) == 33) {
-            patched = logHevcSps(data + begin, end - begin);
+            patched = logHevcSps(data + begin, end - begin, colour);
             ++spsCount;
         }
         const size_t length = patched.empty() ? end - begin : patched.size();

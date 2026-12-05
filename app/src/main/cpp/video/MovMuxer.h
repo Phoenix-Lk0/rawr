@@ -36,6 +36,8 @@ public:
 
     // Video::colorStandard for unspecified primaries with the BT.709 matrix (LOG, as the HEVC path signals it).
     static constexpr int kColorUnspecifiedBt709Matrix = -1;
+    // Rawr 17U fork: BT.2020 primaries with the BT.709 matrix (HLG video, as its SPS/APV headers are rewritten).
+    static constexpr int kColorBt2020Bt709Matrix = -2;
 
     struct Video {
         // Encoder csd-0: Annex B VPS, SPS and PPS; for APV, the APVDecoderConfigurationRecord.

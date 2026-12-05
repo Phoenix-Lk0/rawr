@@ -14,12 +14,13 @@ const char* colorRenderProfileName(ColorRenderProfile profile) noexcept {
         case ColorRenderProfile::DaVinciIntermediate: return "davinci_intermediate";
         case ColorRenderProfile::AgX: return "agx";
         case ColorRenderProfile::AgXRec709: return "agx_rec709";
+        case ColorRenderProfile::Hlg: return "hlg";
     }
     return "unknown";
 }
 
 bool colorRenderProfileFromId(std::uint32_t id, ColorRenderProfile* out) noexcept {
-    if (!out || id > 10) return false;
+    if (!out || id > 11) return false;
     *out = static_cast<ColorRenderProfile>(id);
     return true;
 }
@@ -68,6 +69,8 @@ void applyRenderProfile(ColorRenderProfile profile, tonemap::TonemapParams& para
             params.outputSpace = {Gamut::FujifilmFGamutC, TransferFunction::FLog2C}; break;
         case ColorRenderProfile::DaVinciIntermediate:
             params.outputSpace = {Gamut::DaVinciWideGamut, TransferFunction::DaVinciIntermediate}; break;
+        case ColorRenderProfile::Hlg:
+            params.outputSpace = {Gamut::Rec2020, TransferFunction::Hlg}; break;
     }
     params.renderTransform = RenderTransform::Log;
 }
