@@ -54,12 +54,16 @@ import java.util.concurrent.Executor
  * LOFIC photos. Idea from Tadi Channel (Telegram, t.me/TadiBlog/1130) and Google's android/camera-samples (multi-camera
  * sample); written here for Rawr on Camera2's Java API.
  */
-@SuppressLint("MissingPermission", "SetTextI18n")
+@SuppressLint("MissingPermission", "SetTextI18n", "ClickableViewAccessibility")
 class MultiLensActivity : Activity() {
     private class Lens(val id: String, val label: String) {
         lateinit var texture: TextureView
         lateinit var tick: TextView
+        lateinit var name: TextView
+        lateinit var marker: View
         lateinit var tile: FrameLayout
+        /** Tap-to-focus point, normalised to the tile (portrait), or null for continuous AF over the frame. */
+        var focus: Pair<Float, Float>? = null
         var characteristics: CameraCharacteristics? = null
         var previewSize: Size? = null
         var rawSize: Size? = null
@@ -90,8 +94,12 @@ class MultiLensActivity : Activity() {
     private val postureListener by lazy {
         object : OrientationEventListener(this) {
             override fun onOrientationChanged(angle: Int) {
-                if (angle != ORIENTATION_UNKNOWN)
-                    deviceRotationDegrees = com.rawr.camera.ui.physicalAngleToDisplayRotation(angle)
+                if (angle == ORIENTATION_UNKNOWN) return
+                val rotation = com.rawr.camera.ui.physicalAngleToDisplayRotation(angle)
+                if (rotation != deviceRotationDegrees) {
+                    deviceRotationDegrees = rotation
+                    turnOverlays(rotation)
+                }
             }
         }
     }
@@ -121,13 +129,19 @@ class MultiLensActivity : Activity() {
             lens.tile = FrameLayout(this)
             lens.texture = TextureView(this)
             lens.tile.addView(lens.texture, FrameLayout.LayoutParams(tileWidth, tileHeight))
-            lens.tile.addView(TextView(this).apply {
+            lens.name = TextView(this).apply {
                 text = lens.label
                 setTextColor(Color.WHITE)
                 setBackgroundColor(0x99000000.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setPadding(dp(6), dp(1), dp(6), dp(1))
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            }
+            lens.marker = View(this).apply {
+                background = GradientDrawable().apply { setStroke(dp(2), 0xFFF2C14E.toInt()) }
+                visibility = View.GONE
+            }
+            lens.tile.addView(lens.marker, FrameLayout.LayoutParams(dp(56), dp(56)))
+            lens.tile.addView(lens.name, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 gravity = Gravity.TOP or Gravity.START
                 setMargins(dp(6), dp(6), 0, 0)
             })
@@ -140,10 +154,24 @@ class MultiLensActivity : Activity() {
                 gravity = Gravity.TOP or Gravity.END
                 setMargins(0, dp(6), dp(6), 0)
             })
-            // A tap ticks or unticks the lens: only ticked lenses are saved.
-            lens.tile.setOnClickListener {
+            // The tick ticks or unticks the lens (only ticked lenses are saved); a tap elsewhere on the tile focuses and
+            // meters that lens there, a long press goes back to continuous AF over the whole frame.
+            lens.tick.setOnClickListener {
                 if (lenses.count { it.ticked } > 1 || !lens.ticked) lens.ticked = !lens.ticked
                 showTicks()
+            }
+            lens.tile.setOnTouchListener { v, event ->
+                if (event.action == android.view.MotionEvent.ACTION_DOWN) {
+                    lens.focus = (event.x / v.width).coerceIn(0f, 1f) to (event.y / v.height).coerceIn(0f, 1f)
+                }
+                false
+            }
+            lens.tile.setOnClickListener { lens.focus?.let { focusAt(lens, it) } }
+            lens.tile.setOnLongClickListener {
+                lens.focus = null
+                lens.marker.visibility = View.GONE
+                applyFocus(lens, trigger = false)
+                true
             }
             rows[index / 2].addView(lens.tile, LinearLayout.LayoutParams(tileWidth, tileHeight))
         }
@@ -171,7 +199,7 @@ class MultiLensActivity : Activity() {
             setTextColor(0xFFAAAAAA.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             gravity = Gravity.CENTER
-            text = "One press saves a DNG from each ticked lens (tap a tile to tick or untick it)"
+            text = "One press saves a DNG from each ticked lens. Tap a tile to focus it, the tick to leave it out"
         }
         root.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(root)
@@ -216,6 +244,83 @@ class MultiLensActivity : Activity() {
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    /** The labels, ticks and readout stay upright when the phone is held sideways (the screen itself stays portrait). */
+    private fun turnOverlays(rotation: Int) {
+        val degrees = when (rotation) {
+            90 -> 90f
+            180 -> 180f
+            270 -> -90f
+            else -> 0f
+        }
+        runOnUiThread {
+            val views = lenses.flatMap { listOf(it.name, it.tick) } + info
+            views.forEach { it.animate().rotation(degrees).setDuration(200).start() }
+        }
+    }
+
+    /** Tap on a tile: the marker there, then AF and AE metered on that point of that lens. */
+    private fun focusAt(lens: Lens, point: Pair<Float, Float>) {
+        val size = dp(56)
+        lens.marker.translationX = point.first * lens.tile.width - size / 2f
+        lens.marker.translationY = point.second * lens.tile.height - size / 2f
+        lens.marker.visibility = View.VISIBLE
+        applyFocus(lens, trigger = true)
+    }
+
+    /**
+     * The tile is the sensor's frame turned upright (sensor orientation 90): a point at (x, y) on the tile is at
+     * (y, 1 - x) on the sensor. The regions and the AF trigger go to that physical camera only where the HAL takes
+     * them per physical camera (REQUEST_AVAILABLE_PHYSICAL_CAMERA_REQUEST_KEYS); otherwise to the whole request.
+     */
+    private fun applyFocus(lens: Lens, trigger: Boolean) {
+        val s = session ?: return
+        val device = camera ?: return
+        val h = handler ?: return
+        try {
+            val logical = getSystemService(CameraManager::class.java).getCameraCharacteristics(LOGICAL)
+            val physicalKeys = logical.availablePhysicalCameraRequestKeys.orEmpty().map { it.name }.toSet()
+            val perLens = CaptureRequest.CONTROL_AF_REGIONS.name in physicalKeys
+            val builder = if (perLens) device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW, lenses.map { it.id }.toSet())
+            else device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+            lenses.forEach { l -> l.preview?.let { builder.addTarget(it) } }
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+            for (l in lenses) {
+                val point = l.focus ?: continue
+                val array = l.characteristics?.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: continue
+                val sx = (point.second * array.width()).toInt()
+                val sy = ((1f - point.first) * array.height()).toInt()
+                val half = array.width() / 16
+                val rect = android.hardware.camera2.params.MeteringRectangle(
+                    (sx - half).coerceIn(0, array.width() - 2 * half), (sy - half).coerceIn(0, array.height() - 2 * half),
+                    2 * half, 2 * half, android.hardware.camera2.params.MeteringRectangle.METERING_WEIGHT_MAX - 1)
+                if (perLens) {
+                    builder.setPhysicalCameraKey(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO, l.id)
+                    builder.setPhysicalCameraKey(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(rect), l.id)
+                    if (CaptureRequest.CONTROL_AE_REGIONS.name in physicalKeys)
+                        builder.setPhysicalCameraKey(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(rect), l.id)
+                } else if (l === lens) {
+                    builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
+                    builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(rect))
+                    builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(rect))
+                }
+            }
+            val repeating = builder.build()
+            previewRequest = repeating
+            s.setRepeatingRequest(repeating, readout, h)
+            if (trigger && lens.focus != null) {
+                builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+                if (perLens && CaptureRequest.CONTROL_AF_TRIGGER.name in physicalKeys)
+                    builder.setPhysicalCameraKey(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START, lens.id)
+                s.capture(builder.build(), null, h)
+            }
+            Log.i(TAG, "MULTI_FOCUS lens=${lens.id} point=${lens.focus} perLens=$perLens trigger=$trigger " +
+                "physicalKeys=${physicalKeys.size}")
+        } catch (e: Exception) {
+            Log.w(TAG, "focus", e)
+            message("Focus failed: ${e.message}")
+        }
+    }
 
     private fun showTicks() {
         lenses.forEach { lens ->
