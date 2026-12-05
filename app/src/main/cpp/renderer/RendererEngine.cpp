@@ -12,6 +12,9 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <exception>
+#include <mutex>
+#include <atomic>
 #include <amaze/Amaze.hpp>
 #include <chrono>
 #include <cmath>
@@ -776,8 +779,17 @@ std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string
         if (!options.distortion || source.info().raw.warp_count == 0)
             std::memcpy(dst, pixels, size_t(w) * h * 8);
         else {
-            for (uint32_t y = 0; y < h; ++y) {
-                check();
+            // Rawr 17U fork: the warp (DngCreator DNGs carry the lens distortion: the multi-lens camera's) ran on
+            // one core, ~10 s on 12 MP; rows are independent, so they are shared among the cores.
+            const auto warpBegin = std::chrono::steady_clock::now();
+            std::atomic<uint32_t> nextRow{0};
+            std::atomic<bool> failed{false};
+            std::exception_ptr failure;
+            std::mutex failureMutex;
+            auto warpRows = [&] {
+              try {
+                for (uint32_t y = nextRow++; y < h && !failed.load(std::memory_order_relaxed); y = nextRow++) {
+                if ((y & 63u) == 0u) check();
                 for (uint32_t x = 0; x < w; ++x) {
                     double px = crop[0] + (x + .5) * crop[2] / w, py = crop[1] + (y + .5) * crop[3] / h;
                     for (size_t i = 0; i < source.info().raw.warp_count; ++i) {
@@ -813,7 +825,22 @@ std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string
                         dst[(size_t(y) * w + x) * 4 + c] = _Float16(std::clamp(float(sum[c] / weights), lo[c], hi[c]));
                     dst[(size_t(y) * w + x) * 4 + 3] = 1;
                 }
-            }
+                }
+              } catch (...) {
+                std::lock_guard<std::mutex> lock(failureMutex);
+                if (!failure) failure = std::current_exception();
+                failed = true;
+              }
+            };
+            const unsigned cores = std::clamp(std::thread::hardware_concurrency(), 1u, 8u);
+            std::vector<std::thread> workers;
+            for (unsigned i = 1; i < cores; ++i) workers.emplace_back(warpRows);
+            warpRows();
+            for (auto& worker : workers) worker.join();
+            if (failure) std::rethrow_exception(failure);
+            __android_log_print(ANDROID_LOG_INFO, "RawrRenderer", "RENDER_WARP %ux%u threads=%u ms=%lld", w, h, cores,
+                                static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                    std::chrono::steady_clock::now() - warpBegin).count()));
         }
         transientImage = std::make_unique<Image>(vulkan_, w, h);
         Commands commands(vulkan_);
@@ -846,6 +873,9 @@ std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string
     // Retain its reduction; only moving detail crops should be transient.
     if (!fullFrame) std::filesystem::remove(reducedPath);
     lastDemosaicMs_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - preBegin).count();
+    __android_log_print(ANDROID_LOG_INFO, "RawrRenderer", "RENDER_PRE %ux%u overview=%d ms=%.0f", w, h,
+                        options.overview ? 1 : 0,
+                        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - preBegin).count());
     auto context = options.context;
     context.width = w;
     context.height = h;

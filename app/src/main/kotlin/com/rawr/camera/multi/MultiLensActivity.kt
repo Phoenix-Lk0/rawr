@@ -998,7 +998,15 @@ class MultiLensActivity : Activity() {
                      stamp: String): Pair<android.net.Uri, String> {
         val c = lens.characteristics ?: error("no characteristics")
         val physical = result.physicalCameraTotalResults[lens.id] ?: error("no result for ${lens.id}")
-        val name = "RAWR_${stamp}_MULTI_${lens.label.replace(".", "")}.dng"
+        // The Renderer reads the exposure mode from the name: _MAN = manual (developed as taken), _EVm15 = -1.5 EV.
+        val shotExposure = exposure
+        val tag = when {
+            shotExposure.isoIndex >= 0 || shotExposure.shutterIndex >= 0 -> "_MAN"
+            shotExposure.ev != 0.0 ->
+                "_EV" + (if (shotExposure.ev < 0) "m" else "p") + Math.round(Math.abs(shotExposure.ev) * 10)
+            else -> ""
+        }
+        val name = "RAWR_${stamp}_MULTI_${lens.label.replace(".", "")}$tag.dng"
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, "image/x-adobe-dng")

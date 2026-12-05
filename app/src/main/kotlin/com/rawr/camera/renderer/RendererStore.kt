@@ -38,6 +38,9 @@ internal data class BulkRenderState(
 /** Coordinates renderer use cases under one native-operation lane. */
 /** Rawr 17U fork: the multi-lens camera's DNG names (RAWR_<stamp>_MULTI_<lens>.dng). */
 internal val MULTI_NAME = Regex("_MULTI_[0-9]+x")
+/** Its exposure compensation (_EVm15 = -1.5 EV) and manual exposure (_MAN: developed as taken, not metered). */
+private val MULTI_EV = Regex("_EV([mp])([0-9]+)")
+private const val MULTI_MANUAL = "_MAN"
 
 internal class RendererStore private constructor(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -226,7 +229,12 @@ internal class RendererStore private constructor(private val context: Context) {
             // Its NoiseProfile (LOFIC writes one) drives the profiled denoise: on by default.
             if (floatDng != null) put("denoiseEnabled", true)
             if (multi) {
-                put("meterSceneKey", true)
+                // Manual exposure stays as taken; auto is brought to the camera's key, with its EV and night look.
+                put("meterSceneKey", !job.name.contains(MULTI_MANUAL))
+                put("meterSceneKeyNight", library.rawrAe.nightLook.nativeId)
+                MULTI_EV.find(job.name)?.let { m ->
+                    put("meterSceneKeyEv", (if (m.groupValues[1] == "m") -1.0 else 1.0) * m.groupValues[2].toInt() / 10.0)
+                }
                 // One frame per lens needs the profiled denoise even when the camera's own is off (its photos are
                 // multiframe): on, at the import's default strength unless the camera's is on.
                 if (!optBoolean("denoiseEnabled", false)) {
