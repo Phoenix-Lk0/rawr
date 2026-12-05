@@ -87,6 +87,7 @@ class MultiLensActivity : Activity() {
     private var previewRequest: CaptureRequest? = null
     @Volatile private var deviceRotationDegrees = 0
     @Volatile private var shooting = false
+    private var openAttempts = 0
     private var frames = 0
     private var framesSinceNs = 0L
     private var fps = 0.0
@@ -363,6 +364,7 @@ class MultiLensActivity : Activity() {
             manager.openCamera(LOGICAL, object : CameraDevice.StateCallback() {
                 override fun onOpened(device: CameraDevice) {
                     camera = device
+                    openAttempts = 0
                     createSession(device)
                 }
                 override fun onDisconnected(device: CameraDevice) {
@@ -373,13 +375,31 @@ class MultiLensActivity : Activity() {
                 override fun onError(device: CameraDevice, error: Int) {
                     device.close()
                     camera = null
+                    // Opened from the main camera's lens bar, its camera is still closing (in use / too many
+                    // cameras): try again for a few seconds.
+                    if ((error == CameraDevice.StateCallback.ERROR_CAMERA_IN_USE ||
+                            error == CameraDevice.StateCallback.ERROR_MAX_CAMERAS_IN_USE) && retryOpen()) return
                     message("Camera error $error")
                 }
             }, h)
+        } catch (e: android.hardware.camera2.CameraAccessException) {
+            if (retryOpen()) return
+            Log.w(TAG, "open", e)
+            message("Open failed: ${e.message}")
         } catch (e: Exception) {
             Log.w(TAG, "open", e)
             message("Open failed: ${e.message}")
         }
+    }
+
+    /** Another open in 300 ms, up to 10 times; false once they are used up. */
+    private fun retryOpen(): Boolean {
+        val h = handler ?: return false
+        if (++openAttempts > 10) return false
+        Log.i(TAG, "MULTI_OPEN_RETRY attempt=$openAttempts")
+        message("Waiting for the camera...")
+        h.postDelayed({ openWhenReady() }, 300)
+        return true
     }
 
     private fun createSession(device: CameraDevice) {
