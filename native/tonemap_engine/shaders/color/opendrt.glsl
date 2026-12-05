@@ -3,16 +3,17 @@
 // License: GNU General Public License v3.0, as the original (OpenDRT.dctl); this file is a derivative of it. Ported
 // to GLSL from Klipp's Kotlin port (Flabbjaxaren/klipp, engine/OpenDrt.kt, with the HLG output of Klipp Lab): the
 // "Standard" look and tonescale, D65 creative white, 1000 cd/m2 peak, dark surround (the original's Rec.2100 display
-// presets). Mid grey: 18 cd/m2 (OpenDRT's default is 10) so that, with OpenDRT's grey boost, scene 18% lands on about
-// 26 cd/m2 and scene diffuse white on about 220 cd/m2, near BT.2408's HDR reference levels. Input: scene-linear
+// presets). Mid grey: 25 cd/m2 (OpenDRT's default is 10; Klipp's grey control goes up to 25) so that, with OpenDRT's
+// grey boost, scene 18% lands on about 36 cd/m2 (where the plain HLG/PQ curves put it) and scene diffuse white on about
+// 275 cd/m2 (odrt1: 18 cd/m2 looked a little dark on the phone). Input: scene-linear
 // Rec.2020; output: HLG (BT.2100, 1000 cd/m2, system gamma 1.2) or PQ (ST 2084) code values in Rec.2020.
 
-// Tonescale constants for peak 1000 cd/m2, grey 18 cd/m2, grey boost 0.13, surround 0 (computed as in OpenDRT).
+// Tonescale constants for peak 1000 cd/m2, grey 25 cd/m2, grey boost 0.13, surround 0 (computed as in OpenDRT).
 const float ODRT_TS_P = 1.66;
-const float ODRT_TS_S = 1.4828818667611863;
-const float ODRT_TS_S1 = 0.9088208709486527;
-const float ODRT_TS_SLP100 = 0.33475987513611916;
-const float ODRT_TS_M2 = 10.03295009398608;
+const float ODRT_TS_S = 1.1852451488205171;
+const float ODRT_TS_S1 = 0.7133428373123935;
+const float ODRT_TS_SLP100 = 0.2414405258042697;
+const float ODRT_TS_M2 = 10.023342993908397;
 const float ODRT_TN_TOE = 0.003;
 const float ODRT_TN_OFF = 0.005;
 // "Standard" look.
