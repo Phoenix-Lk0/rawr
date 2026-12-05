@@ -6,7 +6,7 @@
 
 > **Rawr 17U - unofficial modified version of Rawr.**
 > Based on Rawr 0.5.2 by adityawarmanfw (GPL-3.0-only, see `NOTICE` and `LICENSE`), synced with its main
-> branch up to #180:
+> branch up to #182 (its Prototype capture layout, #179 and #182, not taken):
 > [github.com/adityawarmanfw/rawr](https://github.com/adityawarmanfw/rawr)
 >
 > Modified by Paulo Gonçalves ([@utalpt](https://github.com/utalpt)), November 2026. Not affiliated with
@@ -54,7 +54,7 @@
 
 Everything the fork adds, kept here also once Ed has taken it into Rawr: those items say *(Already in
 Rawr: Ed's #N)*, with the pull request it came in. Entry by entry, with how each was checked:
-[CHANGELOG.md](CHANGELOG.md). Synced with Ed's main up to #180 (5 Dec 2026). Where each feature lives in the code,
+[CHANGELOG.md](CHANGELOG.md). Synced with Ed's main up to #182 (5 Dec 2026; Ed's Prototype capture layout, #179 and #182, not taken). Where each feature lives in the code,
 its commits and whether it is generic or 17U-only: [Porting notes](#porting-notes-for-ed-and-other-forks).
 
 **Photo: 50 and 200 MP**
@@ -165,6 +165,11 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   landscape). Exposure row with tap-to-set slider bar, RESET and UNDO; camera controls persist across restarts.
 - AgX quick card with advanced grids, long-press help on controls; a dot marks a changed value on the film,
   AgX and tone cards.
+- **Multi-lens camera** (just for fun, 17 Ultra): the MULTI button at the end of the photo lens bar shows the 0.6x, 1x
+  and 3.2x live at once in a 2x2 grid; one press saves a DNG from each ticked lens (a single frame each, no
+  multiframe merge, so below a normal photo's quality), developed to JPEG in the background with the camera's own
+  look and brightness. Tap to focus a lens; ISO, shutter, EV and white balance under the grid. Idea from Tadi Channel
+  on Telegram (https://t.me/TadiBlog/1130) and Google's android/camera-samples.
 
 **Film**
 - **Film sheet:** turning FILM on opens the stocks as cards in tabs (presets, negative, cinema, slide, print
@@ -283,6 +288,16 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   and a Gyroflow gyro log (.gcsv beside the video), from the-marox's PR #1. The same PR saves the readings
   with each photo: lux, colour temperature, flicker and laser distance in the DNG's metadata, the barometer's
   pressure in the EXIF, and, with location tagging on, the lens direction from the compass (GPSImgDirection).
+- **HDR video** (in testing; LOG on in the top bar, then the look button): HDR HLG, HDR PQ (HDR10, with static
+  metadata) and the same two rendered by OpenDRT (HLG ODRT, PQ ODRT; OpenDRT v1.1.0 by Jed Smith, GPL-3.0, ported
+  from Klipp's Kotlin port), 10-bit Rec.2020 with the BT.2020 matrix, ready to watch. OpenDRT keeps the highlights
+  the plain curves clip. **Dolby Vision 8.4** (codec DV, on phones with a hardware Dolby Vision encoder) with the
+  HLG profiles: the phone's encoder adds the Dolby Vision data to every frame; other players show the HLG.
+- **Change lens while recording** (in testing): HEVC and APV, 1080p, 4K and Open Gate, rear lenses and front, in
+  the same file; the picture holds still for 0.6-0.8 s per switch. In Open Gate the tele is resampled up 0.4% to fill
+  the frame.
+- **Front camera in the video** (in testing; Settings > Video > Front camera > FRONT button): PIP, a box at the top of
+  the recording, or DUAL, half of the picture as the stock dual video, drawn on the GPU in the picture's own encoding.
 
 **Galaxy S23 Ultra**
 - Faster lens switching (median 2.6 s to 0.6-0.7 s) and app launch: the camera stays open across lens
@@ -390,6 +405,11 @@ automatically). The rest is configuration, from the lens profile:
 | 50 MP (main, UW) | 4096x3072 binned | 8192x6144 | `current_mode` 0 and `xiaomi.remosaic.enabled` 1, scope **Still** only |
 | 50 MP (tele) | 4080x3072 binned | 8160x6144 | `current_mode` 1, scope **Still** only |
 | 200 MP (tele) | 4080x3072 binned | 16320x12288 RAW10 | use case `0x80103`, session op mode `36868`, `xiaomi.remosaic.enabled` 1 on the still |
+| HDR video: HLG, PQ (HDR10 metadata), OpenDRT profiles, BT.2020 matrix | `tonemap/color/ColorSpace` (`Hlg`, `Pq`, `HlgOpenDrt`, `PqOpenDrt`), `shaders/color/cst.glsl`, `shaders/color/opendrt.glsl` (OpenDRT by Jed Smith, via Klipp), `tonemap.comp`, `ColorRenderProfile`, `HevcLogMetadata`, `ApvLogMetadata`, `MovMuxer` (`mdcv`, `clli`), `video_yuv_pack.comp` / `video_fast_yuv.comp` (BT.2020 matrix), `VideoLogProfile.kt` | ce52ed2b, a7afb252 | Generic; HDR10 static metadata needs an encoder that takes Main10 HDR10 (on the 17U, `c2.qti.hevc.encoder.hdr`), else the MP4 boxes alone carry it |
+| Dolby Vision 8.4 (DV codec, HLG profiles) | `HevcEncoderSetup` (`prepareDolbyVisionEncoder`), `NativeAvRecorder` (`dvActive_`), `MovMuxer` (`dvvC`), `VideoCodecSettings.kt` | 2ef8785f | Needs a hardware Dolby Vision encoder that adds the RPU itself (`c2.qti.dv.encoder` on the 17U) |
+| Change lens while recording | `VideoSession::switchLens`, `VideoProcessingResources::switchRaw`, `SessionEngine::noteLensSwitch` / `videoLensFits`, `VideoCrop.h` (`videoUnderfitRect`), `NativeCaptureScreenController.selectLens` | 40a8f1f9 | Generic; Open Gate needs each lens's RAW size in the camera characteristics |
+| Front camera in the video (PIP, DUAL) | `video/VideoPip`, `shaders/video_pip.comp`, `video_pip_shift.comp`, `present.frag` (`dualMode`), `video/FrontPipOverlay.kt`, `ui/FrontPipButton.kt` | 4942741b | Generic; needs the front and a rear camera open at once (17U: 30 + 30 fps) |
+| Multi-lens camera (just for fun) | `multi/MultiLensActivity.kt`, `LensGroups.kt` (MULTI), `RendererStore.kt` (`_EV`, `_MAN`), `LoficJpegQueue` | 639cb795 | 17U (logical camera 0 and its physical cameras); idea from Tadi Channel and android/camera-samples |
 
 The full-size output needs a CPU + RenderScript reader (usage `0x100003`) so Xiaomi's cameraserver accepts the
 unadvertised size; `200>50` adds GPU_DATA_BUFFER (`0x1100003`) so the GPU can read the frame in place. The

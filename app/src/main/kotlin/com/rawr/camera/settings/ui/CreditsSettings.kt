@@ -53,7 +53,16 @@ private val creditGroups = listOf(
             "the-marox" to "Xiaomi 15 support, Gyroflow gyro log",
             "Anton Tretiakov" to "LOFIC (specification and root module), the tele's optical zoom keys",
             "Alessio" to "23mm DCG4 lens profile for the 15 Ultra",
-            "Unspektrawesome" to "Lens profile values for the 50 MP modes"
+            "Unspektrawesome" to "Lens profile values for the 50 MP modes",
+            "Jed Smith" to "OpenDRT, the HDR rendering of the HLG ODRT and PQ ODRT video profiles",
+            "Flabbjaxaren (Klipp)" to "Klipp's Kotlin port of OpenDRT, the base of the HDR shader"
+        )
+    ),
+    CreditGroup(
+        "IDEAS",
+        listOf(
+            "Tadi Channel (Telegram)" to "The Multi-lens camera (t.me/TadiBlog/1130)",
+            "Google android/camera-samples" to "The multi-camera sample behind the Multi-lens camera"
         )
     ),
     CreditGroup(
