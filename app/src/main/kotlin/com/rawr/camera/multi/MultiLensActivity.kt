@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.ImageFormat
 import android.graphics.SurfaceTexture
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -39,6 +40,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
 import com.rawr.camera.lofic.LoficJpegQueue
 import com.rawr.camera.lofic.LoficSaver
 import java.io.BufferedOutputStream
@@ -63,8 +65,11 @@ class MultiLensActivity : Activity() {
         lateinit var name: TextView
         lateinit var marker: View
         lateinit var tile: FrameLayout
+        lateinit var readout: TextView
         /** Tap-to-focus point, normalised to the tile (portrait), or null for continuous AF over the frame. */
         var focus: Pair<Float, Float>? = null
+        /** Where the last touch on the tile went down. */
+        var touch: Pair<Float, Float>? = null
         var characteristics: CameraCharacteristics? = null
         var previewSize: Size? = null
         var rawSize: Size? = null
@@ -79,8 +84,12 @@ class MultiLensActivity : Activity() {
     }
 
     private val lenses = PHYSICAL.map { (id, label) -> Lens(id, label) }
-    private lateinit var info: TextView
+    private lateinit var info: LinearLayout
+    private lateinit var fpsView: TextView
+    private lateinit var countView: TextView
     private lateinit var status: TextView
+    private var accent = 0xFFE2001A.toInt()
+    private val cells = mutableMapOf<String, LinearLayout>()
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
     private var io: HandlerThread? = null
@@ -121,131 +130,128 @@ class MultiLensActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        accent = runCatching {
+            com.rawr.camera.ui.CapturePalette.color(com.rawr.camera.ui.ThemeColor.Accent).toArgb()
+        }.getOrDefault(0xFFE2001A.toInt())
         val width = resources.displayMetrics.widthPixels
-        val tileWidth = width / 2
+        val gap = dp(2)
+        val tileWidth = (width - gap) / 2
         val tileHeight = tileWidth * 4 / 3
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
         }
-        // Header: back to the main camera, and the screen's name.
-        root.addView(FrameLayout(this).apply {
-            setPadding(0, dp(36), 0, dp(8))
-            addView(TextView(this@MultiLensActivity).apply {
-                text = "MULTI  0.6x · 1x · 3.2x"
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                gravity = Gravity.CENTER
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)))
-            addView(TextView(this@MultiLensActivity).apply {
-                text = "‹ Rawr"
-                setTextColor(0xFFE53935.toInt())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), 0, dp(14), 0)
-                setOnClickListener { finish() }
-                contentDescription = "Back to the main camera"
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)))
-        })
+        root.addView(header(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(88)))
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val rows = listOf(LinearLayout(this), LinearLayout(this))
-        rows.forEach { grid.addView(it, LinearLayout.LayoutParams(width, tileHeight)) }
+        rows.forEachIndexed { i, row ->
+            grid.addView(row, LinearLayout.LayoutParams(width, tileHeight).apply { if (i == 1) topMargin = gap })
+        }
         // Grid order as the mockups: 0.6x and 1x on top, 3.2x and the readout below.
         lenses.forEachIndexed { index, lens ->
             lens.tile = FrameLayout(this)
             lens.texture = TextureView(this)
             lens.tile.addView(lens.texture, FrameLayout.LayoutParams(tileWidth, tileHeight))
-            lens.name = TextView(this).apply {
-                text = lens.label
-                setTextColor(Color.WHITE)
-                setBackgroundColor(0x99000000.toInt())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                setPadding(dp(6), dp(1), dp(6), dp(1))
-            }
             lens.marker = View(this).apply {
-                background = GradientDrawable().apply { setStroke(dp(2), 0xFFF2C14E.toInt()) }
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(6).toFloat()
+                    setStroke(dp(2), 0xFFF2C14E.toInt())
+                }
                 visibility = View.GONE
             }
             lens.tile.addView(lens.marker, FrameLayout.LayoutParams(dp(56), dp(56)))
+            lens.name = TextView(this).apply {
+                text = lens.label
+                setTextColor(Color.WHITE)
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(0xA6000000.toInt())
+                }
+            }
             lens.tile.addView(lens.name, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 gravity = Gravity.TOP or Gravity.START
-                setMargins(dp(6), dp(6), 0, 0)
+                setMargins(dp(8), dp(8), 0, 0)
             })
             lens.tick = TextView(this).apply {
                 setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 gravity = Gravity.CENTER
+                contentDescription = "Save ${lens.label}"
             }
-            lens.tile.addView(lens.tick, FrameLayout.LayoutParams(dp(22), dp(22)).apply {
+            lens.tile.addView(lens.tick, FrameLayout.LayoutParams(dp(26), dp(26)).apply {
                 gravity = Gravity.TOP or Gravity.END
-                setMargins(0, dp(6), dp(6), 0)
+                setMargins(0, dp(8), dp(8), 0)
             })
-            // The tick ticks or unticks the lens (only ticked lenses are saved); a tap elsewhere on the tile focuses and
-            // meters that lens there, a long press goes back to continuous AF over the whole frame.
+            // The tick ticks or unticks the lens (only ticked lenses are saved); a tap elsewhere on the tile focuses
+            // there, a long press goes back to continuous AF over the whole frame.
             lens.tick.setOnClickListener {
                 if (lenses.count { it.ticked } > 1 || !lens.ticked) lens.ticked = !lens.ticked
                 showTicks()
             }
             lens.tile.setOnTouchListener { v, event ->
                 if (event.action == android.view.MotionEvent.ACTION_DOWN) {
-                    lens.focus = (event.x / v.width).coerceIn(0f, 1f) to (event.y / v.height).coerceIn(0f, 1f)
+                    lens.touch = (event.x / v.width).coerceIn(0f, 1f) to (event.y / v.height).coerceIn(0f, 1f)
                 }
                 false
             }
-            lens.tile.setOnClickListener { lens.focus?.let { focusAt(lens, it) } }
+            lens.tile.setOnClickListener { lens.touch?.let { focusAt(lens, it) } }
             lens.tile.setOnLongClickListener {
-                lens.focus = null
-                lens.marker.visibility = View.GONE
-                applyFocus(lens, trigger = false)
+                lenses.forEach { l -> l.focus = null; l.marker.visibility = View.GONE }
+                lastFocused = null
+                showActive()
+                submit()
+                message("Continuous AF")
                 true
             }
-            rows[index / 2].addView(lens.tile, LinearLayout.LayoutParams(tileWidth, tileHeight))
+            rows[index / 2].addView(lens.tile, LinearLayout.LayoutParams(tileWidth, tileHeight).apply {
+                if (index % 2 == 1) leftMargin = gap
+            })
         }
-        info = TextView(this).apply {
-            setTextColor(0xFFCCCCCC.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            gravity = Gravity.CENTER
-            setBackgroundColor(0xFF111111.toInt())
+        // The readout: one line per lens (its name in the accent colour), then the frame rate. Only its content turns
+        // with the phone; the panel stays put.
+        val infoBox = FrameLayout(this).apply { setBackgroundColor(0xFF0B0B0B.toInt()) }
+        info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
         }
-        rows[1].addView(info, LinearLayout.LayoutParams(tileWidth, tileHeight))
-        root.addView(grid)
-        root.addView(controlsRow())
-        sliderRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), 0, dp(12), 0)
-            visibility = View.GONE
-        }
-        sliderLabel = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            minWidth = dp(64)
-        }
-        slider = android.widget.SeekBar(this)
-        sliderRow.addView(sliderLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
-        sliderRow.addView(slider, LinearLayout.LayoutParams(0, dp(40), 1f))
-        root.addView(sliderRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
-        val shutter = View(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFFEEEEEE.toInt())
-                setStroke(dp(4), Color.WHITE)
+        for (lens in lenses) {
+            lens.readout = TextView(this).apply {
+                typeface = Typeface.MONOSPACE
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(Color.WHITE)
+                setPadding(0, dp(3), 0, dp(3))
             }
-            setOnClickListener { shoot() }
-            contentDescription = "Shutter"
+            info.addView(lens.readout)
         }
-        root.addView(FrameLayout(this).apply {
-            addView(shutter, FrameLayout.LayoutParams(dp(76), dp(76)).apply { gravity = Gravity.CENTER })
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(100)))
-        status = TextView(this).apply {
-            setTextColor(0xFFAAAAAA.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        fpsView = TextView(this).apply {
+            typeface = Typeface.MONOSPACE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextColor(0xFF8A8A8A.toInt())
+            setPadding(0, dp(10), 0, 0)
             gravity = Gravity.CENTER
-            text = "One press saves a DNG from each ticked lens. Tap a tile to focus it, the tick to leave it out"
+        }
+        info.addView(fpsView)
+        infoBox.addView(info, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        rows[1].addView(infoBox, LinearLayout.LayoutParams(tileWidth, tileHeight).apply { leftMargin = gap })
+        root.addView(grid)
+        root.addView(controlsRow(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(sliderPanel(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
+        root.addView(shutterRow(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        status = TextView(this).apply {
+            setTextColor(0xFF9A9A9A.toInt())
+            typeface = Typeface.MONOSPACE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), dp(18))
+            text = "Tap the 1x to focus \u00b7 tick = save that lens"
         }
         root.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(root)
         showTicks()
+        showActive()
         lenses.forEach { lens ->
             lens.texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                 override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) = openWhenReady()
@@ -254,6 +260,82 @@ class MultiLensActivity : Activity() {
                 override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
             }
         }
+    }
+
+    private fun panel(selected: Boolean = false, radius: Int = 12): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat()
+        setColor(0xFF141414.toInt())
+        setStroke(dp(1), if (selected) accent else 0xFF262626.toInt())
+    }
+
+    /** As the main camera's top bar: back on the left, the mode in the middle, the output on the right. */
+    private fun header(): FrameLayout = FrameLayout(this).apply {
+        setPadding(dp(10), dp(36), dp(10), dp(6))
+        addView(TextView(this@MultiLensActivity).apply {
+            text = "\u2039"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            gravity = Gravity.CENTER
+            background = panel(radius = 20)
+            setOnClickListener { finish() }
+            contentDescription = "Back to the main camera"
+        }, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.CENTER_VERTICAL))
+        addView(LinearLayout(this@MultiLensActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(TextView(this@MultiLensActivity).apply {
+                text = "MULTI"
+                setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD
+                letterSpacing = 0.15f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                gravity = Gravity.CENTER
+            })
+            addView(TextView(this@MultiLensActivity).apply {
+                text = "0.6x \u00b7 1x \u00b7 3.2x"
+                setTextColor(0xFF8A8A8A.toInt())
+                typeface = Typeface.MONOSPACE
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                gravity = Gravity.CENTER
+            })
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        addView(TextView(this@MultiLensActivity).apply {
+            text = "DNG"
+            setTextColor(accent)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+            setPadding(dp(10), 0, dp(10), 0)
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40), Gravity.END or Gravity.CENTER_VERTICAL))
+    }
+
+    /** The shutter as the main camera's: a white ring around a white disc; on its left, how many DNGs a press saves. */
+    private fun shutterRow(): FrameLayout = FrameLayout(this).apply {
+        val ring = FrameLayout(this@MultiLensActivity).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(4), Color.WHITE)
+            }
+            addView(View(this@MultiLensActivity).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0xFFF2F2F2.toInt())
+                }
+            }, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
+            setOnClickListener { shoot() }
+            contentDescription = "Shutter"
+        }
+        addView(ring, FrameLayout.LayoutParams(dp(80), dp(80), Gravity.CENTER))
+        countView = TextView(this@MultiLensActivity).apply {
+            setTextColor(Color.WHITE)
+            typeface = Typeface.MONOSPACE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            gravity = Gravity.CENTER
+            background = panel()
+        }
+        addView(countView, FrameLayout.LayoutParams(dp(76), dp(48), Gravity.CENTER_VERTICAL or Gravity.START).apply {
+            leftMargin = dp(28)
+        })
     }
 
     override fun onResume() {
@@ -287,28 +369,72 @@ class MultiLensActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-    /** ISO, shutter, EV and WB, as the main camera's row: a tap opens the slider (its left end is AUTO). */
+    /** ISO, shutter, EV and WB, as the main camera's row: a small label over the value; a tap opens the slider. */
     private fun controlsRow(): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(8), dp(8), dp(8), dp(4))
+            setPadding(dp(8), dp(10), dp(8), dp(4))
         }
         for (key in listOf("ISO", "SHUTTER", "EV", "WB")) {
-            val chip = TextView(this).apply {
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(10).toFloat()
-                    setColor(0xFF1B1B1B.toInt())
-                }
+                background = panel()
                 setOnClickListener { openControl(key) }
             }
-            chips[key] = chip
-            row.addView(chip, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+            cell.addView(TextView(this).apply {
+                text = key
+                setTextColor(0xFF8A8A8A.toInt())
+                letterSpacing = 0.08f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                gravity = Gravity.CENTER
+            })
+            val value = TextView(this).apply {
+                setTextColor(Color.WHITE)
+                typeface = Typeface.MONOSPACE
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                gravity = Gravity.CENTER
+            }
+            cell.addView(value)
+            chips[key] = value
+            cells[key] = cell
+            row.addView(cell, LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
         }
         showControls()
         return row
+    }
+
+    /** The slider under the row: the value on the left, AUTO on the right. Hidden until a control is opened. */
+    private fun sliderPanel(): LinearLayout {
+        sliderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(10), 0)
+            visibility = View.INVISIBLE
+        }
+        sliderLabel = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            typeface = Typeface.MONOSPACE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            minWidth = dp(72)
+        }
+        slider = android.widget.SeekBar(this).apply {
+            progressTintList = android.content.res.ColorStateList.valueOf(accent)
+            thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF3A3A3A.toInt())
+        }
+        val auto = TextView(this).apply {
+            text = "AUTO"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            gravity = Gravity.CENTER
+            background = panel(radius = 10)
+            setOnClickListener { setAuto() }
+        }
+        sliderRow.addView(sliderLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
+        sliderRow.addView(slider, LinearLayout.LayoutParams(0, dp(40), 1f))
+        sliderRow.addView(auto, LinearLayout.LayoutParams(dp(56), dp(30)))
+        return sliderRow
     }
 
     private fun shutterLabel(ns: Long): String =
@@ -316,20 +442,18 @@ class MultiLensActivity : Activity() {
 
     private fun showControls() {
         val e = exposure
-        chips["ISO"]?.text = "ISO\n" + if (e.isoIndex < 0) "AUTO" else "${ISO_STEPS[e.isoIndex]}"
-        chips["SHUTTER"]?.text = "SHUTTER\n" + if (e.shutterIndex < 0) "AUTO" else shutterLabel(SHUTTER_STEPS[e.shutterIndex])
+        chips["ISO"]?.text = if (e.isoIndex < 0) "AUTO" else "${ISO_STEPS[e.isoIndex]}"
+        chips["SHUTTER"]?.text = if (e.shutterIndex < 0) "AUTO" else shutterLabel(SHUTTER_STEPS[e.shutterIndex])
         val manual = e.isoIndex >= 0 || e.shutterIndex >= 0
-        chips["EV"]?.text = "EV\n" + if (manual) "-" else "%+.1f".format(Locale.US, e.ev)
-        chips["WB"]?.text = "WB\n" + WB_MODES[e.wbIndex].first
-        chips.forEach { (key, chip) ->
-            (chip.background as? GradientDrawable)?.setStroke(dp(1), if (key == openControl) 0xFFE53935.toInt() else 0xFF2A2A2A.toInt())
-        }
+        chips["EV"]?.text = if (manual) "\u2013" else "%+.1f".format(Locale.US, e.ev)
+        chips["WB"]?.text = WB_MODES[e.wbIndex].first
+        cells.forEach { (key, cell) -> cell.background = panel(selected = key == openControl) }
     }
 
     private fun openControl(key: String) {
         if (openControl == key) {
             openControl = null
-            sliderRow.visibility = View.GONE
+            sliderRow.visibility = View.INVISIBLE
             showControls()
             return
         }
@@ -353,9 +477,7 @@ class MultiLensActivity : Activity() {
                     "EV" -> e.ev = (progress - 12) / 6.0
                     else -> e.wbIndex = progress
                 }
-                updateSliderLabel(key)
-                showControls()
-                submit()
+                changed(key)
             }
             override fun onStartTrackingTouch(bar: android.widget.SeekBar) {}
             override fun onStopTrackingTouch(bar: android.widget.SeekBar) {}
@@ -363,13 +485,41 @@ class MultiLensActivity : Activity() {
         showControls()
     }
 
+    /** The open control back to auto (EV to 0, WB to AUTO). */
+    private fun setAuto() {
+        val key = openControl ?: return
+        val e = exposure
+        when (key) {
+            "ISO" -> e.isoIndex = -1
+            "SHUTTER" -> e.shutterIndex = -1
+            "EV" -> e.ev = 0.0
+            else -> e.wbIndex = 0
+        }
+        slider.progress = when (key) {
+            "ISO", "SHUTTER" -> 0
+            "EV" -> 12
+            else -> 0
+        }
+        changed(key)
+    }
+
+    private fun changed(key: String) {
+        val e = exposure
+        updateSliderLabel(key)
+        showControls()
+        submit()
+        val manual = e.isoIndex >= 0 || e.shutterIndex >= 0
+        if (manual && (key == "ISO" || key == "SHUTTER") && !perLens(CaptureRequest.SENSOR_SENSITIVITY))
+            message("Manual: the same ISO and shutter on the three lenses; each lets in a different amount of light")
+    }
+
     private fun updateSliderLabel(key: String) {
         val e = exposure
         sliderLabel.text = when (key) {
-            "ISO" -> if (e.isoIndex < 0) "AUTO" else "ISO ${ISO_STEPS[e.isoIndex]}"
-            "SHUTTER" -> if (e.shutterIndex < 0) "AUTO" else shutterLabel(SHUTTER_STEPS[e.shutterIndex])
+            "ISO" -> if (e.isoIndex < 0) "ISO AUTO" else "ISO ${ISO_STEPS[e.isoIndex]}"
+            "SHUTTER" -> if (e.shutterIndex < 0) "SS AUTO" else shutterLabel(SHUTTER_STEPS[e.shutterIndex])
             "EV" -> "%+.1f EV".format(Locale.US, e.ev)
-            else -> WB_MODES[e.wbIndex].first
+            else -> "WB " + WB_MODES[e.wbIndex].first
         }
     }
 
@@ -382,18 +532,35 @@ class MultiLensActivity : Activity() {
             else -> 0f
         }
         runOnUiThread {
-            val views = lenses.flatMap { listOf(it.name, it.tick) } + info
+            val views = lenses.flatMap { listOf<View>(it.name, it.tick) } + info
             views.forEach { it.animate().rotation(degrees).setDuration(200).start() }
         }
     }
 
-    /** Tap on a tile: the marker there, then AF and AE metered on that point of that lens. */
+    /**
+     * Tap on a tile: the marker there, then AF and AE metered on that point. The 17 Ultra takes no per-lens keys, so a
+     * point goes to the whole request, and the 1x is the lens that follows it; the 0.6x and 3.2x focus on their own.
+     */
     private fun focusAt(lens: Lens, point: Pair<Float, Float>) {
+        if (!perLens(CaptureRequest.CONTROL_AF_REGIONS) && lens.id != LEAD) {
+            message("The ${lens.label} focuses on its own here; tap the 1x to choose a point")
+            return
+        }
+        lenses.forEach { l -> if (l !== lens) { l.focus = null; l.marker.visibility = View.GONE } }
+        lens.focus = point
         val size = dp(56)
         lens.marker.translationX = point.first * lens.tile.width - size / 2f
         lens.marker.translationY = point.second * lens.tile.height - size / 2f
         lens.marker.visibility = View.VISIBLE
         applyFocus(lens, trigger = true)
+        showActive()
+    }
+
+    /** The lens that holds the focus point gets the accent outline. */
+    private fun showActive() {
+        lenses.forEach { l ->
+            l.tile.foreground = if (l === lastFocused) GradientDrawable().apply { setStroke(dp(2), accent) } else null
+        }
     }
 
     /** Physical-camera request keys of the logical camera (what the HAL takes per lens), read once. */
@@ -505,12 +672,15 @@ class MultiLensActivity : Activity() {
 
     private fun showTicks() {
         lenses.forEach { lens ->
-            lens.tick.text = if (lens.ticked) "✓" else ""
+            lens.tick.text = if (lens.ticked) "\u2713" else ""
             lens.tick.background = GradientDrawable().apply {
-                cornerRadius = dp(4).toFloat()
-                setColor(if (lens.ticked) 0xFFC62828.toInt() else 0xFF444444.toInt())
+                shape = GradientDrawable.OVAL
+                if (lens.ticked) setColor(accent) else setColor(0x66000000)
+                setStroke(dp(1), if (lens.ticked) accent else 0xFFBBBBBB.toInt())
             }
         }
+        val count = lenses.count { it.ticked }
+        countView.text = "$count DNG"
     }
 
     private fun message(text: String) {
@@ -648,11 +818,20 @@ class MultiLensActivity : Activity() {
                 fps = frames * 1e9 / (now - framesSinceNs)
                 frames = 0
                 framesSinceNs = now
-                val text = lenses.joinToString("\n") { lens ->
-                    val shutter = if (lens.exposureNs > 0) "1/${(1e9 / lens.exposureNs).toInt()}" else "-"
-                    "${lens.label}  ISO ${lens.iso}  $shutter"
-                } + "\n\n${"%.1f".format(Locale.US, fps)} fps"
-                runOnUiThread { info.text = text }
+                val lines = lenses.map { lens ->
+                    val shutter = if (lens.exposureNs > 0) shutterLabel(lens.exposureNs) else "-"
+                    lens to "${lens.label.padEnd(5)} ISO ${lens.iso.toString().padEnd(5)} $shutter"
+                }
+                val rate = "%.1f fps".format(Locale.US, fps)
+                runOnUiThread {
+                    for ((lens, line) in lines) {
+                        val styled = android.text.SpannableString(line)
+                        styled.setSpan(android.text.style.ForegroundColorSpan(accent), 0, lens.label.length,
+                            android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        lens.readout.text = styled
+                    }
+                    fpsView.text = rate
+                }
             }
         }
     }
@@ -771,6 +950,7 @@ class MultiLensActivity : Activity() {
     private companion object {
         const val TAG = "RawrMulti"
         const val LOGICAL = "0"
+        const val LEAD = "2"  // the 1x: the lens a whole-request focus point lands on
         // Xiaomi 17 Ultra: the logical camera 0's physical cameras, in grid order.
         val PHYSICAL = listOf("3" to "0.6x", "2" to "1x", "4" to "3.2x")
         val ISO_STEPS = intArrayOf(50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000,
