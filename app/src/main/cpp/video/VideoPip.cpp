@@ -218,11 +218,12 @@ bool VideoPip::record(VkCommandBuffer command, uint32_t imageIndex, uint32_t wid
             ph = Hd;
         }
     } else {
-        // The box: its longer side 40% of the picture's shorter one, top left (the scopes sit top right).
+        // The box: its longer side 40% of the picture's shorter one, top right (the scopes step aside in PIP/DUAL).
         const float longest = std::round(0.40f * shortSide);
         pw = Wfd >= Hfd ? longest : std::round(longest * Wfd / Hfd);
         ph = Wfd >= Hfd ? std::round(longest * Hfd / Wfd) : longest;
-        px0 = py0 = std::round(0.035f * shortSide);
+        py0 = std::round(0.035f * shortSide);
+        px0 = Wd - py0 - pw;
         radius = std::round(0.08f * std::min(pw, ph));
     }
     // The front frame fills the area: cropped about its centre where the shapes differ (dual).

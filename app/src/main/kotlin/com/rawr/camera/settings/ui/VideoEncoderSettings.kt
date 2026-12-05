@@ -150,6 +150,7 @@ internal fun VideoEncoderSettings(state: SettingsUiState, dispatch: SettingsDisp
             }
         }
         RecordingDndGroup()
+        FrontCameraGroup()
         ShutterReadoutGroup()
         StabilisationGroup()
         SettingsGroup(
@@ -236,6 +237,28 @@ private fun ShutterReadoutGroup() {
                 "speed (1/48 at 24 fps). The choices are the same.",
             testTag = SettingsTestTags.row("VideoEncoder", "shutter_angle")
         ) { com.rawr.camera.settings.model.VideoShutterDisplaySettings.update(it) }
+    }
+}
+
+/** Rawr 17U fork: the FRONT button beside the record button (FrontPip): the front camera in the video. */
+@Composable
+private fun FrontCameraGroup() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember { com.rawr.camera.video.FrontPip.load(context) }
+    SettingsGroup(
+        title = "Front camera",
+        description = "The front camera recorded inside the video at the same time, as the stock camera's dual video: " +
+            "PIP, a box in the top right corner, or DUAL, half the picture. HEVC and APV, not RAW video. The scopes " +
+            "are hidden while it is on."
+    ) {
+        SettingsSwitchRow(
+            title = "FRONT button",
+            checked = com.rawr.camera.video.FrontPip.buttonEnabled,
+            supportingText = "Shows a FRONT button beside the record button: a tap changes OFF, PIP and DUAL.",
+            testTag = SettingsTestTags.row("VideoEncoder", "front_camera_button")
+        ) {
+            com.rawr.camera.video.FrontPip.setButtonEnabled(context, it)
+        }
     }
 }
 

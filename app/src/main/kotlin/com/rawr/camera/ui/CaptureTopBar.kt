@@ -164,26 +164,6 @@ internal fun CaptureTopBar(
                 }
             }
             TopBarSlot {
-                // Rawr 17U fork: the front camera in the video - FRONT (off), PIP (a box), DUAL (half the picture).
-                val context = androidx.compose.ui.platform.LocalContext.current
-                androidx.compose.runtime.remember { com.rawr.camera.video.FrontPip.load(context) }
-                val pipMode = com.rawr.camera.video.FrontPip.mode
-                val rawVideo =
-                    com.rawr.camera.video.VideoCodecSettings.codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw
-                TextButton(
-                    onClick = { haptics.selection(); com.rawr.camera.video.FrontPip.cycle(context) },
-                    enabled = !videoLocked && !rawVideo,
-                    modifier = Modifier.size(48.dp).testTag("topbar_front_pip")
-                        .semantics { contentDescription = "Front camera in the video: ${pipMode.label}. Tap to change." },
-                    contentPadding = PaddingValues(0.dp)
-                ) {
-                    Text(pipMode.label, fontFamily = CaptureMono, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        color = if (pipMode != com.rawr.camera.video.FrontPip.Mode.Off && !rawVideo) CaptureColors.Accent
-                        else CaptureColors.Muted,
-                        modifier = Modifier.uprightInLandscape(o))
-                }
-            }
-            TopBarSlot {
                 SelfTimerTopBarChoice(
                     state = state,
                     dispatch = dispatch,

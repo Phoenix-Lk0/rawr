@@ -35,7 +35,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /**
  * Rawr 17U fork: the front camera's live view on the video viewfinder (FrontPip), where the recording draws it: the
- * box top left (PIP) or the second half of the picture (DUAL), as the video will play, turned onto the portrait
+ * box top right (PIP) or the second half of the picture (DUAL), as the video will play, turned onto the portrait
  * viewfinder. [pictureAspect]: the recorded picture's height over its width as the viewfinder shows it (16:9 -> 16/9,
  * Open Gate 4/3); the picture starts at the viewfinder's top and may run behind the controls below it.
  * [deviceRotation]: the phone's rotation now; while recording the rotation it started with is kept.
@@ -100,7 +100,7 @@ fun FrontPipOverlay(locked: Boolean, accent: Color, pictureAspect: Float, device
 
 /**
  * Where the front camera goes in the picture as it plays, as fractions (x, y, w, h): the same arithmetic as
- * VideoPip::record (box: longer side 40% of the shorter picture side, 3.5% margin, top left; dual: the second half).
+ * VideoPip::record (box: longer side 40% of the shorter picture side, 3.5% margin, top right; dual: the second half).
  * Front frames are 4:3 and stand 3:4 in a portrait video.
  */
 private fun playedRect(mode: FrontPip.Mode, rotation: Int): FloatArray {
@@ -117,7 +117,7 @@ private fun playedRect(mode: FrontPip.Mode, rotation: Int): FloatArray {
     val bw = if (frontAspect >= 1f) longest else longest * frontAspect
     val bh = if (frontAspect >= 1f) longest / frontAspect else longest
     val margin = 0.035f * short
-    return floatArrayOf(margin / w, margin / h, bw / w, bh / h)
+    return floatArrayOf(1f - (margin + bw) / w, margin / h, bw / w, bh / h)
 }
 
 /** The played rectangle as the portrait viewfinder shows it: the picture turned by 90 - rotation, clockwise. */

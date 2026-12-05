@@ -196,6 +196,8 @@ internal fun CaptureControls(
                     }
                     if (isVideo) LookSheetButton(Modifier.graphicsLayer { alpha = selectorsAlpha })
                     else Spacer(Modifier.size(52.dp))
+                    // Rawr 17U fork: the front camera in the video (Settings > Video > Front camera).
+                    if (isVideo) FrontPipButton(locked = recordingLock, modifier = Modifier.graphicsLayer { alpha = selectorsAlpha })
                 }
                 Spacer(Modifier.weight(1f))
                 ModeSelectorStrip(
@@ -247,6 +249,9 @@ internal fun CaptureControls(
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     if (!isVideo) {
                         PhotoLookToggles(state, dispatch, onOpenFilmSimSettings, onOpenMultiframeSettings)
+                    } else {
+                        // Rawr 17U fork: the front camera in the video (Settings > Video > Front camera).
+                        FrontPipButton(locked = recordingLock, modifier = Modifier.graphicsLayer { alpha = selectorsAlpha })
                     }
                 }
             }

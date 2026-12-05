@@ -22,7 +22,8 @@ import java.util.concurrent.Executor
 
 /**
  * Rawr 17U fork: the front camera in a box inside the video (picture-in-picture, as the stock camera's dual video).
- * The top bar's FRONT button, in video mode, cycles Off -> PIP (a box top left) -> DUAL (the front camera fills the
+ * The FRONT button beside the record button (shown when Settings > Video > Front camera is on) cycles
+ * Off -> PIP (a box top right; the scopes step aside) -> DUAL (the front camera fills the
  * second half of the picture, as the stock dual video). The front camera opens beside the main one (the 17 Ultra runs
  * the 1x and the front together at 30 fps each, probe video1), shows live where it is recorded, and during a
  * recording its frames (640x480) are drawn into the recorded picture by the GPU (VideoPip, native), upright and
@@ -37,12 +38,16 @@ object FrontPip {
 
     init { System.loadLibrary("rawrcam_native") }
 
-    enum class Mode(val label: String, val nativeLayout: Int) { Off("FRONT", -1), Pip("PIP", 0), Dual("DUAL", 1) }
+    enum class Mode(val label: String, val nativeLayout: Int) { Off("OFF", -1), Pip("PIP", 0), Dual("DUAL", 1) }
 
     private val modeState = mutableStateOf(Mode.Off)
     val mode: Mode get() = modeState.value
     val enabled: Boolean get() = modeState.value != Mode.Off
     private var loaded = false
+
+    /** Settings > Video > Front camera: the FRONT button beside the record button (off by default). */
+    private val buttonState = mutableStateOf(false)
+    val buttonEnabled: Boolean get() = buttonState.value
 
     /** The rotation the running recording plays with (clockwise), so the live view stays where it is recorded. */
     val recordingRotation = mutableStateOf(-1)
@@ -53,8 +58,10 @@ object FrontPip {
     fun load(context: Context) {
         if (loaded) return
         loaded = true
-        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", null)
-        modeState.value = Mode.entries.firstOrNull { it.name == saved } ?: Mode.Off
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        buttonState.value = p.getBoolean("button", false)
+        val saved = p.getString("mode", null)
+        modeState.value = if (buttonState.value) Mode.entries.firstOrNull { it.name == saved } ?: Mode.Off else Mode.Off
     }
 
     fun setMode(context: Context, value: Mode) {
@@ -63,7 +70,14 @@ object FrontPip {
         if (value == Mode.Off) problem.value = null else nativeSetLayout(value.nativeLayout)
     }
 
-    /** The top bar button: Off -> PIP -> DUAL -> Off. */
+    fun setButtonEnabled(context: Context, value: Boolean) {
+        load(context)
+        buttonState.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("button", value).apply()
+        if (!value) setMode(context, Mode.Off)
+    }
+
+    /** The FRONT button: Off -> PIP -> DUAL -> Off. */
     fun cycle(context: Context) {
         load(context)
         setMode(context, Mode.entries[(mode.ordinal + 1) % Mode.entries.size])
