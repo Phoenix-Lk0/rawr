@@ -38,10 +38,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
  * box top right (PIP) or the second half of the picture (DUAL), as the video will play, turned onto the portrait
  * viewfinder. [pictureAspect]: the recorded picture's height over its width as the viewfinder shows it (16:9 -> 16/9,
  * Open Gate 4/3); the picture starts at the viewfinder's top and may run behind the controls below it.
+ * [cropAspect]: the recording's aspect crop (VideoAspect, long side over short side; 0 = none), centred in that
+ * picture as the viewfinder shows it, so the box sits inside the cropped picture as the video records it.
  * [deviceRotation]: the phone's rotation now; while recording the rotation it started with is kept.
  */
 @Composable
-fun FrontPipOverlay(locked: Boolean, accent: Color, pictureAspect: Float, deviceRotation: Int,
+fun FrontPipOverlay(locked: Boolean, accent: Color, pictureAspect: Float, cropAspect: Float, deviceRotation: Int,
                     modifier: Modifier = Modifier) {
     val context = LocalContext.current
     remember { FrontPip.load(context) }
@@ -50,22 +52,28 @@ fun FrontPipOverlay(locked: Boolean, accent: Color, pictureAspect: Float, device
     // The rotation the video plays with (back sensor at 90, as NativeCameraController.videoRotationDegrees).
     val recording = FrontPip.recordingRotation.value
     val rotation = if (locked && recording >= 0) recording else (90 - deviceRotation).mod(360)
-    val shown = turnToViewfinder(playedRect(mode, rotation, pictureAspect), rotation)
+    // The picture as the viewfinder shows it, in units of its width: the full frame, or the aspect crop centred in it
+    // (narrower when the crop is longer than the frame, shorter when it is wider).
+    val cropW = if (cropAspect > pictureAspect) pictureAspect / cropAspect else 1f
+    val cropH = if (cropAspect > 0f && cropAspect < pictureAspect) cropAspect else pictureAspect
+    val shown = turnToViewfinder(playedRect(mode, rotation, cropH / cropW), rotation)
     var texture by remember { mutableStateOf<SurfaceTexture?>(null) }
     LifecycleResumeEffect(texture) {
         val session = texture?.let { FrontPip.Session(context, it).also { s -> s.open() } }
         onPauseOrDispose { session?.close() }
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val pictureW = maxWidth
-        val pictureH = maxWidth * pictureAspect
-        Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(pictureH)) {
+        val pictureW = maxWidth * cropW
+        val pictureH = maxWidth * cropH
+        val pictureX = (maxWidth - pictureW) / 2
+        val pictureY = maxWidth * (pictureAspect - cropH) / 2
+        Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(maxWidth * pictureAspect)) {
             val boxW = pictureW * shown[2]
             val boxH = pictureH * shown[3]
             val shape = if (mode == FrontPip.Mode.Pip) RoundedCornerShape(10.dp) else RectangleShape
             val viewAspect = boxW.value / boxH.value
             Box(
-                Modifier.offset(pictureW * shown[0], pictureH * shown[1]).size(boxW, boxH).clip(shape)
+                Modifier.offset(pictureX + pictureW * shown[0], pictureY + pictureH * shown[1]).size(boxW, boxH).clip(shape)
                     .background(Color.Black)
                     .then(if (mode == FrontPip.Mode.Pip) Modifier.border(1.5.dp, accent, shape) else Modifier)
                     .semantics { contentDescription = "Front camera, recorded here in the video" }

@@ -90,6 +90,7 @@ internal fun CaptureViewfinder(
             com.rawr.camera.video.FrontPipOverlay(
                 locked = quick.locked, accent = CaptureColors.Accent,
                 pictureAspect = if (state.videoResolution == com.rawr.camera.video.VideoResolutionMode.OPEN_GATE) 4f / 3f else 16f / 9f,
+                cropAspect = state.videoAspect.let { if (it.num > 0 && it.den > 0) it.num.toFloat() / it.den else 0f },
                 deviceRotation = preview.deviceRotationDegrees,
                 modifier = Modifier.align(Alignment.TopStart).zIndex(1f))
         }
