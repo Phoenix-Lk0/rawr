@@ -53,6 +53,8 @@ class NativeCameraController {
     void setAccessRoute(const std::string& route);
 
     CameraControlState controlState() const;
+    // Rawr 17U fork: the RAW size the lens streams (nullopt = not known); no lock on the camera.
+    std::optional<std::pair<uint32_t, uint32_t>> lensRawSize(const std::string& lensId) const;
     // -1 while no selected camera context is available.
     int videoRotationDegrees(int deviceRotationDegrees) const;
     bool setExposureMode(ExposureControlMode mode);

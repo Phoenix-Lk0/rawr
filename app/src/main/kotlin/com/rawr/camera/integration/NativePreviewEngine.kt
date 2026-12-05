@@ -79,6 +79,8 @@ class NativePreviewEngine {
     external fun setSensedFlickerPeriodNs(handle: Long, periodNs: Long)
 
     external fun selectLens(handle: Long, lensId: String)
+    /** Rawr 17U fork: whether the lens's RAW fills the running recording's frame (true when not recording). */
+    external fun videoLensFits(handle: Long, lensId: String): Boolean
 
     /** Lens profile JSON (native CameraProfileJson); false when malformed or pinned by a debug setprop. */
     external fun setCameraProfile(handle: Long, json: String): Boolean

@@ -34,6 +34,8 @@ class CameraDeviceSession final {
     // retry = a repeat of a start the camera service rejected as unlisted: no discovery sweep and no reject line per
     // attempt (the sweep probes up to 63 ids and logs each), it runs once for the attempt that finds the camera.
     std::optional<LensRoute> select(const LensRoute&, const Diagnostic&, bool retry = false);
+    // Rawr 17U fork: the RAW size a route would stream, negotiated as select() does, without selecting it.
+    std::optional<std::pair<uint32_t, uint32_t>> negotiatedRawSize(const LensRoute& route) const;
     // True when the last select() failed only because the camera service does not list a camera id this process
     // has opened before: the id comes back once the HAL finishes closing the device (after a forced close).
     bool lastSelectRejectedTransient() const noexcept { return selectRejectedTransient_; }

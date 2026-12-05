@@ -327,7 +327,28 @@ struct NativeCameraController::Impl final : CameraEventSink {
         startLocked(lock);
     }
 
+    // Rawr 17U fork, lens switch while recording: each lens's RAW size, read once per profile from the camera
+    // characteristics, so the app can tell at once whether a lens fills the recording (rawSizesMutex only).
+    mutable std::mutex rawSizesMutex;
+    std::map<std::string, std::pair<uint32_t, uint32_t>> rawSizes;
+    std::string rawSizesKey;  // guarded by mutex
+    std::optional<std::pair<uint32_t, uint32_t>> lensRawSize(const std::string& id) const {
+        std::lock_guard<std::mutex> guard(rawSizesMutex);
+        const auto it = rawSizes.find(id);
+        if (it == rawSizes.end()) return std::nullopt;
+        return it->second;
+    }
+
     void publishProfileLocked() {
+        const std::string sizesKey = profile.id + "#" + std::to_string(profile.lenses.size());
+        if (sizesKey != rawSizesKey) {
+            std::map<std::string, std::pair<uint32_t, uint32_t>> sizes;
+            for (const auto& lens : profile.lenses)
+                if (const auto size = deviceSession.negotiatedRawSize(lens)) sizes[lens.lensId] = *size;
+            if (!sizes.empty()) rawSizesKey = sizesKey;  // none read (no camera manager yet): try again next time
+            std::lock_guard<std::mutex> guard(rawSizesMutex);
+            rawSizes = std::move(sizes);
+        }
         control.capabilities.cameraProfileId = profile.id;
         control.capabilities.profileLenses.clear();
         for (const auto& lens : profile.lenses) {
@@ -2786,6 +2807,9 @@ void NativeCameraController::setAccessRoute(const std::string& route) {
     impl_->accessRoute = route.empty() ? "direct" : route;
 }
 CameraControlState NativeCameraController::controlState() const { return impl_->getControlState(); }
+std::optional<std::pair<uint32_t, uint32_t>> NativeCameraController::lensRawSize(const std::string& lensId) const {
+    return impl_->lensRawSize(lensId);
+}
 std::optional<double> NativeCameraController::longFrameRoomEv() const { return impl_->longFrameRoomEv(); }
 std::optional<NativeCameraController::LongExposure> NativeCameraController::deferredCaptureExposure() const {
     return impl_->deferredCaptureExposure();

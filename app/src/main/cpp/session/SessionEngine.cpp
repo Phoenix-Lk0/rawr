@@ -133,12 +133,10 @@ SessionEngine::SessionEngine(std::string filesDir) : filesDir_(std::move(filesDi
     callbacks.destroyRawWindow = [this](uint64_t generation) {
         std::lock_guard<std::mutex> lock(mu_);
         if (generation != cameraReaderGeneration_) return;
-        if (videoSession_.ready()) {
-            // A lens switch while recording begins (Rawr 17U fork): its pause does not count as drops.
-            settleLensSwitchDropsLocked();
-            if (!lensSwitchDropBase_) lensSwitchDropBase_ = videoDropTotalLocked();
+        if (videoSession_.ready() && !lensSwitchDropBase_) {
+            // A camera restart while recording not announced by noteLensSwitch: its pause is set aside too.
+            lensSwitchDropBase_ = videoDropTotalLocked();
             lensSwitchUntilMs_ = steadyMillis() + 3000;
-            ++lensSwitches_;
         }
         rawReaderUsage_.readerDestroyed(generation);
         destroyRawInput();
@@ -436,6 +434,28 @@ rawrcam::geometry::SourceCropRect SessionEngine::previewVideoCropRectLocked() co
                                                    (mirror & rawrcam::geometry::kLensMirrorVertical) != 0u);
     crop = {scaled.x, scaled.y, scaled.width, scaled.height, true};
     return crop;
+}
+
+bool SessionEngine::videoLensFits(const std::string& lensId) {
+    VkExtent2D extent{};
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!videoSession_.ready()) return true;
+        extent = videoSession_.extent();
+    }
+    // Outside mu_: the controller must never nest under it.
+    const auto size = cameraControls_.lensRawSize(lensId);
+    return !size || (size->first >= extent.width && size->second >= extent.height);
+}
+
+void SessionEngine::noteLensSwitch(const std::string& lensId) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!videoSession_.ready() || (lastCameraContext_ && lastCameraContext_->lensId == lensId)) return;
+    // From here the old lens's last frames in flight are dropped while its session closes.
+    settleLensSwitchDropsLocked();
+    if (!lensSwitchDropBase_) lensSwitchDropBase_ = videoDropTotalLocked();
+    lensSwitchUntilMs_ = steadyMillis() + 3000;
+    ++lensSwitches_;
 }
 
 uint64_t SessionEngine::videoDropTotalLocked() {

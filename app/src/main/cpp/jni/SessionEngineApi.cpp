@@ -88,8 +88,11 @@ void setSharedCameraControls(EngineHandle h, bool shared) noexcept {
     if (h) engine(h)->cameraControls().setSharedCameraControls(shared);
 }
 void selectLens(EngineHandle h, const std::string& v) noexcept {
-    if (h) engine(h)->cameraControls().selectLens(v);
+    if (!h) return;
+    engine(h)->noteLensSwitch(v);  // Rawr 17U fork: a switch while recording
+    engine(h)->cameraControls().selectLens(v);
 }
+bool videoLensFits(EngineHandle h, const std::string& v) noexcept { return !h || engine(h)->videoLensFits(v); }
 bool setCameraProfile(EngineHandle h, const std::string& json) noexcept {
     return h && engine(h)->cameraControls().setCameraProfile(json);
 }

@@ -52,6 +52,10 @@ class SessionEngine {
     // Camera-domain surface used by the C-API forwards. All locking and
     // cross-domain sequencing stay inside the called methods.
     [[nodiscard]] rawrcam::camera::CameraControlSurface& cameraControls() noexcept { return cameraControls_; }
+    // Rawr 17U fork, lens switch while recording: whether the lens's RAW fills the recording's frame (always when
+    // not recording, or when its size is not known), and the start of a switch (its pause is not counted as drops).
+    bool videoLensFits(const std::string& lensId);
+    void noteLensSwitch(const std::string& lensId);
     // Demotes a RAW reader that never delivered a frame to CPU-only usage and
     // restarts the session. Call on the serial lane before tickSession().
     void tickRawReaderUsage();

@@ -170,6 +170,9 @@ bool CameraControlSurface::setCameraProfile(const std::string& json) {
     }
     return cameraController_->setProfile(std::move(*profile));
 }
+std::optional<std::pair<uint32_t, uint32_t>> CameraControlSurface::lensRawSize(const std::string& lensId) const {
+    return cameraController_ ? cameraController_->lensRawSize(lensId) : std::nullopt;
+}
 std::string CameraControlSurface::cameraControlSnapshot() const {
     if (!cameraController_) return "{}";
     const auto cameraState = cameraController_->controlState();

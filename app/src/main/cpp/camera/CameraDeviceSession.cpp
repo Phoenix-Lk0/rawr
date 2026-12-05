@@ -311,6 +311,18 @@ void CameraDeviceSession::closeDeviceDetached(std::function<void()> afterClose) 
     }).detach();
 }
 
+std::optional<std::pair<uint32_t, uint32_t>> CameraDeviceSession::negotiatedRawSize(const LensRoute& route) const {
+    if (!manager_) return std::nullopt;
+    if (route.highResLive && route.preferredStream.width && route.preferredStream.height)
+        return std::make_pair(uint32_t(route.preferredStream.width), uint32_t(route.preferredStream.height));
+    const std::string& id = route.physicalCameraId.empty() ? route.cameraId : route.physicalCameraId;
+    ACameraMetadata* chars = nullptr;
+    if (!ok(ACameraManager_getCameraCharacteristics(manager_, id.c_str(), &chars)) || !chars) return std::nullopt;
+    const auto negotiated = geometry::negotiateRawStream(rawOutputStreams(chars), route.preferredStream);
+    ACameraMetadata_free(chars);
+    if (!negotiated) return std::nullopt;
+    return std::make_pair(uint32_t(negotiated->width), uint32_t(negotiated->height));
+}
 std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested, const Diagnostic& diag, bool retry) {
     ++generation_;
     selectRejectedTransient_ = false;
