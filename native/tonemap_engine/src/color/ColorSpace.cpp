@@ -131,8 +131,10 @@ float encodeTransfer(float x, TransferFunction tf) {
             return x >= FLOG2C_LIN_CUT ? FLOG2C_C * std::log10(FLOG2C_A * x + FLOG2C_B) + FLOG2C_D
                                        : FLOG2C_E * x + FLOG2C_F;
         case TransferFunction::Hlg:
+        case TransferFunction::HlgOpenDrt:
             return hlgEncode(x);
         case TransferFunction::Pq:
+        case TransferFunction::PqOpenDrt:
             return pqEncode(x);
     }
     throw std::runtime_error("unknown transfer function");
@@ -170,8 +172,10 @@ float decodeTransfer(float x, TransferFunction tf) {
             return x >= FLOG2C_LOG_CUT ? (std::pow(10.0f, (x - FLOG2C_D) / FLOG2C_C) - FLOG2C_B) / FLOG2C_A
                                        : (x - FLOG2C_F) / FLOG2C_E;
         case TransferFunction::Hlg:
+        case TransferFunction::HlgOpenDrt:
             return hlgDecode(x);
         case TransferFunction::Pq:
+        case TransferFunction::PqOpenDrt:
             return pqDecode(x);
     }
     throw std::runtime_error("unknown transfer function");

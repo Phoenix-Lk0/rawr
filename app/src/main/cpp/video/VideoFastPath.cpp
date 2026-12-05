@@ -341,7 +341,7 @@ void VideoFastPath::record(VkCommandBuffer command, uint32_t frameSlot, const Vi
     // Rawr 17U fork: HLG (11) and PQ (12) video is written with the BT.2020 matrix (video_fast_yuv.comp).
     {
         const auto transfer = static_cast<uint32_t>(tone.params.outputSpace.transfer);
-        params.yuv1[2] = (transfer == 11u || transfer == 12u) ? 1u : 0u;
+        params.yuv1[2] = (transfer >= 11u && transfer <= 14u) ? 1u : 0u;  // 13/14: OpenDRT
     }
     // Horizon levelling (turn and zoom) runs the turned variant; plain stabilisation moves the crop of the regular
     // pass in even steps (the CFA phase), which costs nothing.

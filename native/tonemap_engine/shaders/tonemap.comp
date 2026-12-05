@@ -150,6 +150,7 @@ UL;
 #endif
 
 #include "color/cst.glsl"
+#include "color/opendrt.glsl"
 #include "lut/lut3d.glsl"
 
 // Benchmark switch retains the original CST with the same parameter ABI.
@@ -459,8 +460,15 @@ void main() {
     if (P.directRender.x == 3u) {
         // LOG is scene-referred: only the capture AE gain applies. No render
         // exposure, creative controls, SDR shoulder or LUT may alter this curve.
-        encoded = rawrCst(work * exp2(P.renderConfig.y), RAWR_GAMUT_ACESCG_AP1,
-                          RAWR_TF_LINEAR, P.directRender.y, P.directRender.z);
+        if (P.directRender.z == RAWR_TF_HLG_OPENDRT || P.directRender.z == RAWR_TF_PQ_OPENDRT) {
+            // Rawr 17U fork: HDR video through OpenDRT (color/opendrt.glsl), from scene-linear Rec.2020.
+            vec3 scene = rawrCst(work * exp2(P.renderConfig.y), RAWR_GAMUT_ACESCG_AP1, RAWR_TF_LINEAR,
+                                 RAWR_GAMUT_REC2020, RAWR_TF_LINEAR);
+            encoded = P.directRender.z == RAWR_TF_PQ_OPENDRT ? rawrOpenDrtPq(scene) : rawrOpenDrtHlg(scene);
+        } else {
+            encoded = rawrCst(work * exp2(P.renderConfig.y), RAWR_GAMUT_ACESCG_AP1,
+                              RAWR_TF_LINEAR, P.directRender.y, P.directRender.z);
+        }
     } else if (P.directRender.x == 4u) {
         // AgX carries its own curve and look: neither the grade nor the display
         // trims run.

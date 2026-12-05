@@ -88,7 +88,7 @@ bool validConfig(const TonemapConfig& config) noexcept {
 bool validParams(const TonemapParams& params) noexcept {
     if (static_cast<unsigned>(params.renderTransform) > 4 ||
         static_cast<unsigned>(params.outputSpace.gamut) > 7 ||
-        static_cast<unsigned>(params.outputSpace.transfer) > 12) return false;  // 11: HLG, 12: PQ (Rawr 17U fork)
+        static_cast<unsigned>(params.outputSpace.transfer) > 14) return false;  // 11: HLG, 12: PQ, 13/14: OpenDRT (Rawr 17U fork)
     if (params.renderTransform == RenderTransform::AgX &&
         (!validAgx(params.agx) || (params.outputSpace.transfer != color::TransferFunction::SRgb &&
                                    params.outputSpace.transfer != color::TransferFunction::Rec709)))
