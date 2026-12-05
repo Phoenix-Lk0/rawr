@@ -1,0 +1,60 @@
+#pragma once
+#include <vulkan/vulkan.h>
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+namespace rawrcam::video {
+
+// Rawr 17U fork: the front camera in a box inside the recorded video (picture-in-picture, as the stock camera's dual
+// video). The front camera (Kotlin FrontPip) sends small frames here; the recording draws the latest one into each
+// encoder buffer (P010/NV12) after the main frame is in it, in the top right corner of the picture as it plays.
+namespace pip {
+// Enabled from the UI; frames only arrive while it is on.
+void setEnabled(bool enabled) noexcept;
+bool enabled() noexcept;
+// One front frame, YUV_420_888 (JFIF, full range) converted to sRGB RGBA8 as it comes from the sensor (not turned).
+void setFrame(const uint8_t* y, const uint8_t* u, const uint8_t* v, int width, int height, int yRowStride,
+              int uvRowStride, int uvPixelStride) noexcept;
+// How to turn the front frame upright in the played video: the recording's rotation (clockwise, as the MP4 says),
+// the front frame's own clockwise turn to upright in that video, and whether it is mirrored (a selfie).
+void setGeometry(int recordingRotation, int frontRotation, bool mirror) noexcept;
+}  // namespace pip
+
+class VideoPip final {
+   public:
+    VideoPip(VkPhysicalDevice physical, VkDevice device, bool tenBit, uint32_t images);
+    ~VideoPip();
+    VideoPip(const VideoPip&) = delete;
+    VideoPip& operator=(const VideoPip&) = delete;
+
+    struct Target {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        uint32_t yOffsetWords = 0, yStrideWords = 0, cOffsetWords = 0, cStrideWords = 0, swapUV = 0;
+    };
+    // Draws the latest front frame into [target] (which holds the frame's Y'CbCr, written by this command buffer
+    // before). [outputGamut]/[outputTransfer]: the encoding the main picture is in (tonemap::color ids). No-op when
+    // the box is off or no front frame has arrived. Returns whether it drew.
+    bool record(VkCommandBuffer command, uint32_t imageIndex, uint32_t width, uint32_t height, const Target& target,
+                uint32_t outputGamut, uint32_t outputTransfer);
+
+   private:
+    struct HostBuffer {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        void* mapped = nullptr;
+    };
+    void destroy() noexcept;
+    VkPhysicalDevice physical_;
+    VkDevice device_;
+    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout layout_ = VK_NULL_HANDLE;
+    VkPipeline pipeline_ = VK_NULL_HANDLE;
+    VkDescriptorPool pool_ = VK_NULL_HANDLE;
+    std::vector<VkDescriptorSet> sets_;
+    std::vector<HostBuffer> frames_;  // one per output image: the one in flight is never rewritten
+    bool logged_ = false;
+};
+
+}  // namespace rawrcam::video

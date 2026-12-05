@@ -181,6 +181,8 @@ class NativeVideoRecorder(private val context: Context, private val preview: Raw
         settings = request
         val rotation = preview.videoRotationDegrees(request.deviceRotationDegrees)
         check(rotation >= 0) { "Camera orientation is not ready for recording" }
+        // Rawr 17U fork: the front camera box turns with the recording (FrontPip).
+        if (FrontPip.enabled) runCatching { FrontPip.onRecordingStart(context, rotation) }
         // Rawr 17U fork: the start tone after the orientation check (a press that fails there stays silent) and
         // before the recorder opens the microphone, so the tone is not in the video.
         com.rawr.camera.integration.CameraSounds.videoStartBeforeRecording(request.startTone)

@@ -83,6 +83,13 @@ internal fun CaptureViewfinder(
         }
         GridOverlay(state.grid, Modifier.matchParentSize(), clearCenter = quick.levelMeterEnabled)
         FilmCompareOverlay(Modifier.matchParentSize())
+        // Rawr 17U fork: the front camera box (picture-in-picture) in video, not in RAW video.
+        if (state.captureMode == CaptureMode.Video &&
+            com.rawr.camera.video.VideoCodecSettings.codec != com.rawr.camera.video.VideoCodecSettings.Codec.Raw) {
+            com.rawr.camera.video.FrontPipOverlay(
+                locked = quick.locked, accent = CaptureColors.Accent,
+                modifier = Modifier.align(Alignment.TopEnd).zIndex(5f).padding(top = 10.dp, end = 10.dp))
+        }
         if (quick.levelMeterEnabled) LevelMeterOverlay(Modifier.matchParentSize())
 
         var viewfinderSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
