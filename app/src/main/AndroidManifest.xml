@@ -35,8 +35,6 @@
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">
-        <!-- Rawr 17U fork, test build only: Dolby Vision encoder probe, started with adb (DvProbeActivity). -->
-        <activity android:name=".probe.DvProbeActivity" android:exported="true" android:label="Rawr DV probe" />
         <activity
             android:name=".renderer.RendererActivity"
             android:exported="true"

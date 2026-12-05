@@ -241,6 +241,7 @@ internal class CaptureSettingsSync(
         com.rawr.camera.video.NativeAvEngine().nativeSetCodec(
             com.rawr.camera.video.VideoCodecSettings.apv(), com.rawr.camera.video.VideoCodecSettings.apvBppHundredths()
         )
+        com.rawr.camera.video.NativeAvEngine().nativeSetDolbyVision(com.rawr.camera.video.VideoCodecSettings.dolbyVision())
         encoderPrewarmRetry?.cancel()
         encoderPrewarmRetry = null
         val setup = encoderSetup(resolution)

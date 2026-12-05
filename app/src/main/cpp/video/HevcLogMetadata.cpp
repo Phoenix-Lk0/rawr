@@ -162,7 +162,7 @@ std::vector<uint8_t> logHevcSps(const uint8_t* nal, size_t size, LogColour colou
     appendBits(replacement, 1, 1);               // colour_description_present_flag
     appendBits(replacement, colour.primaries, 8);  // primaries: unspecified (LOG) or BT.2020 (HLG)
     appendBits(replacement, colour.transfer, 8);   // transfer: unspecified (LOG, profile is in mdta) or HLG
-    appendBits(replacement, 1, 8);               // BT.709 YCbCr matrix
+    appendBits(replacement, colour.matrix, 8);   // YCbCr matrix: BT.709 (LOG) or BT.2020 (HLG/PQ)
     if (!hasVui) appendBits(replacement, 0, 7);  // remaining optional VUI flags
     require(b.pos < b.bits.size());              // SPS extensions and trailing bits must remain
     b.bits.erase(b.bits.begin() + begin, b.bits.begin() + b.pos);

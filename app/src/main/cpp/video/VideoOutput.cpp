@@ -715,9 +715,10 @@ void VideoOutput::recordYuvPack(VkCommandBuffer command, uint32_t imageIndex, ui
     vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &acquireBuffer, 1, &toneDone);
     struct {
-        uint32_t width, height, yOffsetWords, yStrideWords, cOffsetWords, cStrideWords, swapUV, pad;
+        uint32_t width, height, yOffsetWords, yStrideWords, cOffsetWords, cStrideWords, swapUV, bt2020;
     } push{extent_.width, extent_.height, buffer.yOffsetWords, buffer.yStrideWords, buffer.cOffsetWords,
-           buffer.cStrideWords, buffer.swapUV, 0};
+           buffer.cStrideWords, buffer.swapUV, (pipTransfer == 11u || pipTransfer == 12u) ? 1u : 0u};
+    // Rawr 17U fork: HLG (11) and PQ (12) are written with the BT.2020 matrix (video_yuv_pack.comp).
     vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, packPipeline_);
     vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, packLayout_, 0, 1, &packSets_[imageIndex], 0,
                             nullptr);

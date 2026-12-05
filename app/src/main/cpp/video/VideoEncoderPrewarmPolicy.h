@@ -19,11 +19,15 @@ struct HevcVideoEncoderSpec final {
     int bitDepth = 0;
     // Rawr 17U fork: an APV encoder (HevcEncoderSetup.h prepareApvEncoder) at [bitrate] bits/s.
     bool apv = false;
+    // Rawr 17U fork: HDR encoders. 1: HEVC Main10 HDR10 with static metadata (PQ); 2: Dolby Vision profile 8.4 on the
+    // hardware Dolby Vision encoder (HLG). 0: plain HEVC / APV.
+    int hdr = 0;
 
     [[nodiscard]] bool operator==(const HevcVideoEncoderSpec& other) const noexcept {
         return width == other.width && height == other.height && fps == other.fps && bitrate == other.bitrate &&
                intraFrames == other.intraFrames && bitrateMode == other.bitrateMode &&
-               maxBFrames == other.maxBFrames && bitDepth == other.bitDepth && apv == other.apv;
+               maxBFrames == other.maxBFrames && bitDepth == other.bitDepth && apv == other.apv &&
+               hdr == other.hdr;
     }
     [[nodiscard]] bool operator!=(const HevcVideoEncoderSpec& other) const noexcept { return !(*this == other); }
 };

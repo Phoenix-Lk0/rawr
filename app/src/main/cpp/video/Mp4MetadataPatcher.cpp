@@ -218,7 +218,7 @@ Bytes logSampleDescriptions(const Bytes& data, const Box& parent, unsigned& desc
         putType(color, "nclx");
         put16(color, colour.primaries);  // unspecified (LOG) or BT.2020 (HLG)
         put16(color, colour.transfer);   // unspecified (LOG) or HLG
-        put16(color, 1);     // BT.709 matrix
+        put16(color, colour.matrix);  // BT.709 (LOG) or BT.2020 (HLG/PQ) matrix
         color.push_back(0);  // limited range + reserved bits
         putBytes(body, box("colr", color));
         ++descriptions;

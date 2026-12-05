@@ -6,14 +6,16 @@
 
 namespace rawrcam::video {
 // Colour description written by the rewrite (ISO/IEC 23091-2 code points). LOG: unspecified primaries and transfer.
-// Rawr 17U fork: HLG video says BT.2020 primaries (9) and HLG (18), with the encoder's BT.709 matrix kept.
+// Rawr 17U fork: HLG video says BT.2020 primaries (9), HLG (18) and the BT.2020 non-constant-luminance matrix (9),
+// which video_yuv_pack/video_fast_yuv write it with; the LOG profiles keep the BT.709 matrix (1).
 struct LogColour {
     uint8_t primaries = 2;
     uint8_t transfer = 2;
+    uint8_t matrix = 1;
 };
-inline constexpr LogColour kHlgColour{9, 18};
-// Rawr 17U fork: PQ (HDR10) video says BT.2020 primaries (9) and SMPTE ST 2084 (16).
-inline constexpr LogColour kPqColour{9, 16};
+inline constexpr LogColour kHlgColour{9, 18, 9};
+// Rawr 17U fork: PQ (HDR10) video says BT.2020 primaries (9), SMPTE ST 2084 (16) and the BT.2020 matrix (9).
+inline constexpr LogColour kPqColour{9, 16, 9};
 // The recorder's transfer label for HLG (LutTransfer.Hlg in the app).
 inline bool isHlgTransfer(const char* label) noexcept {
     return label && label[0] == 'H' && label[1] == 'L' && label[2] == 'G' && label[3] == 0;

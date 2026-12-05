@@ -53,6 +53,10 @@ public:
         int colorStandard = 0;
         int colorTransfer = 0;
         int colorRange = 0;
+        // Rawr 17U fork: Dolby Vision profile 8.4 (a 'dvvC' box after 'hvcC', level from size and rate).
+        bool dolbyVision = false;
+        // Rawr 17U fork: HDR10 static metadata ('mdcv' + 'clli': BT.2020 mastering display, 1000 cd/m2).
+        bool hdr10Static = false;
     };
     struct Audio {
         enum class Codec { Aac, Pcm };

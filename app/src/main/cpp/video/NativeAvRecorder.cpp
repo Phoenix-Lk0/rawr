@@ -38,6 +38,11 @@ HevcVideoEncoderSpec encoderSpec(const NativeAvRecorder::Settings& settings) noe
     // Rawr 17U fork: an APV recording takes a prepared APV encoder of the same size, rate and bitrate.
     spec.apv = settings.apv;
     if (settings.apv) spec.bitrate = static_cast<int>(settings.apvBitrate);
+    // Rawr 17U fork: Dolby Vision (HLG) or HDR10 static metadata (PQ) on HEVC.
+    if (!settings.apv && settings.log) {
+        if (settings.dolbyVision && isHlgTransfer(settings.transfer.c_str())) spec.hdr = 2;
+        else if (isPqTransfer(settings.transfer.c_str())) spec.hdr = 1;
+    }
     return spec;
 }
 
@@ -106,13 +111,37 @@ void NativeAvRecorder::configureVideo() {
         requireMedia(AMediaCodec_start(videoCodec_), "start APV");
         return;
     }
-    if (AMediaCodec* prepared = VideoEncoderPrewarm::instance().take(spec, &inputWindow_, &videoCodecName_)) {
+    if (spec.hdr == 2) {
+        // Rawr 17U fork: Dolby Vision 8.4. Anything refused (no encoder, configure, surface, start) records the same
+        // HLG picture as plain HEVC instead.
+        encoderPrewarm_ = "dv";
+        HevcEncoderOpening dv = prepareDolbyVisionEncoder(spec);
+        ANativeWindow* window = nullptr;
+        if (dv.codec && dv.configureStatus == AMEDIA_OK &&
+            AMediaCodec_createInputSurface(dv.codec, &window) == AMEDIA_OK && window &&
+            AMediaCodec_start(dv.codec) == AMEDIA_OK) {
+            videoCodec_ = dv.codec;
+            videoCodecName_ = dv.codecName;
+            inputWindow_ = window;
+            dvActive_ = true;
+            __android_log_print(ANDROID_LOG_INFO, kTag, "VIDEO_DV active codec=%s %dx%d@%d", dv.codecName.c_str(),
+                                settings_.width, settings_.height, settings_.fps);
+            return;
+        }
+        __android_log_print(ANDROID_LOG_WARN, kTag, "VIDEO_DV_FALLBACK codec=%s status=%d surface=%d: HEVC HLG",
+                            dv.codecName.c_str(), int(dv.configureStatus), window ? 1 : 0);
+        if (window) ANativeWindow_release(window);
+        if (dv.codec) (void)AMediaCodec_delete(dv.codec);
+    }
+    HevcVideoEncoderSpec hevcSpec = spec;
+    if (hevcSpec.hdr == 2) hevcSpec.hdr = 0;
+    if (AMediaCodec* prepared = VideoEncoderPrewarm::instance().take(hevcSpec, &inputWindow_, &videoCodecName_)) {
         videoCodec_ = prepared;
         encoderPrewarm_ = "reused";
         return;
     }
     encoderPrewarm_ = VideoEncoderPrewarm::instance().enabled() ? "missed" : "off";
-    const HevcEncoderOpening opening = prepareHevcEncoder(spec);
+    const HevcEncoderOpening opening = prepareHevcEncoder(hevcSpec);
     videoCodec_ = opening.codec;
     videoCodecName_ = opening.codecName;
     if (!videoCodec_) throw std::runtime_error("HEVC encoder unavailable");
@@ -210,9 +239,11 @@ void NativeAvRecorder::setFailure(const std::string& message) noexcept {
 
 void NativeAvRecorder::setFormat(Track track, AMediaFormat* format) {
     if (!format) throw std::runtime_error("encoder output format missing");
-    if (track == Track::Video && settings_.log && !settings_.apv) {
+    if (track == Track::Video && hevcLogRewrite()) {
         int32_t profile = 0;
-        if (AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_PROFILE, &profile) && profile != kHevcMain10Profile)
+        // 4096: Main10 HDR10 (PQ with static metadata, Rawr 17U fork).
+        if (AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_PROFILE, &profile) && profile != kHevcMain10Profile &&
+            profile != 4096)
             throw std::runtime_error("LOG encoder did not produce HEVC Main10");
         void* csd = nullptr;
         size_t size = 0;
@@ -255,14 +286,17 @@ void NativeAvRecorder::setFormat(Track track, AMediaFormat* format) {
         if (settings_.apv && settings_.log) {
             const LogColour colour = logColour();
             if (apvLogConfigInPlace(video.annexBConfig.data(), video.annexBConfig.size(), colour.primaries,
-                                    colour.transfer) == 0)
+                                    colour.transfer, colour.matrix) == 0)
                 __android_log_print(ANDROID_LOG_WARN, kTag, "VIDEO_APV_LOG_COLOR config record not rewritten");
             const bool hlg = colour.transfer == kHlgColour.transfer;
             const bool pq = colour.transfer == kPqColour.transfer;
-            video.colorStandard =
-                hlg || pq ? MovMuxer::kColorBt2020Bt709Matrix : MovMuxer::kColorUnspecifiedBt709Matrix;
+            video.colorStandard = hlg || pq ? 6 : MovMuxer::kColorUnspecifiedBt709Matrix;  // 6: BT.2020 (matrix too)
             video.colorTransfer = hlg ? 7 : pq ? 6 : 0;  // 7: HLG, 6: ST 2084
         }
+        // Rawr 17U fork: Dolby Vision 8.4 ('dvvC' next to 'hvcC'; colr from the encoder's BT.2020/HLG keys) and the
+        // HDR10 static metadata boxes for PQ.
+        video.dolbyVision = dvActive_;
+        video.hdr10Static = !settings_.apv && settings_.log && isPqTransfer(settings_.transfer.c_str());
         muxer_->setVideo(video);
     } else {
         if (muxer_->hasAudio()) throw std::runtime_error("duplicate encoder output format");
@@ -283,7 +317,7 @@ void NativeAvRecorder::writeSample(Track track, const uint8_t* data, size_t capa
     AMediaCodecBufferInfo sample = info;
     sample.presentationTimeUs = std::max<int64_t>(0, presentationTimeUs - originBootUs_);
     std::vector<uint8_t> patched;
-    if (track == Track::Video && settings_.log && !settings_.apv) {
+    if (track == Track::Video && hevcLogRewrite()) {
         patched = logHevcAccessUnit(data + info.offset, static_cast<size_t>(info.size), false, logColour());
         if (patched.size() > INT32_MAX) throw std::runtime_error("LOG sample too large");
         data = patched.data();
@@ -296,7 +330,7 @@ void NativeAvRecorder::writeSample(Track track, const uint8_t* data, size_t capa
         // SEGV_ACCERR, on the first LOG frame). One reused buffer; a ~4 MB memcpy per frame.
         apvScratch_.assign(data + info.offset, data + info.offset + info.size);
         if (apvLogAccessUnitInPlace(apvScratch_.data(), apvScratch_.size(), logColour().primaries,
-                                    logColour().transfer) == 0 && !apvLogWarned_) {
+                                    logColour().transfer, logColour().matrix) == 0 && !apvLogWarned_) {
             apvLogWarned_ = true;
             __android_log_print(ANDROID_LOG_WARN, kTag, "VIDEO_APV_LOG_COLOR not rewritten (no frame header found)");
         }
@@ -602,8 +636,9 @@ bool NativeAvRecorder::stop() noexcept {
         std::string error;
         const bool patched = patchMp4DeviceMetadata(
             outputFd_, {settings_.deviceMake, settings_.deviceModel, settings_.software, settings_.renderProfile,
-                        settings_.gamut, settings_.transfer, std::to_string(settings_.bitDepth), settings_.log}, &error);
-        if (!patched && settings_.log) setFailure("LOG metadata finalization failed: " + error);
+                        settings_.gamut, settings_.transfer, std::to_string(settings_.bitDepth),
+                        settings_.log && !dvActive_}, &error);
+        if (!patched && settings_.log && !dvActive_) setFailure("LOG metadata finalization failed: " + error);
         std::lock_guard<std::mutex> lock(statsMutex_);
         metadataStatus_ = patched ? "written" : "failed: " + error;
         if (!patched) __android_log_print(ANDROID_LOG_WARN, kTag, "MP4_METADATA_SKIPPED %s", error.c_str());

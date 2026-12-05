@@ -13,7 +13,8 @@ import androidx.compose.runtime.mutableStateOf
  */
 object VideoCodecSettings {
     /** RAW: the sensor's frames, losslessly compressed, to a .rraw file (RawVideoRecorder); in testing. */
-    enum class Codec(val label: String) { Hevc("HEVC"), Apv("APV"), Raw("RAW") }
+    /** Rawr 17U fork: DV - Dolby Vision 8.4 with the HDR HLG profile (HEVC with the encoder's Dolby Vision data). */
+    enum class Codec(val label: String) { Hevc("HEVC"), Apv("APV"), DolbyVision("DV"), Raw("RAW") }
 
     private const val PREFS = "rawr_video_codec"
     const val APV_MAX_MBPS = 2100
@@ -25,12 +26,15 @@ object VideoCodecSettings {
     private val codecState = mutableStateOf(Codec.Hevc)
     private val apvBppState = mutableStateOf(DEFAULT_BPP)
     @Volatile private var hardwareApv: Boolean? = null
+    @Volatile private var hardwareDolbyVision: Boolean? = null
 
     val codec: Codec get() = codecState.value
     /** APV bits per pixel per frame: the bitrate follows the frame size and rate (DEFAULT_BPP ~ 4K60 1.84 Gb/s). */
     val apvBpp: Float get() = apvBppState.value
     /** APV is used only where the phone has a hardware APV encoder. */
     fun apv(): Boolean = codec == Codec.Apv && hasHardwareApvEncoder()
+    /** Rawr 17U fork: Dolby Vision is asked for; the recorder uses it with the HDR HLG profile only (else HEVC). */
+    fun dolbyVision(): Boolean = codec == Codec.DolbyVision && hasHardwareDolbyVisionEncoder()
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -57,7 +61,16 @@ object VideoCodecSettings {
         minOf(APV_MAX_MBPS.toLong(), (apvBpp.toDouble() * width * height * fps / 1e6).toLong()).toInt()
 
     /** The codecs this phone offers: APV only with a hardware APV encoder. */
-    fun available(): List<Codec> = Codec.entries.filter { it != Codec.Apv || hasHardwareApvEncoder() }
+    fun available(): List<Codec> = Codec.entries.filter {
+        (it != Codec.Apv || hasHardwareApvEncoder()) && (it != Codec.DolbyVision || hasHardwareDolbyVisionEncoder())
+    }
+
+    fun hasHardwareDolbyVisionEncoder(): Boolean = hardwareDolbyVision ?: runCatching {
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any {
+            it.isEncoder && !it.isSoftwareOnly &&
+                it.supportedTypes.any { type -> type.equals("video/dolby-vision", ignoreCase = true) }
+        }
+    }.getOrDefault(false).also { hardwareDolbyVision = it }
 
     fun hasHardwareApvEncoder(): Boolean = hardwareApv ?: runCatching {
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any {

@@ -60,6 +60,9 @@ internal fun VideoEncoderSettings(state: SettingsUiState, dispatch: SettingsDisp
                     supportingText = (if (apvSupported) "APV (Advanced Professional Video): 4:2:2 10-bit, every frame " +
                         "a key frame, on this phone's hardware encoder - for grading and editing. Files are large " +
                         "(4K60 about 14 GB a minute) and open in DaVinci Resolve, FFmpeg and Klipp.\n" else "") +
+                        (if (codecs.hasHardwareDolbyVisionEncoder()) "DV (testing): Dolby Vision 8.4 with the HDR HLG " +
+                            "profile - HEVC with an HLG picture plus the phone encoder's Dolby Vision data; players " +
+                            "without Dolby Vision show the HLG. With other profiles DV records HEVC.\n" else "") +
                         "RAW (testing): the sensor's frames as the lens reads them (Open Gate on a 4:3 lens), " +
                         "losslessly compressed, with the sound, to one .rraw file in Documents/Rawr RAW - about " +
                         "11 GB a minute at 4096x3072 30 fps. At 60 fps it records 3408x2560 (the 4:3 Open Gate area of the " +
