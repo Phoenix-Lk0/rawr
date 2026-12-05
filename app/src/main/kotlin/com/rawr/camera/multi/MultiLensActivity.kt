@@ -392,7 +392,7 @@ class MultiLensActivity : Activity() {
         val missing = chosen.size - taken.size
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         (ioHandler ?: h).post {
-            val saved = mutableListOf<String>()
+            val saved = mutableListOf<Pair<android.net.Uri, String>>()
             for ((lens, image) in taken) {
                 try {
                     saved += save(lens, image, result, rotation, stamp)
@@ -403,13 +403,16 @@ class MultiLensActivity : Activity() {
                 }
             }
             shooting = false
+            // The three JPEGs go to the Renderer in one batch, so they all come even if Rawr is left meanwhile.
+            if (saved.isNotEmpty()) LoficJpegQueue.addAll(this, saved)
             message("Saved ${saved.size} DNG" + (if (missing > 0) " ($missing lens(es) sent no RAW)" else "") +
                 (if (saved.isNotEmpty()) ". " + LoficJpegQueue.userHint(this) else ""))
-            Log.i(TAG, "MULTI_SAVED " + saved.joinToString(" ") + " missing=$missing")
+            Log.i(TAG, "MULTI_SAVED " + saved.joinToString(" ") { it.second } + " missing=$missing")
         }
     }
 
-    private fun save(lens: Lens, image: Image, result: TotalCaptureResult, rotation: Int, stamp: String): String {
+    private fun save(lens: Lens, image: Image, result: TotalCaptureResult, rotation: Int,
+                     stamp: String): Pair<android.net.Uri, String> {
         val c = lens.characteristics ?: error("no characteristics")
         val physical = result.physicalCameraTotalResults[lens.id] ?: error("no result for ${lens.id}")
         val name = "RAWR_${stamp}_MULTI_${lens.label.replace(".", "")}.dng"
@@ -436,8 +439,7 @@ class MultiLensActivity : Activity() {
             contentResolver.delete(uri, null, null)
             throw e
         }
-        LoficJpegQueue.add(this, uri, name)
-        return name
+        return uri to name
     }
 
     private fun closeCamera() {

@@ -106,7 +106,11 @@ internal class RendererStore private constructor(private val context: Context) {
         if (bulk.value.running || items.isEmpty()) return
         bulkCancelled = false
         mutableBulk.value = BulkRenderState(total = items.size, current = items.first().second)
+        // Rawr 17U fork: the service stays up for the whole batch (RendererService.hold), started now, while the app is
+        // still in front; a later start from the background is refused and that DNG got no JPEG.
+        val held = runCatching { RendererService.hold(context) }.isSuccess
         scope.launch {
+          try {
             for ((uri, name) in items) {
                 if (bulkCancelled) break
                 mutableBulk.update { it.copy(current = name) }
@@ -125,6 +129,9 @@ internal class RendererStore private constructor(private val context: Context) {
                 }
             }
             mutableBulk.update { it.copy(current = null) }
+          } finally {
+            if (held) runCatching { RendererService.release(context) }
+          }
         }
     }
 
