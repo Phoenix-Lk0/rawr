@@ -639,11 +639,40 @@ std::vector<float> DngSource::normalized(uint32_t x, uint32_t y, uint32_t w, uin
     auto pixels = read(x, y, w, h);
 #endif
     std::vector<float> result(size_t(w) * h);
-    for (uint32_t yy = 0; yy < h; ++yy)
-        for (uint32_t xx = 0; xx < w; ++xx) {
-            const size_t i = size_t(yy) * w + xx;
-            result[i] = normalizedSample(pixels.empty() ? 0 : pixels[i], x + xx, y + yy, shading);
+    auto rows = [&](uint32_t from, uint32_t to) {
+        for (uint32_t yy = from; yy < to; ++yy)
+            for (uint32_t xx = 0; xx < w; ++xx) {
+                const size_t i = size_t(yy) * w + xx;
+                result[i] = normalizedSample(pixels.empty() ? 0 : pixels[i], x + xx, y + yy, shading);
+            }
+    };
+    // Rawr 17U fork: each sample interpolates every GainMap (DngCreator DNGs carry four, the multi-lens camera's):
+    // a 12 MP frame took seconds on one core. Rows are independent, so large requests share them among cores
+    // (the binned cache already calls this from several threads at once).
+    const unsigned workers = std::clamp(std::thread::hardware_concurrency(), 1u, 8u);
+    if (workers < 2 || h < 2u * workers || size_t(w) * h < (size_t(1) << 20)) {
+        rows(0, h);
+        return result;
+    }
+    std::vector<std::exception_ptr> errors(workers);
+    {
+        std::vector<std::thread> threads;
+        rawrcam::support::JoinGuard joinAll(threads);
+        const uint32_t band = (h + workers - 1) / workers;
+        for (unsigned t = 0; t < workers; ++t) {
+            const uint32_t from = std::min(h, t * band), to = std::min(h, from + band);
+            if (from >= to) break;
+            threads.emplace_back([&, t, from, to] {
+                try {
+                    rows(from, to);
+                } catch (...) {
+                    errors[t] = std::current_exception();
+                }
+            });
         }
+    }
+    for (auto& error : errors)
+        if (error) std::rethrow_exception(error);
     return result;
 }
 void DngSource::prepareBinned(const std::string& path, bool shading, const std::function<void()>& check) {

@@ -422,7 +422,10 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                         __android_log_print(ANDROID_LOG_INFO, "RawrRenderer", "MULTI_DNG_KEY ev100=%.2f night=%.2f ev=%.2f",
                                             double(ev100), double(keyOffsetEv), double(o.meterSceneKeyEv));
                     }
-                    keyOffsetEv += o.meterSceneKeyEv;
+                    // The camera's photos of the same dim room came out ~1 EV darker (multi13: EV -1 matched them,
+                    // medians 31-37 against 35; multi14: EV 0 at 54-74 against 29).
+                    constexpr float kMultiBiasEv = -1.0f;
+                    keyOffsetEv += o.meterSceneKeyEv + kMultiBiasEv;
                 }
                 const float keyed = std::exp2(std::log2(rawrcam::color::autoKeyPolicy(
                                                   rawrcam::color::AutoKeyMode::Natural).targetLuma) +

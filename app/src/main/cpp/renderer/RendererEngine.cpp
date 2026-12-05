@@ -418,6 +418,7 @@ void RendererEngine::prepare(DngSource& source, const std::string& path, const R
             if (!ok) dualFiltered.reset();  // aligned frame checked above; paranoia only
         }
         const int mainBase = dualFiltered ? 20 : 5, mainSpan = dualFiltered ? 25 : 40;
+        double readMs = 0.0;  // Rawr 17U fork: the RAW read and normalisation of the tiles (WORKING_RAW_READ)
         for (uint32_t y = 0; y < h; y += tile)
             for (uint32_t x = 0; x < w; x += tile) {
                 check();
@@ -456,8 +457,11 @@ void RendererEngine::prepare(DngSource& source, const std::string& path, const R
                     vkCmdPipelineBarrier(commands.command, VK_PIPELINE_STAGE_TRANSFER_BIT,
                                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &bb, 0, nullptr);
                 } else {
+                    const auto readBegin = std::chrono::steady_clock::now();
                     auto raw = normalized(left, top, tw, th);
                     std::memcpy(upload.data, raw.data(), raw.size() * 4);
+                    readMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - readBegin)
+                                  .count();
                 }
                 barrier(commands.command, output.value.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
                 std::unique_ptr<vng4::Vng4Pipeline> vng;
@@ -569,11 +573,16 @@ void RendererEngine::prepare(DngSource& source, const std::string& path, const R
                 if (rcdPipeline) rcdPipeline->forgetExternalImageView(output.value.view);
                 progress = mainBase + int(double(mainSpan) * (size_t(y) * w + x) / (size_t(w) * h));
             }
+        const auto writeBegin = std::chrono::steady_clock::now();
         if (msync(file.data, file.size, MS_SYNC) || fsync(file.fd))
             throw std::runtime_error("Cannot persist renderer cache");
         std::filesystem::rename(temporary, path);
         lastDemosaicMs_ =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - demosaicBegin).count();
+        __android_log_print(ANDROID_LOG_INFO, "RawrRenderer", "WORKING_RAW_READ %ux%u demosaic=%s readMs=%.0f syncMs=%.0f totalMs=%.0f",
+                            w, h, options.demosaic.c_str(), readMs,
+                            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - writeBegin).count(),
+                            lastDemosaicMs_);
     } catch (...) {
         std::filesystem::remove(temporary);
         throw;
