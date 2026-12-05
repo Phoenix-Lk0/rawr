@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicInteger
@@ -25,6 +26,17 @@ internal object LoficJpegQueue {
     private val queue = Channel<List<Pair<Uri, String>>>(Channel.UNLIMITED)
     @Volatile private var started = false
     private val pending = AtomicInteger(0)
+
+    /**
+     * Rawr 17U fork: screens that hold the queue while they are open (the multi-lens camera). Its three-lens preview
+     * and the Renderer slowed each other down (a JPEG took 60-90 s, against about 20 s with the screen closed), so its
+     * JPEGs start once it is left; a batch already rendering carries on.
+     */
+    private val holds = MutableStateFlow(0)
+
+    fun hold() { holds.value += 1 }
+
+    fun release() { holds.value = (holds.value - 1).coerceAtLeast(0) }
 
     /**
      * What to tell the user after a LOFIC shot: the JPEG comes later, from the Renderer (about 10-15 s each), and its
@@ -68,6 +80,7 @@ internal object LoficJpegQueue {
                     // The user's own Renderer batch can start between the wait and the call: renderAll then does
                     // nothing, so wait again until this batch is the one being rendered.
                     while (true) {
+                        holds.first { it == 0 }
                         store.bulk.first { !it.running }
                         store.renderAll(batch) { settings.values.first() }
                         if (store.bulk.value.current in names) break

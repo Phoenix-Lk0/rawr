@@ -336,6 +336,8 @@ class MultiLensActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // The JPEGs wait while this screen is open: its preview and the Renderer slowed each other down 3-4x.
+        LoficJpegQueue.hold()
         if (postureListener.canDetectOrientation()) postureListener.enable()
         if (thread == null) {
             thread = HandlerThread("multi-camera").also { it.start(); handler = Handler(it.looper) }
@@ -355,6 +357,7 @@ class MultiLensActivity : Activity() {
         handler = null
         io = null
         ioHandler = null
+        LoficJpegQueue.release()
         super.onPause()
     }
 
@@ -911,7 +914,7 @@ class MultiLensActivity : Activity() {
             // The three JPEGs go to the Renderer in one batch, so they all come even if Rawr is left meanwhile.
             if (saved.isNotEmpty()) LoficJpegQueue.addAll(this, saved)
             message("Saved ${saved.size} DNG" + (if (missing > 0) " ($missing lens(es) sent no RAW)" else "") +
-                (if (saved.isNotEmpty()) ". " + LoficJpegQueue.userHint(this) else ""))
+                (if (saved.isNotEmpty()) ". JPEG when you leave this screen, about 20 s each" else ""))
             Log.i(TAG, "MULTI_SAVED " + saved.joinToString(" ") { it.second } + " missing=$missing")
         }
     }
