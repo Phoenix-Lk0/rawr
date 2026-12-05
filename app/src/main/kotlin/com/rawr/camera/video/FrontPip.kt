@@ -231,4 +231,8 @@ object FrontPip {
                                                    uvPixelStride: Int)
     @JvmStatic private external fun nativeSetGeometry(recordingRotation: Int, frontRotation: Int, mirror: Boolean)
     @JvmStatic private external fun nativeSetLayout(layout: Int)
+    @JvmStatic private external fun nativeSetViewRotation(rotation: Int)
+
+    /** The rotation the viewfinder shows the video with (DUAL centres the main picture in its half by it). */
+    fun setViewRotation(rotation: Int) = nativeSetViewRotation(rotation)
 }

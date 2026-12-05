@@ -1,5 +1,6 @@
 package com.rawr.camera
 
+import com.rawr.camera.ui.isFrontLens
 import kotlinx.coroutines.flow.drop
 import com.rawr.camera.settings.model.withLensSelected
 import com.rawr.camera.settings.model.MultiframeNumericParameter
@@ -352,6 +353,17 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 val twin = com.rawr.camera.model.TeleOpticalZoom.twinOf(lens, lenses) ?: return@collect
                 controller.dispatch(com.rawr.camera.architecture.SetTeleZoomMm(com.rawr.camera.model.TeleOpticalZoom.MIN_MM))
                 controller.dispatch(com.rawr.camera.architecture.SelectLens(twin.id))
+            }
+        }
+        viewModelScope.launch {
+            // Rawr 17U fork: the front lens as the main camera turns the front camera box (PIP/DUAL) off: one camera
+            // cannot be both. The FRONT button stays off while that lens is in use.
+            controller.state.map { state ->
+                state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }
+                    ?.isFrontLens() == true
+            }.distinctUntilChanged().collect { front ->
+                if (front && com.rawr.camera.video.FrontPip.enabled)
+                    com.rawr.camera.video.FrontPip.setMode(getApplication(), com.rawr.camera.video.FrontPip.Mode.Off)
             }
         }
         viewModelScope.launch {

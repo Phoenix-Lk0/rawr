@@ -28,7 +28,7 @@ import com.rawr.camera.video.FrontPip
  * video, and fixed while recording.
  */
 @Composable
-internal fun FrontPipButton(locked: Boolean, modifier: Modifier = Modifier) {
+internal fun FrontPipButton(locked: Boolean, frontMain: Boolean = false, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     remember { FrontPip.load(context) }
     if (!FrontPip.buttonEnabled) return
@@ -36,7 +36,8 @@ internal fun FrontPipButton(locked: Boolean, modifier: Modifier = Modifier) {
     val rawVideo = com.rawr.camera.video.VideoCodecSettings.codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw
     val mode = FrontPip.mode
     val on = mode != FrontPip.Mode.Off && !rawVideo
-    val enabled = !locked && !rawVideo
+    // Not with the front camera as the main one: it cannot also be the box.
+    val enabled = !locked && !rawVideo && !frontMain
     val contentColor = when {
         on -> CaptureColors.OnAccent
         enabled -> Color.White.copy(alpha = .7f)
@@ -60,7 +61,11 @@ internal fun FrontPipButton(locked: Boolean, modifier: Modifier = Modifier) {
                 } else Modifier
             )
             .semantics {
-                contentDescription = "Front camera in the video: ${if (rawVideo) "not in RAW video" else mode.label}." +
+                contentDescription = "Front camera in the video: ${when {
+                    rawVideo -> "not in RAW video"
+                    frontMain -> "not with the front lens"
+                    else -> mode.label
+                }}." +
                     if (enabled) " Tap to change." else ""
             },
         contentAlignment = Alignment.Center

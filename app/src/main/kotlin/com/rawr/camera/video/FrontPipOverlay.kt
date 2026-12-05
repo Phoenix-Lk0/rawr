@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,8 @@ fun FrontPipOverlay(locked: Boolean, accent: Color, pictureAspect: Float, cropAs
     val cropW = if (cropAspect > pictureAspect) pictureAspect / cropAspect else 1f
     val cropH = if (cropAspect > 0f && cropAspect < pictureAspect) cropAspect else pictureAspect
     val shown = turnToViewfinder(playedRect(mode, rotation, cropH / cropW), rotation)
+    // DUAL: the viewfinder centres the main picture in its half as the recording does (native, by this rotation).
+    LaunchedEffect(rotation) { FrontPip.setViewRotation(rotation) }
     var texture by remember { mutableStateOf<SurfaceTexture?>(null) }
     LifecycleResumeEffect(texture) {
         val session = texture?.let { FrontPip.Session(context, it).also { s -> s.open() } }
@@ -127,7 +130,9 @@ private fun playedRect(mode: FrontPip.Mode, rotation: Int, pictureAspect: Float)
     val bw = if (frontAspect >= 1f) longest else longest * frontAspect
     val bh = if (frontAspect >= 1f) longest / frontAspect else longest
     val margin = 0.035f * short
-    return floatArrayOf(1f - (margin + bw) / w, margin / h, bw / w, bh / h)
+    // Top right; held sideways the way that puts that corner under the controls (rotation 0), top left (VideoPip).
+    val x = if (rotation == 0) margin / w else 1f - (margin + bw) / w
+    return floatArrayOf(x, margin / h, bw / w, bh / h)
 }
 
 /** The played rectangle as the portrait viewfinder shows it: the picture turned by 90 - rotation, clockwise. */

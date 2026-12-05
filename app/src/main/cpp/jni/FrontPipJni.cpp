@@ -30,3 +30,8 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_video_FrontPip_nativeSetG
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_video_FrontPip_nativeSetLayout(JNIEnv*, jclass, jint layout) {
     rawrcam::video::pip::setLayout(layout);
 }
+
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_video_FrontPip_nativeSetViewRotation(JNIEnv*, jclass,
+                                                                                         jint rotation) {
+    rawrcam::video::pip::setViewRotation(rotation);
+}

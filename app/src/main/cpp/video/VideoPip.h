@@ -23,6 +23,11 @@ void setGeometry(int recordingRotation, int frontRotation, bool mirror) noexcept
 // 0: a box in the top right corner (picture-in-picture); 1: dual, the front camera fills the second half of the
 // picture as it plays (the bottom half held upright, the right half held sideways), as the stock dual video.
 void setLayout(int layout) noexcept;
+// The rotation the viewfinder shows the video with now (FrontPipOverlay: the recording's, or the phone's while idle).
+void setViewRotation(int rotation) noexcept;
+// DUAL in the viewfinder: the main picture keeps its centre in its half, as the recording does (VideoPip). 0: off;
+// 1: the main half is the low half of the frame's x (sensor orientation); 2: the high half.
+uint32_t dualViewMode() noexcept;
 }  // namespace pip
 
 class VideoPip final {
@@ -49,8 +54,21 @@ class VideoPip final {
         void* mapped = nullptr;
     };
     void destroy() noexcept;
+    // DUAL: the main picture moved a quarter in so its centre fills its half (video_pip_shift.comp).
+    void recordDualShift(VkCommandBuffer command, uint32_t imageIndex, uint32_t width, uint32_t height, int rotation,
+                         const Target& target);
+    bool ensureScratch(VkDeviceSize bytes);
     VkPhysicalDevice physical_;
     VkDevice device_;
+    bool tenBit_ = true;
+    VkDescriptorSetLayout shiftSetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout shiftLayout_ = VK_NULL_HANDLE;
+    VkPipeline shiftPipeline_ = VK_NULL_HANDLE;
+    std::vector<VkDescriptorSet> shiftSets_;
+    VkBuffer scratch_ = VK_NULL_HANDLE;
+    VkDeviceMemory scratchMemory_ = VK_NULL_HANDLE;
+    VkDeviceSize scratchBytes_ = 0;
+    bool shiftLogged_ = false;
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;

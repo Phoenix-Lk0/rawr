@@ -11,6 +11,7 @@
 
 #include "video_pip_nv12.h"
 #include "video_pip_p010.h"
+#include "video_pip_shift.h"
 #include "vulkan/HostMemory.h"
 
 namespace rawrcam::video {
@@ -29,6 +30,7 @@ struct Store {
     int recordingRotation = 90, frontRotation = 270;
     bool mirror = true;
     int layout = 0;
+    int viewRotation = 90;
 };
 Store& store() {
     static Store s;
@@ -86,10 +88,21 @@ void setLayout(int layout) noexcept {
     std::lock_guard<std::mutex> lock(store().mutex);
     store().layout = layout == 1 ? 1 : 0;
 }
+void setViewRotation(int rotation) noexcept {
+    std::lock_guard<std::mutex> lock(store().mutex);
+    store().viewRotation = ((rotation % 360) + 360) % 360;
+}
+uint32_t dualViewMode() noexcept {
+    if (!enabled()) return 0;
+    std::lock_guard<std::mutex> lock(store().mutex);
+    if (store().layout != 1) return 0;
+    // Played top (upright) or left (sideways) is the frame's low x at 90 and 0 degrees, its high x at 270 and 180.
+    return store().viewRotation == 0 || store().viewRotation == 90 ? 1u : 2u;
+}
 }  // namespace pip
 
 VideoPip::VideoPip(VkPhysicalDevice physical, VkDevice device, bool tenBit, uint32_t images)
-    : physical_(physical), device_(device) {
+    : physical_(physical), device_(device), tenBit_(tenBit) {
     try {
         std::array<VkDescriptorSetLayoutBinding, 2> bindings{};
         bindings[0] = {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};  // encoder
@@ -123,10 +136,26 @@ VideoPip::VideoPip(VkPhysicalDevice physical, VkDevice device, bool tenBit, uint
         const VkResult made = vkCreateComputePipelines(device_, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &pipeline_);
         vkDestroyShaderModule(device_, module, nullptr);
         check(made, "pipeline");
-        std::array<VkDescriptorPoolSize, 1> sizes{{{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 * images}}};
+        // DUAL's shift pass: the encoder buffer and a scratch buffer, 12 words of push constants.
+        check(vkCreateDescriptorSetLayout(device_, &setInfo, nullptr, &shiftSetLayout_), "shift set layout");
+        VkPushConstantRange shiftPush{VK_SHADER_STAGE_COMPUTE_BIT, 0, 12 * sizeof(uint32_t)};
+        layoutInfo.pSetLayouts = &shiftSetLayout_;
+        layoutInfo.pPushConstantRanges = &shiftPush;
+        check(vkCreatePipelineLayout(device_, &layoutInfo, nullptr, &shiftLayout_), "shift pipeline layout");
+        shaderInfo.codeSize = video_pip_shift_spv_size;
+        shaderInfo.pCode = reinterpret_cast<const uint32_t*>(video_pip_shift_spv);
+        VkShaderModule shiftModule = VK_NULL_HANDLE;
+        check(vkCreateShaderModule(device_, &shaderInfo, nullptr, &shiftModule), "shift shader");
+        pipelineInfo.stage.module = shiftModule;
+        pipelineInfo.layout = shiftLayout_;
+        const VkResult shiftMade =
+            vkCreateComputePipelines(device_, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &shiftPipeline_);
+        vkDestroyShaderModule(device_, shiftModule, nullptr);
+        check(shiftMade, "shift pipeline");
+        std::array<VkDescriptorPoolSize, 1> sizes{{{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4 * images}}};
         VkDescriptorPoolCreateInfo poolInfo{};
         poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        poolInfo.maxSets = images;
+        poolInfo.maxSets = 2 * images;
         poolInfo.poolSizeCount = uint32_t(sizes.size());
         poolInfo.pPoolSizes = sizes.data();
         check(vkCreateDescriptorPool(device_, &poolInfo, nullptr, &pool_), "pool");
@@ -138,6 +167,10 @@ VideoPip::VideoPip(VkPhysicalDevice physical, VkDevice device, bool tenBit, uint
         allocInfo.descriptorSetCount = images;
         allocInfo.pSetLayouts = layouts.data();
         check(vkAllocateDescriptorSets(device_, &allocInfo, sets_.data()), "sets");
+        std::vector<VkDescriptorSetLayout> shiftLayouts(images, shiftSetLayout_);
+        shiftSets_.resize(images);
+        allocInfo.pSetLayouts = shiftLayouts.data();
+        check(vkAllocateDescriptorSets(device_, &allocInfo, shiftSets_.data()), "shift sets");
         frames_.resize(images);
         for (auto& frame : frames_) {
             VkBufferCreateInfo info{};
@@ -172,6 +205,18 @@ void VideoPip::destroy() noexcept {
         frame = {};
     }
     frames_.clear();
+    if (scratch_) vkDestroyBuffer(device_, scratch_, nullptr);
+    if (scratchMemory_) vkFreeMemory(device_, scratchMemory_, nullptr);
+    scratch_ = VK_NULL_HANDLE;
+    scratchMemory_ = VK_NULL_HANDLE;
+    scratchBytes_ = 0;
+    if (shiftPipeline_) vkDestroyPipeline(device_, shiftPipeline_, nullptr);
+    if (shiftLayout_) vkDestroyPipelineLayout(device_, shiftLayout_, nullptr);
+    if (shiftSetLayout_) vkDestroyDescriptorSetLayout(device_, shiftSetLayout_, nullptr);
+    shiftPipeline_ = VK_NULL_HANDLE;
+    shiftLayout_ = VK_NULL_HANDLE;
+    shiftSetLayout_ = VK_NULL_HANDLE;
+    shiftSets_.clear();
     if (pipeline_) vkDestroyPipeline(device_, pipeline_, nullptr);
     if (layout_) vkDestroyPipelineLayout(device_, layout_, nullptr);
     if (pool_) vkDestroyDescriptorPool(device_, pool_, nullptr);
@@ -223,7 +268,9 @@ bool VideoPip::record(VkCommandBuffer command, uint32_t imageIndex, uint32_t wid
         pw = Wfd >= Hfd ? longest : std::round(longest * Wfd / Hfd);
         ph = Wfd >= Hfd ? std::round(longest * Hfd / Wfd) : longest;
         py0 = std::round(0.035f * shortSide);
-        px0 = Wd - py0 - pw;
+        // Top right; held sideways the way that puts that corner under the viewfinder's controls (rotation 0), top
+        // left, so it stays in sight (FrontPipOverlay places the live view the same).
+        px0 = rotation == 0 ? py0 : Wd - py0 - pw;
         radius = std::round(0.08f * std::min(pw, ph));
     }
     // The front frame fills the area: cropped about its centre where the shapes differ (dual).
@@ -300,6 +347,7 @@ bool VideoPip::record(VkCommandBuffer command, uint32_t imageIndex, uint32_t wid
            target.yStrideWords, target.cOffsetWords, target.cStrideWords, target.swapUV, 0, 0,
            px0, py0, pw, ph, radius, cropX, cropY, 0};
     static_assert(sizeof(Push) == 28 * sizeof(uint32_t), "pip push constants");
+    if (layout == 1) recordDualShift(command, imageIndex, width, height, rotation, target);
     vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_);
     vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &sets_[imageIndex], 0, nullptr);
     vkCmdPushConstants(command, layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
@@ -313,6 +361,110 @@ bool VideoPip::record(VkCommandBuffer command, uint32_t imageIndex, uint32_t wid
                             double(pw), double(ph), ox, oy, ex, ey, outputGamut, outputTransfer);
     }
     return true;
+}
+
+bool VideoPip::ensureScratch(VkDeviceSize bytes) {
+    if (scratch_ && scratchBytes_ >= bytes) return true;
+    if (scratch_) vkDestroyBuffer(device_, scratch_, nullptr);
+    if (scratchMemory_) vkFreeMemory(device_, scratchMemory_, nullptr);
+    scratch_ = VK_NULL_HANDLE;
+    scratchMemory_ = VK_NULL_HANDLE;
+    scratchBytes_ = 0;
+    VkBufferCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    info.size = bytes;
+    info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    if (vkCreateBuffer(device_, &info, nullptr, &scratch_) != VK_SUCCESS) return false;
+    VkMemoryRequirements req{};
+    vkGetBufferMemoryRequirements(device_, scratch_, &req);
+    VkPhysicalDeviceMemoryProperties properties{};
+    vkGetPhysicalDeviceMemoryProperties(physical_, &properties);
+    uint32_t type = UINT32_MAX;
+    for (uint32_t i = 0; i < properties.memoryTypeCount && type == UINT32_MAX; ++i)
+        if ((req.memoryTypeBits & (1u << i)) &&
+            (properties.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
+            type = i;
+    for (uint32_t i = 0; i < properties.memoryTypeCount && type == UINT32_MAX; ++i)
+        if (req.memoryTypeBits & (1u << i)) type = i;
+    VkMemoryAllocateInfo alloc{};
+    alloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc.allocationSize = req.size;
+    alloc.memoryTypeIndex = type;
+    if (type == UINT32_MAX || vkAllocateMemory(device_, &alloc, nullptr, &scratchMemory_) != VK_SUCCESS ||
+        vkBindBufferMemory(device_, scratch_, scratchMemory_, 0) != VK_SUCCESS) {
+        vkDestroyBuffer(device_, scratch_, nullptr);
+        if (scratchMemory_) vkFreeMemory(device_, scratchMemory_, nullptr);
+        scratch_ = VK_NULL_HANDLE;
+        scratchMemory_ = VK_NULL_HANDLE;
+        return false;
+    }
+    scratchBytes_ = bytes;
+    return true;
+}
+
+void VideoPip::recordDualShift(VkCommandBuffer command, uint32_t imageIndex, uint32_t width, uint32_t height,
+                               int rotation, const Target& target) {
+    // Along the stored frame's x the halves split (upright: top/bottom; sideways: left/right). The main half moves
+    // its content a quarter of the frame in, whole words: P010 holds 2 pixels (or 1 chroma pair) a word, NV12 4.
+    const uint32_t perWord = tenBit_ ? 2u : 4u;
+    if (!shiftPipeline_ || imageIndex >= shiftSets_.size() || width % (4u * perWord) != 0u || height % 2u != 0u) return;
+    const uint32_t halfWords = width / 2u / perWord, quarterWords = width / 4u / perWord;
+    const bool mainLow = rotation == 0 || rotation == 90;
+    const uint32_t rowsY = height, rowsC = height / 2u;
+    if (!ensureScratch(VkDeviceSize(halfWords) * (rowsY + rowsC) * 4u)) return;
+    VkDescriptorBufferInfo encoderInfo{target.buffer, 0, VK_WHOLE_SIZE};
+    VkDescriptorBufferInfo scratchInfo{scratch_, 0, VK_WHOLE_SIZE};
+    std::array<VkWriteDescriptorSet, 2> writes{};
+    for (uint32_t i = 0; i < 2; ++i) {
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstSet = shiftSets_[imageIndex];
+        writes[i].dstBinding = i;
+        writes[i].descriptorCount = 1;
+        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[i].pBufferInfo = i == 0 ? &encoderInfo : &scratchInfo;
+    }
+    vkUpdateDescriptorSets(device_, uint32_t(writes.size()), writes.data(), 0, nullptr);
+    auto barrier = [&](VkBuffer buffer, VkAccessFlags from, VkAccessFlags to) {
+        VkBufferMemoryBarrier b{};
+        b.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+        b.srcAccessMask = from;
+        b.dstAccessMask = to;
+        b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.buffer = buffer;
+        b.size = VK_WHOLE_SIZE;
+        vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0,
+                             nullptr, 1, &b, 0, nullptr);
+    };
+    struct ShiftPush {
+        uint32_t yOffset, yStride, cOffset, cStride;
+        uint32_t rowsY, rowsC, halfWords, firstWord;
+        int32_t shift, pass, pad0, pad1;
+    } push{target.yOffsetWords, target.yStrideWords, target.cOffsetWords, target.cStrideWords,
+           rowsY, rowsC, halfWords, mainLow ? 0u : halfWords,
+           mainLow ? int32_t(quarterWords) : -int32_t(quarterWords), 0, 0, 0};
+    static_assert(sizeof(ShiftPush) == 12 * sizeof(uint32_t), "pip shift push constants");
+    vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, shiftPipeline_);
+    vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, shiftLayout_, 0, 1, &shiftSets_[imageIndex], 0,
+                            nullptr);
+    // The scratch was read by the last frame's second pass.
+    barrier(scratch_, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_WRITE_BIT);
+    const uint32_t groupsX = (halfWords + 63u) / 64u, groupsY = (rowsY + rowsC + 3u) / 4u;
+    vkCmdPushConstants(command, shiftLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+    vkCmdDispatch(command, groupsX, groupsY, 1);
+    barrier(scratch_, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
+    barrier(target.buffer, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT);
+    push.pass = 1;
+    vkCmdPushConstants(command, shiftLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+    vkCmdDispatch(command, groupsX, groupsY, 1);
+    // The box pass reads and rewrites the front half next.
+    barrier(target.buffer, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+    if (!shiftLogged_) {
+        shiftLogged_ = true;
+        __android_log_print(ANDROID_LOG_INFO, kTag, "VIDEO_PIP_DUAL_SHIFT frame=%ux%u rotation=%d half=%s words=%u/%u",
+                            width, height, rotation, mainLow ? "low" : "high", halfWords, quarterWords);
+    }
 }
 
 }  // namespace rawrcam::video

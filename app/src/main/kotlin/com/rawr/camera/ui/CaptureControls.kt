@@ -118,6 +118,8 @@ internal fun CaptureControls(
     val lensSwitchWhileRecording = isVideo && videoControls.recording && !videoControls.busy &&
         com.rawr.camera.video.VideoCodecSettings.codec != com.rawr.camera.video.VideoCodecSettings.Codec.Raw
     val lensLock = recordingLock && !lensSwitchWhileRecording
+    // Rawr 17U fork: the front lens in use as the main camera leaves no front camera for the box (FrontPip).
+    val frontMainLens = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }?.isFrontLens() == true
     if (isVideo || state.captureLayout == CaptureControlLayout.Compact) {
         // Shared bottom cluster: identical heights and element positions in
         // both modes. The center swaps photo shutter <-> 70dp record button;
@@ -202,7 +204,7 @@ internal fun CaptureControls(
                     if (isVideo) LookSheetButton(Modifier.graphicsLayer { alpha = selectorsAlpha })
                     else Spacer(Modifier.size(52.dp))
                     // Rawr 17U fork: the front camera in the video (Settings > Video > Front camera).
-                    if (isVideo) FrontPipButton(locked = recordingLock, modifier = Modifier.graphicsLayer { alpha = selectorsAlpha })
+                    if (isVideo) FrontPipButton(locked = recordingLock, frontMain = frontMainLens, modifier = Modifier.graphicsLayer { alpha = selectorsAlpha })
                 }
                 Spacer(Modifier.weight(1f))
                 ModeSelectorStrip(
@@ -256,7 +258,7 @@ internal fun CaptureControls(
                         PhotoLookToggles(state, dispatch, onOpenFilmSimSettings, onOpenMultiframeSettings)
                     } else {
                         // Rawr 17U fork: the front camera in the video (Settings > Video > Front camera).
-                        FrontPipButton(locked = recordingLock, modifier = Modifier.graphicsLayer { alpha = selectorsAlpha })
+                        FrontPipButton(locked = recordingLock, frontMain = frontMainLens, modifier = Modifier.graphicsLayer { alpha = selectorsAlpha })
                     }
                 }
             }
