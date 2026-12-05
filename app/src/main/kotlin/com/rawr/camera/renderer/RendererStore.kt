@@ -36,6 +36,9 @@ internal data class BulkRenderState(
 }
 
 /** Coordinates renderer use cases under one native-operation lane. */
+/** Rawr 17U fork: the multi-lens camera's DNG names (RAWR_<stamp>_MULTI_<lens>.dng). */
+internal val MULTI_NAME = Regex("_MULTI_[0-9]+x")
+
 internal class RendererStore private constructor(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lane = Mutex()
@@ -205,7 +208,10 @@ internal class RendererStore private constructor(private val context: Context) {
         // 64x gain limit), the renderer meters the gain from the scene key
         // (RendererJni), and local tone mapping holds its range: a global lift
         // alone pushed the window several stops past white.
-        val floatDng = if (!rawr && resolved == null) FloatDngInfo.read(repository.source(job))?.takeIf { it.loficLike } else null
+        // The multi-lens camera's DNGs (DngCreator, one frame per lens, exposed for the highlights like the LOFIC
+        // Long) take the same metering and local tone mapping: rendered at gain 1 they came out stops too dark.
+        val multi = !rawr && resolved == null && MULTI_NAME.containsMatchIn(job.name)
+        val floatDng = if (!rawr && resolved == null) FloatDngInfo.read(repository.source(job))?.takeIf { it.loficLike || multi } else null
         val frozen = JSONObject(original).apply {
             put("aePostGain", resolved?.optDouble("aePostGain", 1.0)
                 ?: floatDng?.baselineExposure?.let { Math.pow(2.0, it.coerceIn(-8.0, 6.0)) } ?: 1.0)
@@ -214,6 +220,7 @@ internal class RendererStore private constructor(private val context: Context) {
                     .put("shadowsEv", FLOAT_DNG_SHADOWS_EV).put("highlightsEv", FLOAT_DNG_HIGHLIGHTS_EV))
             // Its NoiseProfile (LOFIC writes one) drives the profiled denoise: on by default.
             if (floatDng != null) put("denoiseEnabled", true)
+            if (multi) put("meterSceneKey", true)
             resolved?.optJSONObject("tonemap")?.optJSONObject("adaptiveTone")?.let { put("adaptiveTone", it) }
             resolved?.optJSONObject("tonemap")?.optJSONObject("localTone")?.let { put("localTone", it) }
             put("timestampNs", frame?.optLong("timestampNs", 1_000_000_000) ?: 1_000_000_000)

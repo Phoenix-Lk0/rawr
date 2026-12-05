@@ -45,7 +45,8 @@ internal object RendererRecipe {
 
     /** Capture metadata every draft carries from its source, whatever the editor settings. */
     private val sourceKeys =
-        listOf("aePostGain", "adaptiveTone", "localTone", "capturedAutoKeyExposure", "timestampNs", "resolvedFrame")
+        listOf("aePostGain", "adaptiveTone", "localTone", "capturedAutoKeyExposure", "timestampNs", "resolvedFrame",
+            "meterSceneKey")  // Rawr 17U fork: the multi-lens DNGs are metered like LOFIC DNGs
 
     /** Capture-time adaptive shadow lift in a draft or source recipe; null when it carries none. */
     fun adaptiveLift(recipe: String): Float? = runCatching {

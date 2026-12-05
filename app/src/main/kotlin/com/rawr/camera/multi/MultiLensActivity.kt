@@ -199,11 +199,7 @@ class MultiLensActivity : Activity() {
             }
             lens.tile.setOnClickListener { lens.touch?.let { focusAt(lens, it) } }
             lens.tile.setOnLongClickListener {
-                lenses.forEach { l -> l.focus = null; l.marker.visibility = View.GONE }
-                lastFocused = null
-                showActive()
-                submit()
-                message("Continuous AF")
+                clearFocus()
                 true
             }
             rows[index / 2].addView(lens.tile, LinearLayout.LayoutParams(tileWidth, tileHeight).apply {
@@ -543,13 +539,20 @@ class MultiLensActivity : Activity() {
     }
 
     /**
-     * Tap on a tile: the marker there, then AF and AE metered on that point. The 17 Ultra takes no per-lens keys, so a
+     * Tap on a tile: the marker there, then AF on that point (exposure stays on the whole frame). The 17 Ultra takes no per-lens keys, so a
      * point goes to the whole request, and the 1x is the lens that follows it; the 0.6x and 3.2x focus on their own.
      */
     private fun focusAt(lens: Lens, point: Pair<Float, Float>) {
         if (!perLens(CaptureRequest.CONTROL_AF_REGIONS) && lens.id != LEAD) {
             message("The ${lens.label} focuses on its own here; tap the 1x to choose a point")
             return
+        }
+        // A tap on the box (or near it) takes the point away again.
+        lens.focus?.let { old ->
+            if (kotlin.math.abs(old.first - point.first) < 0.12f && kotlin.math.abs(old.second - point.second) < 0.12f) {
+                clearFocus()
+                return
+            }
         }
         lenses.forEach { l -> if (l !== lens) { l.focus = null; l.marker.visibility = View.GONE } }
         lens.focus = point
@@ -559,6 +562,15 @@ class MultiLensActivity : Activity() {
         lens.marker.visibility = View.VISIBLE
         applyFocus(lens, trigger = true)
         showActive()
+    }
+
+    /** No focus point: continuous AF again on every lens. */
+    private fun clearFocus() {
+        lenses.forEach { l -> l.focus = null; l.marker.visibility = View.GONE }
+        lastFocused = null
+        showActive()
+        submit()
+        message("Continuous AF")
     }
 
     /** The lens that holds the focus point gets the accent outline. */
@@ -607,8 +619,7 @@ class MultiLensActivity : Activity() {
             if (!perLens(CaptureRequest.CONTROL_AF_REGIONS) && l !== lastFocused) continue
             builder.setFor(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO, l)
             builder.setFor(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(rect), l)
-            if (exposure.isoIndex < 0 && exposure.shutterIndex < 0)
-                builder.setFor(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(rect), l)
+            // Focus only: metering on the point (a bright window or screen) left every lens stops too dark.
         }
         val e = exposure
         if (e.isoIndex < 0 && e.shutterIndex < 0) {
@@ -955,7 +966,7 @@ class MultiLensActivity : Activity() {
     private companion object {
         const val TAG = "RawrMulti"
         const val LOGICAL = "0"
-        const val HINT = "Tap the 1x to focus \u00b7 tick = save that lens"
+        const val HINT = "Tap the 1x to focus, tap the box again to clear \u00b7 tick = save that lens"
         const val MANUAL_NOTE = "Manual: the same ISO and shutter on the three lenses; each lets in a different amount of light"
         const val LEAD = "2"  // the 1x: the lens a whole-request focus point lands on
         // Xiaomi 17 Ultra: the logical camera 0's physical cameras, in grid order.
