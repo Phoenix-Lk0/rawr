@@ -46,6 +46,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executor
+import kotlin.math.roundToInt
 
 /**
  * Rawr 17U fork: multi-lens camera (test). The Xiaomi 17 Ultra's logical camera 0 streams its three rear lenses at once
@@ -73,6 +74,8 @@ class MultiLensActivity : Activity() {
         @Volatile var pending: Image? = null
         @Volatile var iso = 0
         @Volatile var exposureNs = 0L
+        @Volatile var autoIso = 0
+        @Volatile var autoExposureNs = 0L
     }
 
     private val lenses = PHYSICAL.map { (id, label) -> Lens(id, label) }
@@ -88,6 +91,16 @@ class MultiLensActivity : Activity() {
     @Volatile private var deviceRotationDegrees = 0
     @Volatile private var shooting = false
     private var openAttempts = 0
+    private var lastFocused: Lens? = null
+
+    /** The controls' state: -1 = auto. Same values for the three lenses. */
+    private class Exposure(var isoIndex: Int = -1, var shutterIndex: Int = -1, var ev: Double = 0.0, var wbIndex: Int = 0)
+    private val exposure = Exposure()
+    private val chips = mutableMapOf<String, TextView>()
+    private var openControl: String? = null
+    private lateinit var sliderRow: LinearLayout
+    private lateinit var sliderLabel: TextView
+    private lateinit var slider: android.widget.SeekBar
     private var frames = 0
     private var framesSinceNs = 0L
     private var fps = 0.0
@@ -115,12 +128,24 @@ class MultiLensActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
         }
-        root.addView(TextView(this).apply {
-            text = "MULTI  0.6x · 1x · 3.2x"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(40), 0, dp(12))
+        // Header: back to the main camera, and the screen's name.
+        root.addView(FrameLayout(this).apply {
+            setPadding(0, dp(36), 0, dp(8))
+            addView(TextView(this@MultiLensActivity).apply {
+                text = "MULTI  0.6x · 1x · 3.2x"
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                gravity = Gravity.CENTER
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)))
+            addView(TextView(this@MultiLensActivity).apply {
+                text = "‹ Rawr"
+                setTextColor(0xFFE53935.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), 0, dp(14), 0)
+                setOnClickListener { finish() }
+                contentDescription = "Back to the main camera"
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)))
         })
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val rows = listOf(LinearLayout(this), LinearLayout(this))
@@ -184,6 +209,22 @@ class MultiLensActivity : Activity() {
         }
         rows[1].addView(info, LinearLayout.LayoutParams(tileWidth, tileHeight))
         root.addView(grid)
+        root.addView(controlsRow())
+        sliderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(12), 0)
+            visibility = View.GONE
+        }
+        sliderLabel = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            minWidth = dp(64)
+        }
+        slider = android.widget.SeekBar(this)
+        sliderRow.addView(sliderLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
+        sliderRow.addView(slider, LinearLayout.LayoutParams(0, dp(40), 1f))
+        root.addView(sliderRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
         val shutter = View(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -195,7 +236,7 @@ class MultiLensActivity : Activity() {
         }
         root.addView(FrameLayout(this).apply {
             addView(shutter, FrameLayout.LayoutParams(dp(76), dp(76)).apply { gravity = Gravity.CENTER })
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(100)))
         status = TextView(this).apply {
             setTextColor(0xFFAAAAAA.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -246,6 +287,92 @@ class MultiLensActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    /** ISO, shutter, EV and WB, as the main camera's row: a tap opens the slider (its left end is AUTO). */
+    private fun controlsRow(): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8), dp(8), dp(8), dp(4))
+        }
+        for (key in listOf("ISO", "SHUTTER", "EV", "WB")) {
+            val chip = TextView(this).apply {
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(0xFF1B1B1B.toInt())
+                }
+                setOnClickListener { openControl(key) }
+            }
+            chips[key] = chip
+            row.addView(chip, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        }
+        showControls()
+        return row
+    }
+
+    private fun shutterLabel(ns: Long): String =
+        if (ns >= 250_000_000L) "%.1fs".format(Locale.US, ns / 1e9) else "1/${(1e9 / ns).roundToInt()}"
+
+    private fun showControls() {
+        val e = exposure
+        chips["ISO"]?.text = "ISO\n" + if (e.isoIndex < 0) "AUTO" else "${ISO_STEPS[e.isoIndex]}"
+        chips["SHUTTER"]?.text = "SHUTTER\n" + if (e.shutterIndex < 0) "AUTO" else shutterLabel(SHUTTER_STEPS[e.shutterIndex])
+        val manual = e.isoIndex >= 0 || e.shutterIndex >= 0
+        chips["EV"]?.text = "EV\n" + if (manual) "-" else "%+.1f".format(Locale.US, e.ev)
+        chips["WB"]?.text = "WB\n" + WB_MODES[e.wbIndex].first
+        chips.forEach { (key, chip) ->
+            (chip.background as? GradientDrawable)?.setStroke(dp(1), if (key == openControl) 0xFFE53935.toInt() else 0xFF2A2A2A.toInt())
+        }
+    }
+
+    private fun openControl(key: String) {
+        if (openControl == key) {
+            openControl = null
+            sliderRow.visibility = View.GONE
+            showControls()
+            return
+        }
+        openControl = key
+        sliderRow.visibility = View.VISIBLE
+        val e = exposure
+        slider.setOnSeekBarChangeListener(null)
+        when (key) {
+            "ISO" -> { slider.max = ISO_STEPS.size; slider.progress = e.isoIndex + 1 }
+            "SHUTTER" -> { slider.max = SHUTTER_STEPS.size; slider.progress = e.shutterIndex + 1 }
+            "EV" -> { slider.max = 24; slider.progress = (e.ev * 6).roundToInt() + 12 }
+            else -> { slider.max = WB_MODES.size - 1; slider.progress = e.wbIndex }
+        }
+        updateSliderLabel(key)
+        slider.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                when (key) {
+                    "ISO" -> e.isoIndex = progress - 1
+                    "SHUTTER" -> e.shutterIndex = progress - 1
+                    "EV" -> e.ev = (progress - 12) / 6.0
+                    else -> e.wbIndex = progress
+                }
+                updateSliderLabel(key)
+                showControls()
+                submit()
+            }
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar) {}
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar) {}
+        })
+        showControls()
+    }
+
+    private fun updateSliderLabel(key: String) {
+        val e = exposure
+        sliderLabel.text = when (key) {
+            "ISO" -> if (e.isoIndex < 0) "AUTO" else "ISO ${ISO_STEPS[e.isoIndex]}"
+            "SHUTTER" -> if (e.shutterIndex < 0) "AUTO" else shutterLabel(SHUTTER_STEPS[e.shutterIndex])
+            "EV" -> "%+.1f EV".format(Locale.US, e.ev)
+            else -> WB_MODES[e.wbIndex].first
+        }
+    }
+
     /** The labels, ticks and readout stay upright when the phone is held sideways (the screen itself stays portrait). */
     private fun turnOverlays(rotation: Int) {
         val degrees = when (rotation) {
@@ -269,58 +396,111 @@ class MultiLensActivity : Activity() {
         applyFocus(lens, trigger = true)
     }
 
+    /** Physical-camera request keys of the logical camera (what the HAL takes per lens), read once. */
+    private val physicalKeys: Set<String> by lazy {
+        runCatching {
+            getSystemService(CameraManager::class.java).getCameraCharacteristics(LOGICAL)
+                .availablePhysicalCameraRequestKeys.orEmpty().map { it.name }.toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    private fun perLens(key: CaptureRequest.Key<*>): Boolean = key.name in physicalKeys
+
+    /** A request builder with per-lens settings when the HAL takes any. */
+    private fun newBuilder(device: CameraDevice, template: Int): CaptureRequest.Builder =
+        if (physicalKeys.isNotEmpty()) device.createCaptureRequest(template, lenses.map { it.id }.toSet())
+        else device.createCaptureRequest(template)
+
+    /** Sets a key on one lens where the HAL takes it per lens, else on the whole request (all lenses). */
+    private fun <T> CaptureRequest.Builder.setFor(key: CaptureRequest.Key<T>, value: T, lens: Lens?) {
+        if (lens != null && perLens(key)) setPhysicalCameraKey(key, value, lens.id) else set(key, value)
+    }
+
     /**
-     * The tile is the sensor's frame turned upright (sensor orientation 90): a point at (x, y) on the tile is at
-     * (y, 1 - x) on the sensor. The regions and the AF trigger go to that physical camera only where the HAL takes
-     * them per physical camera (REQUEST_AVAILABLE_PHYSICAL_CAMERA_REQUEST_KEYS); otherwise to the whole request.
+     * Focus, exposure and white balance of every request (viewfinder and stills). The tile is the sensor's frame
+     * turned upright (sensor orientation 90): a point at (x, y) on the tile is at (y, 1 - x) on the sensor.
      */
-    private fun applyFocus(lens: Lens, trigger: Boolean) {
+    private fun fill(builder: CaptureRequest.Builder) {
+        builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+        for (l in lenses) {
+            val point = l.focus ?: continue
+            val array = l.characteristics?.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: continue
+            val sx = (point.second * array.width()).toInt()
+            val sy = ((1f - point.first) * array.height()).toInt()
+            val half = array.width() / 16
+            val rect = android.hardware.camera2.params.MeteringRectangle(
+                (sx - half).coerceIn(0, array.width() - 2 * half), (sy - half).coerceIn(0, array.height() - 2 * half),
+                2 * half, 2 * half, android.hardware.camera2.params.MeteringRectangle.METERING_WEIGHT_MAX - 1)
+            // Without per-lens keys only the last tapped lens can hold the point.
+            if (!perLens(CaptureRequest.CONTROL_AF_REGIONS) && l !== lastFocused) continue
+            builder.setFor(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO, l)
+            builder.setFor(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(rect), l)
+            if (exposure.isoIndex < 0 && exposure.shutterIndex < 0)
+                builder.setFor(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(rect), l)
+        }
+        val e = exposure
+        if (e.isoIndex < 0 && e.shutterIndex < 0) {
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+            for (l in lenses) {
+                val range = l.characteristics?.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE) ?: continue
+                val step = l.characteristics?.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toDouble() ?: continue
+                val steps = (e.ev / step).roundToInt().coerceIn(range.lower, range.upper)
+                builder.setFor(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, steps, l)
+            }
+        } else {
+            // Manual: the value set, the other one as each lens's auto exposure last had it.
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+            for (l in lenses) {
+                val isoRange = l.characteristics?.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+                val timeRange = l.characteristics?.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+                var iso = if (e.isoIndex >= 0) ISO_STEPS[e.isoIndex] else l.autoIso.takeIf { it > 0 } ?: 100
+                var time = if (e.shutterIndex >= 0) SHUTTER_STEPS[e.shutterIndex] else l.autoExposureNs.takeIf { it > 0 } ?: 10_000_000L
+                if (isoRange != null) iso = iso.coerceIn(isoRange.lower, isoRange.upper)
+                if (timeRange != null) time = time.coerceIn(timeRange.lower, timeRange.upper)
+                // Without per-lens keys every lens gets the 1x's values.
+                if (!perLens(CaptureRequest.SENSOR_SENSITIVITY) && l.id != "2") continue
+                val target = if (perLens(CaptureRequest.SENSOR_SENSITIVITY)) l else null
+                builder.setFor(CaptureRequest.SENSOR_SENSITIVITY, iso, target)
+                builder.setFor(CaptureRequest.SENSOR_EXPOSURE_TIME, time, target)
+                builder.setFor(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(time, 33_333_333L), target)
+            }
+        }
+        val awb = WB_MODES[exposure.wbIndex].second
+        if (awb == WB_LOCK) {
+            builder.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+            builder.set(CaptureRequest.CONTROL_AWB_LOCK, true)
+        } else {
+            builder.set(CaptureRequest.CONTROL_AWB_MODE, awb)
+            builder.set(CaptureRequest.CONTROL_AWB_LOCK, false)
+        }
+    }
+
+    /** Sends the viewfinder request again with the current settings; [trigger] starts AF on that lens. */
+    private fun submit(trigger: Lens? = null) {
         val s = session ?: return
         val device = camera ?: return
         val h = handler ?: return
         try {
-            val logical = getSystemService(CameraManager::class.java).getCameraCharacteristics(LOGICAL)
-            val physicalKeys = logical.availablePhysicalCameraRequestKeys.orEmpty().map { it.name }.toSet()
-            val perLens = CaptureRequest.CONTROL_AF_REGIONS.name in physicalKeys
-            val builder = if (perLens) device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW, lenses.map { it.id }.toSet())
-            else device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+            val builder = newBuilder(device, CameraDevice.TEMPLATE_PREVIEW)
             lenses.forEach { l -> l.preview?.let { builder.addTarget(it) } }
-            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-            for (l in lenses) {
-                val point = l.focus ?: continue
-                val array = l.characteristics?.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: continue
-                val sx = (point.second * array.width()).toInt()
-                val sy = ((1f - point.first) * array.height()).toInt()
-                val half = array.width() / 16
-                val rect = android.hardware.camera2.params.MeteringRectangle(
-                    (sx - half).coerceIn(0, array.width() - 2 * half), (sy - half).coerceIn(0, array.height() - 2 * half),
-                    2 * half, 2 * half, android.hardware.camera2.params.MeteringRectangle.METERING_WEIGHT_MAX - 1)
-                if (perLens) {
-                    builder.setPhysicalCameraKey(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO, l.id)
-                    builder.setPhysicalCameraKey(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(rect), l.id)
-                    if (CaptureRequest.CONTROL_AE_REGIONS.name in physicalKeys)
-                        builder.setPhysicalCameraKey(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(rect), l.id)
-                } else if (l === lens) {
-                    builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
-                    builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(rect))
-                    builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(rect))
-                }
-            }
+            fill(builder)
             val repeating = builder.build()
             previewRequest = repeating
             s.setRepeatingRequest(repeating, readout, h)
-            if (trigger && lens.focus != null) {
-                builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
-                if (perLens && CaptureRequest.CONTROL_AF_TRIGGER.name in physicalKeys)
-                    builder.setPhysicalCameraKey(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START, lens.id)
+            if (trigger != null && trigger.focus != null) {
+                builder.setFor(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START, trigger)
                 s.capture(builder.build(), null, h)
             }
-            Log.i(TAG, "MULTI_FOCUS lens=${lens.id} point=${lens.focus} perLens=$perLens trigger=$trigger " +
-                "physicalKeys=${physicalKeys.size}")
         } catch (e: Exception) {
-            Log.w(TAG, "focus", e)
-            message("Focus failed: ${e.message}")
+            Log.w(TAG, "submit", e)
+            message("Request failed: ${e.message}")
         }
+    }
+
+    private fun applyFocus(lens: Lens, trigger: Boolean) {
+        if (lens.focus != null) lastFocused = lens
+        submit(if (trigger) lens else null)
+        Log.i(TAG, "MULTI_FOCUS lens=${lens.id} point=${lens.focus} trigger=$trigger physicalKeys=${physicalKeys.sorted()}")
     }
 
     private fun showTicks() {
@@ -437,10 +617,10 @@ class MultiLensActivity : Activity() {
     }
 
     private fun startPreview(device: CameraDevice, s: CameraCaptureSession) {
-        val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-            lenses.forEach { lens -> lens.preview?.let { addTarget(it) } }
-            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-        }.build()
+        val builder = newBuilder(device, CameraDevice.TEMPLATE_PREVIEW)
+        lenses.forEach { lens -> lens.preview?.let { builder.addTarget(it) } }
+        fill(builder)
+        val request = builder.build()
         previewRequest = request
         framesSinceNs = System.nanoTime()
         s.setRepeatingRequest(request, readout, handler)
@@ -456,6 +636,11 @@ class MultiLensActivity : Activity() {
                 val p = physical[lens.id] ?: continue
                 p.get(CaptureResult.SENSOR_SENSITIVITY)?.let { lens.iso = it }
                 p.get(CaptureResult.SENSOR_EXPOSURE_TIME)?.let { lens.exposureNs = it }
+                // What auto exposure chose, for the value left on auto when the other one is set by hand.
+                if (exposure.isoIndex < 0 && exposure.shutterIndex < 0) {
+                    lens.autoIso = lens.iso
+                    lens.autoExposureNs = lens.exposureNs
+                }
             }
             frames++
             val now = System.nanoTime()
@@ -483,10 +668,10 @@ class MultiLensActivity : Activity() {
         message("Taking ${chosen.size} DNG...")
         chosen.forEach { it.pending?.close(); it.pending = null }
         try {
-            val request = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+            val request = newBuilder(device, CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 lenses.forEach { lens -> lens.preview?.let { addTarget(it) } }
                 chosen.forEach { lens -> lens.rawReader?.let { addTarget(it.surface) } }
-                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                fill(this)
             }.build()
             val rotation = deviceRotationDegrees
             s.capture(request, object : CameraCaptureSession.CaptureCallback() {
@@ -588,5 +773,19 @@ class MultiLensActivity : Activity() {
         const val LOGICAL = "0"
         // Xiaomi 17 Ultra: the logical camera 0's physical cameras, in grid order.
         val PHYSICAL = listOf("3" to "0.6x", "2" to "1x", "4" to "3.2x")
+        val ISO_STEPS = intArrayOf(50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000,
+            2500, 3200, 4000, 5000, 6400)
+        val SHUTTER_STEPS = longArrayOf(250_000L, 500_000L, 1_000_000L, 2_000_000L, 4_000_000L, 8_000_000L, 16_666_667L,
+            33_333_333L, 66_666_667L, 125_000_000L, 250_000_000L, 500_000_000L)
+        const val WB_LOCK = -1
+        val WB_MODES = listOf(
+            "AUTO" to CaptureRequest.CONTROL_AWB_MODE_AUTO,
+            "LOCK" to WB_LOCK,
+            "DAY" to CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT,
+            "CLOUD" to CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT,
+            "SHADE" to CaptureRequest.CONTROL_AWB_MODE_SHADE,
+            "TUNGST" to CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT,
+            "FLUOR" to CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT
+        )
     }
 }
