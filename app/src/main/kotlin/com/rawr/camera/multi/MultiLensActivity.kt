@@ -81,8 +81,6 @@ class MultiLensActivity : Activity() {
         @Volatile var exposureNs = 0L
         @Volatile var autoIso = 0
         @Volatile var autoExposureNs = 0L
-        /** Gain the Renderer gives this lens's JPEG (LOW ISO auto exposure: what the shared exposure left it short). */
-        @Volatile var developGain = 1.0
     }
 
     private val lenses = PHYSICAL.map { (id, label) -> Lens(id, label) }
@@ -902,7 +900,7 @@ class MultiLensActivity : Activity() {
                 lenses.forEach { lens -> lens.preview?.let { addTarget(it) } }
                 chosen.forEach { lens -> lens.rawReader?.let { addTarget(it.surface) } }
                 fill(this)
-                lowIsoExposure(this, chosen)
+                lowIsoExposure(this)
             }.build()
             val rotation = deviceRotationDegrees
             s.capture(request, object : CameraCaptureSession.CaptureCallback() {
@@ -926,10 +924,9 @@ class MultiLensActivity : Activity() {
      * Auto exposure, LOW ISO: the phone's program picks short times and a high ISO (1/100 s ISO 300 indoors, where the
      * main camera took 1/27 s ISO 67). The photo takes the 1x's metered exposure instead, moved to the lowest ISO a
      * handheld time (1/30 s) allows. The 17 Ultra takes one exposure for the three lenses, so a lens that meters
-     * darker than the 1x (smaller aperture) gets the difference as gain when its JPEG is developed.
+     * darker than the 1x (smaller aperture) is brought up when its JPEG is developed (the Renderer meters each DNG).
      */
-    private fun lowIsoExposure(builder: CaptureRequest.Builder, chosen: List<Lens>) {
-        chosen.forEach { it.developGain = 1.0 }
+    private fun lowIsoExposure(builder: CaptureRequest.Builder) {
         val e = exposure
         if (!e.lowIso || e.isoIndex >= 0 || e.shutterIndex >= 0 || perLens(CaptureRequest.SENSOR_SENSITIVITY)) return
         val lead = lenses.firstOrNull { it.id == LEAD } ?: return
@@ -942,12 +939,7 @@ class MultiLensActivity : Activity() {
         builder.set(CaptureRequest.SENSOR_SENSITIVITY, iso)
         builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, time)
         builder.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(time, 33_333_333L))
-        for (l in chosen) {
-            if (l.autoIso <= 0 || l.autoExposureNs <= 0L) continue
-            l.developGain = (l.autoIso.toDouble() * l.autoExposureNs / (iso.toDouble() * time)).coerceIn(1.0, 4.0)
-        }
-        Log.i(TAG, "MULTI_LOW_ISO lead=${lead.autoIso}/${lead.autoExposureNs} used=$iso/$time gains=" +
-            chosen.joinToString(",") { "${it.id}:%.2f".format(Locale.US, it.developGain) })
+        Log.i(TAG, "MULTI_LOW_ISO lead=${lead.autoIso}/${lead.autoExposureNs} used=$iso/$time")
     }
 
     /** The RAW images arrive on their own readers, about when the result does: wait up to 2 s for all of them. */
@@ -964,9 +956,7 @@ class MultiLensActivity : Activity() {
             val saved = mutableListOf<Pair<android.net.Uri, String>>()
             for ((lens, image) in taken) {
                 try {
-                    val file = save(lens, image, result, rotation, stamp)
-                    com.rawr.camera.renderer.MultiLensGains.set(file.second, lens.developGain)
-                    saved += file
+                    saved += save(lens, image, result, rotation, stamp)
                 } catch (e: Exception) {
                     Log.w(TAG, "save ${lens.id}", e)
                 } finally {

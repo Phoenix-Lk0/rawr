@@ -39,16 +39,6 @@ internal data class BulkRenderState(
 /** Rawr 17U fork: the multi-lens camera's DNG names (RAWR_<stamp>_MULTI_<lens>.dng). */
 internal val MULTI_NAME = Regex("_MULTI_[0-9]+x")
 
-/**
- * Rawr 17U fork: the gain each multi-lens DNG is developed with, by file name (LOW ISO auto exposure: one exposure for
- * the three lenses, the darker ones brought up here). Kept while the app runs; a DNG without one is developed at 1.
- */
-internal object MultiLensGains {
-    private val gains = java.util.concurrent.ConcurrentHashMap<String, Double>()
-    fun set(name: String, gain: Double) { if (gain > 1.0) gains[name] = gain else gains.remove(name) }
-    fun take(name: String): Double = gains.remove(name) ?: 1.0
-}
-
 internal class RendererStore private constructor(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lane = Mutex()
@@ -223,11 +213,10 @@ internal class RendererStore private constructor(private val context: Context) {
         // (RendererJni), and local tone mapping holds its range: a global lift
         // alone pushed the window several stops past white.
         // The multi-lens camera's DNGs (DngCreator, one frame per lens) are developed like the main camera's photos:
-        // the user's own settings (not the neutral import recipe), the shadow lift metered from the DNG, and the
-        // gain LOW ISO auto exposure left for this lens. The LOFIC treatment (3 EV local tone) gave them an HDR look.
+        // the user's own settings (not the neutral import recipe), and the gain and the shadow lift metered from
+        // the DNG (LOW ISO auto exposure gives the three lenses one exposure). The LOFIC treatment (3 EV local tone) gave them an HDR look.
         val multi = !rawr && resolved == null && MULTI_NAME.containsMatchIn(job.name)
         val floatDng = if (!rawr && resolved == null && !multi) FloatDngInfo.read(repository.source(job))?.takeIf { it.loficLike } else null
-        val multiGain = if (multi) MultiLensGains.take(job.name) else 1.0
         val frozen = JSONObject(original).apply {
             put("aePostGain", resolved?.optDouble("aePostGain", 1.0)
                 ?: floatDng?.baselineExposure?.let { Math.pow(2.0, it.coerceIn(-8.0, 6.0)) } ?: 1.0)
@@ -237,7 +226,7 @@ internal class RendererStore private constructor(private val context: Context) {
             // Its NoiseProfile (LOFIC writes one) drives the profiled denoise: on by default.
             if (floatDng != null) put("denoiseEnabled", true)
             if (multi) {
-                put("aePostGain", multiGain)
+                put("meterSceneKey", true)
                 if (library.photoToneMapping == com.rawr.camera.settings.model.PhotoToneMapping.Local)
                     put("localToneShadowsEv", library.localToneShadowsEv.toDouble())
                 else put("adaptiveToneMode", library.autoKeyExposure.name)
