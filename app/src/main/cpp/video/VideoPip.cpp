@@ -12,7 +12,6 @@
 #include "video_pip_nv12.h"
 #include "video_pip_p010.h"
 #include "vulkan/HostMemory.h"
-#include "vulkan/VulkanContext.h"
 
 namespace rawrcam::video {
 namespace {
