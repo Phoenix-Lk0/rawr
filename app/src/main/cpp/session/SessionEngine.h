@@ -280,6 +280,15 @@ class SessionEngine {
             consumeIngress(std::move(event), drops);
         }};
     std::atomic<uint64_t> videoIngressDrops_{0};
+    // Rawr 17U fork, lens switch while recording: frames lost while the camera reopens are the switch's pause, not
+    // drops. From the old lens's reader going away until shortly after the new lens is configured they are set
+    // aside (mu_).
+    uint64_t lensSwitchDrops_ = 0;
+    uint32_t lensSwitches_ = 0;
+    std::optional<uint64_t> lensSwitchDropBase_;
+    int64_t lensSwitchUntilMs_ = 0;
+    uint64_t videoDropTotalLocked();
+    void settleLensSwitchDropsLocked();
     uint64_t ingressSlowReports_ = 0;
     std::string filesDir_;
 
