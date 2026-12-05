@@ -258,8 +258,10 @@ void NativeAvRecorder::setFormat(Track track, AMediaFormat* format) {
                                     colour.transfer) == 0)
                 __android_log_print(ANDROID_LOG_WARN, kTag, "VIDEO_APV_LOG_COLOR config record not rewritten");
             const bool hlg = colour.transfer == kHlgColour.transfer;
-            video.colorStandard = hlg ? MovMuxer::kColorBt2020Bt709Matrix : MovMuxer::kColorUnspecifiedBt709Matrix;
-            video.colorTransfer = hlg ? 7 : 0;  // 7: HLG
+            const bool pq = colour.transfer == kPqColour.transfer;
+            video.colorStandard =
+                hlg || pq ? MovMuxer::kColorBt2020Bt709Matrix : MovMuxer::kColorUnspecifiedBt709Matrix;
+            video.colorTransfer = hlg ? 7 : pq ? 6 : 0;  // 7: HLG, 6: ST 2084
         }
         muxer_->setVideo(video);
     } else {

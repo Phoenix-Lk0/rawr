@@ -407,11 +407,13 @@ enum class LutTransfer(val label: String, val nativeId: Int) {
     FLog2C("FUJIFILM F-Log2 C", 9),
     Rec709("BT.709", 10),
     // Rawr 17U fork: HDR video only (VideoLogProfile.Hlg); not offered for imported LUTs (lutTransfers).
-    Hlg("HLG", 11);
+    Hlg("HLG", 11),
+    // Rawr 17U fork: HDR10 video only (VideoLogProfile.Pq), like HLG.
+    Pq("PQ", 12);
 
     companion object {
-        /** The transfers an imported LUT can declare (HLG is a recording profile only). */
-        val lutTransfers: List<LutTransfer> get() = entries.filter { it != Hlg }
+        /** The transfers an imported LUT can declare (HLG and PQ are recording profiles only). */
+        val lutTransfers: List<LutTransfer> get() = entries.filter { it != Hlg && it != Pq }
     }
 }
 

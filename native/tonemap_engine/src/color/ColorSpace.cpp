@@ -82,6 +82,25 @@ static float hlgDecode(float v) {
     return e / HLG_WHITE;
 }
 
+// Rawr 17U fork: PQ helpers (see TransferFunction::Pq). ST 2084 constants; nits = 203 * x, soft knee 400 -> 1000.
+constexpr float PQ_M1 = 2610.0f / 16384.0f, PQ_M2 = 2523.0f / 4096.0f * 128.0f, PQ_C1 = 3424.0f / 4096.0f;
+constexpr float PQ_C2 = 2413.0f / 4096.0f * 32.0f, PQ_C3 = 2392.0f / 4096.0f * 32.0f;
+constexpr float PQ_WHITE = 203.0f, PQ_KNEE = 400.0f, PQ_PEAK = 1000.0f;
+static float pqEncode(float x) {
+    float nits = std::max(x, 0.0f) * PQ_WHITE;
+    if (nits > PQ_KNEE) nits = PQ_KNEE + (PQ_PEAK - PQ_KNEE) * std::tanh((nits - PQ_KNEE) / (PQ_PEAK - PQ_KNEE));
+    const float y = std::pow(nits / 10000.0f, PQ_M1);
+    return std::pow((PQ_C1 + PQ_C2 * y) / (1.0f + PQ_C3 * y), PQ_M2);
+}
+static float pqDecode(float v) {
+    const float p = std::pow(std::clamp(v, 0.0f, 1.0f), 1.0f / PQ_M2);
+    float nits = 10000.0f * std::pow(std::max(p - PQ_C1, 0.0f) / (PQ_C2 - PQ_C3 * p), 1.0f / PQ_M1);
+    if (nits > PQ_KNEE)
+        nits = PQ_KNEE + (PQ_PEAK - PQ_KNEE) *
+                             std::atanh(std::min((nits - PQ_KNEE) / (PQ_PEAK - PQ_KNEE), 0.999999f));
+    return nits / PQ_WHITE;
+}
+
 float encodeTransfer(float x, TransferFunction tf) {
     switch (tf) {
         case TransferFunction::Linear:
@@ -113,6 +132,8 @@ float encodeTransfer(float x, TransferFunction tf) {
                                        : FLOG2C_E * x + FLOG2C_F;
         case TransferFunction::Hlg:
             return hlgEncode(x);
+        case TransferFunction::Pq:
+            return pqEncode(x);
     }
     throw std::runtime_error("unknown transfer function");
 }
@@ -150,6 +171,8 @@ float decodeTransfer(float x, TransferFunction tf) {
                                        : (x - FLOG2C_F) / FLOG2C_E;
         case TransferFunction::Hlg:
             return hlgDecode(x);
+        case TransferFunction::Pq:
+            return pqDecode(x);
     }
     throw std::runtime_error("unknown transfer function");
 }

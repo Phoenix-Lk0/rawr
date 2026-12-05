@@ -93,6 +93,24 @@ float rawrHlgDecode1(float v) {
     if (e > KNEE) e = KNEE + (1.0 - KNEE) * atanh(min((e - KNEE) / (1.0 - KNEE), 0.999999));
     return e / WHITE;
 }
+// Rawr 17U fork: PQ (ST 2084), nits = 203 * x, soft knee 400 -> 1000 cd/m2 (ColorSpace.h).
+const uint RAWR_TF_PQ = 12u;
+float rawrPqEncode1(float x) {
+    const float M1 = 0.1593017578125, M2 = 78.84375, C1 = 0.8359375, C2 = 18.8515625, C3 = 18.6875;
+    const float WHITE = 203.0, KNEE = 400.0, PEAK = 1000.0;
+    float nits = max(x, 0.0) * WHITE;
+    if (nits > KNEE) nits = KNEE + (PEAK - KNEE) * tanh((nits - KNEE) / (PEAK - KNEE));
+    float y = pow(nits / 10000.0, M1);
+    return pow((C1 + C2 * y) / (1.0 + C3 * y), M2);
+}
+float rawrPqDecode1(float v) {
+    const float M1 = 0.1593017578125, M2 = 78.84375, C1 = 0.8359375, C2 = 18.8515625, C3 = 18.6875;
+    const float WHITE = 203.0, KNEE = 400.0, PEAK = 1000.0;
+    float p = pow(clamp(v, 0.0, 1.0), 1.0 / M2);
+    float nits = 10000.0 * pow(max(p - C1, 0.0) / (C2 - C3 * p), 1.0 / M1);
+    if (nits > KNEE) nits = KNEE + (PEAK - KNEE) * atanh(min((nits - KNEE) / (PEAK - KNEE), 0.999999));
+    return nits / WHITE;
+}
 float rawrTfDecode1(float x, uint tf) {
     if (tf == RAWR_TF_REC709) return rawrRec709Decode1(x);
     if (tf == RAWR_TF_LINEAR) return x;
@@ -105,6 +123,7 @@ float rawrTfDecode1(float x, uint tf) {
     if (tf == RAWR_TF_SLOG3) return rawrSLog3Decode1(x);
     if (tf == RAWR_TF_FLOG2C) return rawrFLog2CDecode1(x);
     if (tf == RAWR_TF_HLG) return rawrHlgDecode1(x);
+    if (tf == RAWR_TF_PQ) return rawrPqDecode1(x);
     return rawrVLogDecode1(x);
 }
 float rawrTfEncode1(float x, uint tf) {
@@ -119,6 +138,7 @@ float rawrTfEncode1(float x, uint tf) {
     if (tf == RAWR_TF_SLOG3) return rawrSLog3Encode1(x);
     if (tf == RAWR_TF_FLOG2C) return rawrFLog2CEncode1(x);
     if (tf == RAWR_TF_HLG) return rawrHlgEncode1(x);
+    if (tf == RAWR_TF_PQ) return rawrPqEncode1(x);
     return rawrVLogEncode1(x);
 }
 vec3 rawrDecodeTransfer(vec3 x, uint tf) {

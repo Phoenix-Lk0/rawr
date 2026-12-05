@@ -312,7 +312,7 @@ bool patchMp4DeviceMetadata(int fd, const Mp4DeviceMetadata& metadata, std::stri
         if (metadata.log && std::memcmp(child.type, "trak", 4) == 0) {
             try {
                 putBytes(body, logSampleDescriptions(old, child, logDescriptions,
-                                                     isHlgTransfer(metadata.transfer.c_str()) ? kHlgColour : LogColour{}));
+                                                     logColourFor(metadata.transfer.c_str())));
             } catch (const std::exception& e) {
                 return fail(error, e.what());
             }

@@ -147,9 +147,9 @@ private:
     int16_t audioPeak_ = 0;
     int32_t audioXruns_ = 0;
     bool apvLogWarned_ = false;
-    // Rawr 17U fork: the colour the LOG rewrite writes (HLG: BT.2020 + HLG; the LOG profiles: unspecified).
+    // Rawr 17U fork: the colour the LOG rewrite writes (HLG / PQ: BT.2020 + the HDR curve; the LOG profiles: unspecified).
     [[nodiscard]] LogColour logColour() const noexcept {
-        return isHlgTransfer(settings_.transfer.c_str()) ? kHlgColour : LogColour{};
+        return logColourFor(settings_.transfer.c_str());
     }
     std::vector<uint8_t> apvScratch_;  // APV LOG: the access unit copied, then rewritten
 };

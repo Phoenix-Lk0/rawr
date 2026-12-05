@@ -12,9 +12,20 @@ struct LogColour {
     uint8_t transfer = 2;
 };
 inline constexpr LogColour kHlgColour{9, 18};
+// Rawr 17U fork: PQ (HDR10) video says BT.2020 primaries (9) and SMPTE ST 2084 (16).
+inline constexpr LogColour kPqColour{9, 16};
 // The recorder's transfer label for HLG (LutTransfer.Hlg in the app).
 inline bool isHlgTransfer(const char* label) noexcept {
     return label && label[0] == 'H' && label[1] == 'L' && label[2] == 'G' && label[3] == 0;
+}
+
+// The recorder's transfer label for PQ (LutTransfer.Pq in the app).
+inline bool isPqTransfer(const char* label) noexcept {
+    return label && label[0] == 'P' && label[1] == 'Q' && label[2] == 0;
+}
+// The colour the rewrite writes for a recorder transfer label: HLG, PQ, or unspecified (LOG).
+inline LogColour logColourFor(const char* label) noexcept {
+    return isHlgTransfer(label) ? kHlgColour : isPqTransfer(label) ? kPqColour : LogColour{};
 }
 
 // Post-encode signalling only: unspecified gamut/transfer (2/2), BT.709

@@ -30,6 +30,9 @@ enum class TransferFunction : uint32_t {
     // Rawr 17U fork: HLG (ITU-R BT.2100) for HDR video. Scene-linear with diffuse white at 1.0 lands on the
     // reference-white code 0.75 (BT.2408); above 0.5 of the HLG range it rolls off smoothly instead of clipping.
     Hlg = 11,
+    // Rawr 17U fork: PQ (SMPTE ST 2084) for HDR10 video. Scene-linear diffuse white 1.0 is 203 cd/m2 (BT.2408),
+    // linear up to 400 cd/m2, then a smooth roll-off towards a 1000 cd/m2 peak instead of clipping.
+    Pq = 12,
 };
 
 struct ColorSpace {
