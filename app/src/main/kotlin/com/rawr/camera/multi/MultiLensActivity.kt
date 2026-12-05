@@ -81,6 +81,8 @@ class MultiLensActivity : Activity() {
         @Volatile var exposureNs = 0L
         @Volatile var autoIso = 0
         @Volatile var autoExposureNs = 0L
+        /** Gain the Renderer gives this lens's JPEG (LOW ISO auto exposure: what the shared exposure left it short). */
+        @Volatile var developGain = 1.0
     }
 
     private val lenses = PHYSICAL.map { (id, label) -> Lens(id, label) }
@@ -103,7 +105,8 @@ class MultiLensActivity : Activity() {
     private var lastFocused: Lens? = null
 
     /** The controls' state: -1 = auto. Same values for the three lenses. */
-    private class Exposure(var isoIndex: Int = -1, var shutterIndex: Int = -1, var ev: Double = 0.0, var wbIndex: Int = 0)
+    private class Exposure(var isoIndex: Int = -1, var shutterIndex: Int = -1, var ev: Double = 0.0, var wbIndex: Int = 0,
+                           var lowIso: Boolean = true)
     private val exposure = Exposure()
     private val chips = mutableMapOf<String, TextView>()
     private var openControl: String? = null
@@ -399,6 +402,34 @@ class MultiLensActivity : Activity() {
             cells[key] = cell
             row.addView(cell, LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
         }
+        // Auto exposure of the photo: LOW ISO (the 1x's metering at the lowest ISO a handheld time allows, as the main
+        // camera exposes) or PHONE (the phone's own program, which shortens the time and raises the ISO).
+        val ae = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = panel()
+            setOnClickListener {
+                exposure.lowIso = !exposure.lowIso
+                showControls()
+                message(if (exposure.lowIso) "Auto exposure: low ISO, metered on the 1x" else "Auto exposure: the phone's own")
+            }
+        }
+        ae.addView(TextView(this).apply {
+            text = "AE"
+            setTextColor(0xFF8A8A8A.toInt())
+            letterSpacing = 0.08f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            gravity = Gravity.CENTER
+        })
+        val aeValue = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            typeface = Typeface.MONOSPACE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            gravity = Gravity.CENTER
+        }
+        ae.addView(aeValue)
+        chips["AE"] = aeValue
+        row.addView(ae, LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
         showControls()
         return row
     }
@@ -446,6 +477,7 @@ class MultiLensActivity : Activity() {
         val manual = e.isoIndex >= 0 || e.shutterIndex >= 0
         chips["EV"]?.text = if (manual) "\u2013" else "%+.1f".format(Locale.US, e.ev)
         chips["WB"]?.text = WB_MODES[e.wbIndex].first
+        chips["AE"]?.text = if (manual) "\u2013" else if (e.lowIso) "LOW ISO" else "PHONE"
         cells.forEach { (key, cell) -> cell.background = panel(selected = key == openControl) }
     }
 
@@ -870,6 +902,7 @@ class MultiLensActivity : Activity() {
                 lenses.forEach { lens -> lens.preview?.let { addTarget(it) } }
                 chosen.forEach { lens -> lens.rawReader?.let { addTarget(it.surface) } }
                 fill(this)
+                lowIsoExposure(this, chosen)
             }.build()
             val rotation = deviceRotationDegrees
             s.capture(request, object : CameraCaptureSession.CaptureCallback() {
@@ -889,6 +922,34 @@ class MultiLensActivity : Activity() {
         }
     }
 
+    /**
+     * Auto exposure, LOW ISO: the phone's program picks short times and a high ISO (1/100 s ISO 300 indoors, where the
+     * main camera took 1/27 s ISO 67). The photo takes the 1x's metered exposure instead, moved to the lowest ISO a
+     * handheld time (1/30 s) allows. The 17 Ultra takes one exposure for the three lenses, so a lens that meters
+     * darker than the 1x (smaller aperture) gets the difference as gain when its JPEG is developed.
+     */
+    private fun lowIsoExposure(builder: CaptureRequest.Builder, chosen: List<Lens>) {
+        chosen.forEach { it.developGain = 1.0 }
+        val e = exposure
+        if (!e.lowIso || e.isoIndex >= 0 || e.shutterIndex >= 0 || perLens(CaptureRequest.SENSOR_SENSITIVITY)) return
+        val lead = lenses.firstOrNull { it.id == LEAD } ?: return
+        if (lead.autoIso <= 0 || lead.autoExposureNs <= 0L) return
+        val isoRange = lead.characteristics?.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) ?: return
+        val product = lead.autoIso.toDouble() * lead.autoExposureNs
+        val time = (product / isoRange.lower).toLong().coerceIn(100_000L, HANDHELD_NS)
+        val iso = (product / time).roundToInt().coerceIn(isoRange.lower, isoRange.upper)
+        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+        builder.set(CaptureRequest.SENSOR_SENSITIVITY, iso)
+        builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, time)
+        builder.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(time, 33_333_333L))
+        for (l in chosen) {
+            if (l.autoIso <= 0 || l.autoExposureNs <= 0L) continue
+            l.developGain = (l.autoIso.toDouble() * l.autoExposureNs / (iso.toDouble() * time)).coerceIn(1.0, 4.0)
+        }
+        Log.i(TAG, "MULTI_LOW_ISO lead=${lead.autoIso}/${lead.autoExposureNs} used=$iso/$time gains=" +
+            chosen.joinToString(",") { "${it.id}:%.2f".format(Locale.US, it.developGain) })
+    }
+
     /** The RAW images arrive on their own readers, about when the result does: wait up to 2 s for all of them. */
     private fun waitForImages(chosen: List<Lens>, result: TotalCaptureResult, rotation: Int, sinceNs: Long) {
         val h = handler ?: return
@@ -903,7 +964,9 @@ class MultiLensActivity : Activity() {
             val saved = mutableListOf<Pair<android.net.Uri, String>>()
             for ((lens, image) in taken) {
                 try {
-                    saved += save(lens, image, result, rotation, stamp)
+                    val file = save(lens, image, result, rotation, stamp)
+                    com.rawr.camera.renderer.MultiLensGains.set(file.second, lens.developGain)
+                    saved += file
                 } catch (e: Exception) {
                     Log.w(TAG, "save ${lens.id}", e)
                 } finally {
@@ -971,6 +1034,7 @@ class MultiLensActivity : Activity() {
         const val LOGICAL = "0"
         const val HINT = "Tap the 1x to focus, tap the box again to clear \u00b7 tick = save that lens"
         const val MANUAL_NOTE = "Manual: the same ISO and shutter on the three lenses; each lets in a different amount of light"
+        const val HANDHELD_NS = 33_333_333L  // 1/30 s: the longest time LOW ISO auto exposure uses
         const val LEAD = "2"  // the 1x: the lens a whole-request focus point lands on
         // Xiaomi 17 Ultra: the logical camera 0's physical cameras, in grid order.
         val PHYSICAL = listOf("3" to "0.6x", "2" to "1x", "4" to "3.2x")

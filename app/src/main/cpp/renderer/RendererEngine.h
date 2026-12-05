@@ -19,9 +19,6 @@ struct RenderOptions {
     // came from the camera meter (a lift mode was on at capture).
     std::string adaptiveToneMode;
     bool adaptiveToneMeasured = false;
-    // Rawr 17U fork: a single-frame DNG from the multi-lens camera, metered and
-    // tone-mapped like a LOFIC DNG (its frame is exposed for the highlights).
-    bool meterSceneKey = false;
     uint32_t width = 0, height = 0;
     std::array<uint32_t, 4> region{}; // Sensor-space preview extent; zero width selects the active crop.
     float temperature = 0, tint = 0;

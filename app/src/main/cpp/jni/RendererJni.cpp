@@ -189,7 +189,6 @@ rawrcam::renderer::RenderOptions options(JNIEnv* env, jstring recipe, int workin
         !rawr::local_tone::validParams(rawr::local_tone::fusionParams(t.localTone.shadowsEv, t.localTone.highlightsEv, t.localTone.sigma, t.localTone.coarsestMip, t.localTone.boostLocalContrast != 0, t.localTone.shadowDetail)))
         throw std::runtime_error("Invalid local tone recipe");
     o.adaptiveToneMode = json.text("adaptiveToneMode");
-    o.meterSceneKey = json.flag("meterSceneKey", false);
     if (o.adaptiveToneMode == "null") o.adaptiveToneMode.clear();
     // Captures since the mode was recorded say whether the camera metered;
     // older ones metered exactly when they stored a lift.
@@ -391,9 +390,7 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
         // as on any capture. The import's 2^BaselineExposure stays only when the
         // meter finds no key: as a floor it overexposed longer exposures.
         // A LOFIC merge in 16-bit integers (02/12 on) is metered the same way.
-        // The multi-lens camera's DNGs (one frame per lens, exposed for the highlights) too.
-        if (!s->source.rawr && (s->source.info().sample_format == TINYDNG_SAMPLEFORMAT_IEEEFP ||
-                                s->source.loficMerge() || o.meterSceneKey)) {
+        if (!s->source.rawr && (s->source.info().sample_format == TINYDNG_SAMPLEFORMAT_IEEEFP || s->source.loficMerge())) {
             if (!s->measuredKey || s->measuredKey->shading != o.shading || s->measuredKey->whiteBalance != s->source.wb)
                 s->measuredKey = Session::MeasuredKey{
                     o.shading, s->source.wb,
