@@ -246,7 +246,7 @@ class MultiLensActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             gravity = Gravity.CENTER
             setPadding(dp(12), 0, dp(12), dp(18))
-            text = "Tap the 1x to focus \u00b7 tick = save that lens"
+            text = HINT
         }
         root.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(root)
@@ -509,8 +509,12 @@ class MultiLensActivity : Activity() {
         showControls()
         submit()
         val manual = e.isoIndex >= 0 || e.shutterIndex >= 0
-        if (manual && (key == "ISO" || key == "SHUTTER") && !perLens(CaptureRequest.SENSOR_SENSITIVITY))
-            message("Manual: the same ISO and shutter on the three lenses; each lets in a different amount of light")
+        // The note on manual exposure shows only while ISO or shutter is manual; back on AUTO the usual hint returns.
+        if (manual && !perLens(CaptureRequest.SENSOR_SENSITIVITY)) {
+            if (key == "ISO" || key == "SHUTTER") message(MANUAL_NOTE)
+        } else if (status.text.toString() == MANUAL_NOTE) {
+            message(HINT)
+        }
     }
 
     private fun updateSliderLabel(key: String) {
@@ -532,7 +536,8 @@ class MultiLensActivity : Activity() {
             else -> 0f
         }
         runOnUiThread {
-            val views = lenses.flatMap { listOf<View>(it.name, it.tick) } + info
+            // The ticks stay as they are: a turned tick reads as an arrow.
+            val views = lenses.map<Lens, View> { it.name } + info
             views.forEach { it.animate().rotation(degrees).setDuration(200).start() }
         }
     }
@@ -950,6 +955,8 @@ class MultiLensActivity : Activity() {
     private companion object {
         const val TAG = "RawrMulti"
         const val LOGICAL = "0"
+        const val HINT = "Tap the 1x to focus \u00b7 tick = save that lens"
+        const val MANUAL_NOTE = "Manual: the same ISO and shutter on the three lenses; each lets in a different amount of light"
         const val LEAD = "2"  // the 1x: the lens a whole-request focus point lands on
         // Xiaomi 17 Ultra: the logical camera 0's physical cameras, in grid order.
         val PHYSICAL = listOf("3" to "0.6x", "2" to "1x", "4" to "3.2x")
