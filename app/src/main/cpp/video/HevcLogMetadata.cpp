@@ -149,7 +149,10 @@ std::vector<uint8_t> logHevcSps(const uint8_t* nal, size_t size, LogColour colou
             require(b.read(1) == 0);  // never relabel full-range samples as limited
             if (b.read(1)) {
                 b.skip(16);
-                require(b.read(8) == 1);  // encoder must really use the BT.709 matrix
+                // The encoder's BT.709 matrix, or the one this rewrite writes (Rawr 17U fork: HLG/PQ say BT.2020, and the
+                // finished MP4's hvcC is rewritten a second time; odrt1: "LOG metadata finalization failed").
+                const uint32_t matrix = b.read(8);
+                require(matrix == 1 || matrix == colour.matrix);
             }
         }
     } else {
