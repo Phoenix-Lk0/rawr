@@ -111,6 +111,16 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
                     }
                 )
                 SettingDivider()
+                // Rawr 17U fork: the multi-lens camera (test): 0.6x, 1x and 3.2x at once, one DNG from each per press.
+                SettingsRow(
+                    title = "Multi-lens Camera (test)",
+                    value = "0.6x, 1x and 3.2x at once, one DNG each",
+                    testTag = SettingsTestTags.row("Capture", "multi_camera"),
+                    onClick = {
+                        context.startActivity(android.content.Intent(context, com.rawr.camera.multi.MultiLensActivity::class.java))
+                    }
+                )
+                SettingDivider()
                 // The "1x LOFIC" lens in the lens bar (viewfinder and photos from the LOFIC Long/Short pair).
                 SettingsSwitchRow(
                     title = "LOFIC Lens (1x LOFIC)",
