@@ -438,7 +438,11 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                 const float brightCap = std::exp2(kBrightMaxEv - s->measuredKey->key->brightEv);
                 // A multi-lens DNG may also come down (the phone's exposure runs brighter than the camera's photos in
                 // dim rooms, ~1.6 EV): from 1/8 to 8x.
-                const float wanted = o.meterSceneKey ? std::min(keyed, brightCap) : std::max(1.0f, std::min(keyed, brightCap));
+                // The bright cap only holds the gain back from raising highlights; it never takes the picture under
+                // 1x: a lamp clipped in the RAW (multi13: P99.5 at +4 EV) cannot be recovered by darkening, it left the
+                // room at median 10. The key alone may bring it down.
+                const float wanted = o.meterSceneKey ? (keyed < 1.0f ? keyed : std::min(keyed, std::max(1.0f, brightCap)))
+                                                     : std::max(1.0f, std::min(keyed, brightCap));
                 tone.aePostGain = std::clamp(wanted, o.meterSceneKey ? 0.125f : 1.0f,
                                              o.meterSceneKey ? 8.0f : kMaxGain);  // multi-lens: 3 EV at most
                 // Past the gain limit the rest goes to the render exposure (after
