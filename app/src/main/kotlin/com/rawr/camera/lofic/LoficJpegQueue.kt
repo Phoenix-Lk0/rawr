@@ -27,6 +27,9 @@ internal object LoficJpegQueue {
     @Volatile private var started = false
     private val pending = AtomicInteger(0)
 
+    /** Rawr 17U fork: JPEGs of this queue are waiting or rendering (the camera stays open meanwhile). */
+    val working: Boolean get() = pending.get() > 0
+
     /**
      * Rawr 17U fork: screens that hold the queue while they are open (the multi-lens camera). Its three-lens preview
      * and the Renderer slowed each other down (a JPEG took 60-90 s, against about 20 s with the screen closed), so its
