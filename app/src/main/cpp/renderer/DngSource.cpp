@@ -199,7 +199,9 @@ DngSource::DngSource(const std::string& path, const CfaOverride& cfaOverride)
         // normalized: variance = S x + O, x = (value - black) / (white - black)): as per-site
         // pairs in the domain the samples are read in (0..65535 for float), variance =
         // s v + o with v the read value, black included.
-        if ((floatSamples_ || loficMerge_) && noiseProfileCount == 0 &&
+        // The multi-lens camera's DNGs (DngCreator, 10-bit integers) carry the same standard profile:
+        // without it their profiled denoise was forced off. Any DNG with a standard profile is read.
+        if (noiseProfileCount == 0 &&
             (p.raw.noise_profile_count == 6 || p.raw.noise_profile_count == 2)) {
             const double floatWhite =
                 p.raw.white_level_present && p.raw.white_level[0] > 0 ? double(p.raw.white_level[0]) : 1.0;
