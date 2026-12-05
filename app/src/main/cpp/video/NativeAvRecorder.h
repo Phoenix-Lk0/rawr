@@ -151,8 +151,13 @@ private:
     bool apvLogWarned_ = false;
     // Rawr 17U fork: the Dolby Vision encoder is recording (its SPS already says BT.2020/HLG: no LOG rewrite).
     bool dvActive_ = false;
-    // HEVC with the LOG colour rewrite (LOG, HLG and PQ on HEVC; not APV, not Dolby Vision).
-    [[nodiscard]] bool hevcLogRewrite() const noexcept { return settings_.log && !settings_.apv && !dvActive_; }
+    // Rawr 17U fork: the HEVC encoder took Main10 HDR10 (PQ): its SPS already says BT.2020/PQ, and the LOG SPS
+    // rewrite refuses it (hdrdv1: "invalid or unsupported HEVC LOG metadata" on its first frame).
+    bool hdr10Active_ = false;
+    // HEVC with the LOG colour rewrite (LOG, HLG and PQ on HEVC; not APV, Dolby Vision or HDR10).
+    [[nodiscard]] bool hevcLogRewrite() const noexcept {
+        return settings_.log && !settings_.apv && !dvActive_ && !hdr10Active_;
+    }
     // Rawr 17U fork: the colour the LOG rewrite writes (HLG / PQ: BT.2020 + the HDR curve; the LOG profiles: unspecified).
     [[nodiscard]] LogColour logColour() const noexcept {
         return logColourFor(settings_.transfer.c_str());

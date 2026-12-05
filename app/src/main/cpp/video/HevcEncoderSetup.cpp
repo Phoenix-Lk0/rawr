@@ -296,7 +296,10 @@ HevcEncoderOpening prepareHevcEncoder(const HevcVideoEncoderSpec& spec) {
         hdr10.configureStatus = configureWith(hdr10.codec, spec, true, true);
         __android_log_print(ANDROID_LOG_INFO, kTag, "VIDEO_ENCODER_HDR10 codec=%s status=%d", hdr10.codecName.c_str(),
                             int(hdr10.configureStatus));
-        if (hdr10.configureStatus == AMEDIA_OK) return hdr10;
+        if (hdr10.configureStatus == AMEDIA_OK) {
+            hdr10.hdr10 = true;
+            return hdr10;
+        }
         (void)AMediaCodec_delete(hdr10.codec);
     }
     HevcEncoderOpening opening;

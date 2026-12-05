@@ -144,6 +144,7 @@ void NativeAvRecorder::configureVideo() {
     const HevcEncoderOpening opening = prepareHevcEncoder(hevcSpec);
     videoCodec_ = opening.codec;
     videoCodecName_ = opening.codecName;
+    hdr10Active_ = opening.hdr10;
     if (!videoCodec_) throw std::runtime_error("HEVC encoder unavailable");
     if (opening.configureStatus != AMEDIA_OK)
         throw std::runtime_error(std::string("configure HEVC ") + (settings_.bitDepth == 8 ? "Main " : "Main10 ") +
@@ -296,6 +297,12 @@ void NativeAvRecorder::setFormat(Track track, AMediaFormat* format) {
         // Rawr 17U fork: Dolby Vision 8.4 ('dvvC' next to 'hvcC'; colr from the encoder's BT.2020/HLG keys) and the
         // HDR10 static metadata boxes for PQ.
         video.dolbyVision = dvActive_;
+        if (dvActive_ || hdr10Active_) {
+            // As configured: BT.2020 (primaries and matrix), HLG (Dolby Vision) or ST 2084 (HDR10), limited range.
+            video.colorStandard = 6;
+            video.colorTransfer = dvActive_ ? 7 : 6;
+            video.colorRange = 2;
+        }
         video.hdr10Static = !settings_.apv && settings_.log && isPqTransfer(settings_.transfer.c_str());
         muxer_->setVideo(video);
     } else {
@@ -637,8 +644,8 @@ bool NativeAvRecorder::stop() noexcept {
         const bool patched = patchMp4DeviceMetadata(
             outputFd_, {settings_.deviceMake, settings_.deviceModel, settings_.software, settings_.renderProfile,
                         settings_.gamut, settings_.transfer, std::to_string(settings_.bitDepth),
-                        settings_.log && !dvActive_}, &error);
-        if (!patched && settings_.log && !dvActive_) setFailure("LOG metadata finalization failed: " + error);
+                        hevcLogRewrite() || (settings_.log && settings_.apv)}, &error);
+        if (!patched && (hevcLogRewrite() || (settings_.log && settings_.apv))) setFailure("LOG metadata finalization failed: " + error);
         std::lock_guard<std::mutex> lock(statsMutex_);
         metadataStatus_ = patched ? "written" : "failed: " + error;
         if (!patched) __android_log_print(ANDROID_LOG_WARN, kTag, "MP4_METADATA_SKIPPED %s", error.c_str());

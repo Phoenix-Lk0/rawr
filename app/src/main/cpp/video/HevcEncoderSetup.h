@@ -18,6 +18,8 @@ struct HevcEncoderOpening final {
     AMediaCodec* codec = nullptr;
     media_status_t configureStatus = AMEDIA_OK;
     std::string codecName;
+    // Rawr 17U fork: the encoder took Main10 HDR10 with static metadata (its SPS already says BT.2020/PQ).
+    bool hdr10 = false;
 };
 
 // Creates the platform HEVC encoder and configures it exactly as a recording does:
