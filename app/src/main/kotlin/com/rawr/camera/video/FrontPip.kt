@@ -22,10 +22,11 @@ import java.util.concurrent.Executor
 
 /**
  * Rawr 17U fork: the front camera in a box inside the video (picture-in-picture, as the stock camera's dual video).
- * The top bar's FRONT button turns it on in video mode: the front camera opens beside the main one (the 17 Ultra runs
- * the 1x and the front together at 30 fps each, probe video1), shows live in a box on the viewfinder, and during a
+ * The top bar's FRONT button, in video mode, cycles Off -> PIP (a box top left) -> DUAL (the front camera fills the
+ * second half of the picture, as the stock dual video). The front camera opens beside the main one (the 17 Ultra runs
+ * the 1x and the front together at 30 fps each, probe video1), shows live where it is recorded, and during a
  * recording its frames (640x480) are drawn into the recorded picture by the GPU (VideoPip, native), upright and
- * mirrored, top right as the video plays. Not in RAW video (its frames are the sensor's, nothing is drawn on them).
+ * mirrored. Not in RAW video (its frames are the sensor's, nothing is drawn on them).
  * Kept in its own preferences, as the codec choice.
  */
 object FrontPip {
@@ -36,20 +37,41 @@ object FrontPip {
 
     init { System.loadLibrary("rawrcam_native") }
 
-    private val enabledState = mutableStateOf(false)
-    val enabled: Boolean get() = enabledState.value
+    enum class Mode(val label: String, val nativeLayout: Int) { Off("FRONT", -1), Pip("PIP", 0), Dual("DUAL", 1) }
+
+    private val modeState = mutableStateOf(Mode.Off)
+    val mode: Mode get() = modeState.value
+    val enabled: Boolean get() = modeState.value != Mode.Off
+    private var loaded = false
+
+    /** The rotation the running recording plays with (clockwise), so the live view stays where it is recorded. */
+    val recordingRotation = mutableStateOf(-1)
 
     /** A short message for the viewfinder when the front camera cannot open (null: fine). */
     val problem = mutableStateOf<String?>(null)
 
     fun load(context: Context) {
-        enabledState.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
+        if (loaded) return
+        loaded = true
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", null)
+        modeState.value = Mode.entries.firstOrNull { it.name == saved } ?: Mode.Off
     }
 
-    fun setEnabled(context: Context, value: Boolean) {
-        enabledState.value = value
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", value).apply()
-        if (!value) problem.value = null
+    fun setMode(context: Context, value: Mode) {
+        modeState.value = value
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode", value.name).apply()
+        if (value == Mode.Off) problem.value = null else nativeSetLayout(value.nativeLayout)
+    }
+
+    /** The top bar button: Off -> PIP -> DUAL -> Off. */
+    fun cycle(context: Context) {
+        load(context)
+        setMode(context, Mode.entries[(mode.ordinal + 1) % Mode.entries.size])
+    }
+
+    /** The recording ended: the live view follows the phone again. */
+    fun onRecordingEnd() {
+        recordingRotation.value = -1
     }
 
     /**
@@ -67,7 +89,9 @@ object FrontPip {
         val frontOrientation = manager.getCameraCharacteristics(front).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 270
         val backOrientation = manager.getCameraCharacteristics(back).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
         val frontRotation = (frontOrientation + backOrientation - recordingRotation).mod(360)
+        nativeSetLayout(mode.nativeLayout.coerceAtLeast(0))
         nativeSetGeometry(recordingRotation, frontRotation, true)
+        this.recordingRotation.value = recordingRotation
         Log.i(TAG, "FRONT_PIP_GEOMETRY recording=$recordingRotation front=$frontRotation " +
             "sensors=$frontOrientation/$backOrientation")
     }
@@ -94,6 +118,7 @@ object FrontPip {
 
         fun open() {
             nativeSetEnabled(true)
+            nativeSetLayout(mode.nativeLayout.coerceAtLeast(0))
             // The main camera opens on resume too: the front one a moment later.
             handler.postDelayed({ tryOpen() }, 1200L)
         }
@@ -191,4 +216,5 @@ object FrontPip {
                                                    width: Int, height: Int, yRowStride: Int, uvRowStride: Int,
                                                    uvPixelStride: Int)
     @JvmStatic private external fun nativeSetGeometry(recordingRotation: Int, frontRotation: Int, mirror: Boolean)
+    @JvmStatic private external fun nativeSetLayout(layout: Int)
 }

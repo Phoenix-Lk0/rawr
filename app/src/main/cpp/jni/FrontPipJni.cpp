@@ -26,3 +26,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_video_FrontPip_nativeSetG
                                                                                      jboolean mirror) {
     rawrcam::video::pip::setGeometry(recordingRotation, frontRotation, mirror == JNI_TRUE);
 }
+
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_video_FrontPip_nativeSetLayout(JNIEnv*, jclass, jint layout) {
+    rawrcam::video::pip::setLayout(layout);
+}

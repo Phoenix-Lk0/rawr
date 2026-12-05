@@ -28,6 +28,7 @@ struct Store {
     int width = 0, height = 0;
     int recordingRotation = 90, frontRotation = 270;
     bool mirror = true;
+    int layout = 0;
 };
 Store& store() {
     static Store s;
@@ -80,6 +81,10 @@ void setGeometry(int recordingRotation, int frontRotation, bool mirror) noexcept
     store().recordingRotation = ((recordingRotation % 360) + 360) % 360;
     store().frontRotation = ((frontRotation % 360) + 360) % 360;
     store().mirror = mirror;
+}
+void setLayout(int layout) noexcept {
+    std::lock_guard<std::mutex> lock(store().mutex);
+    store().layout = layout == 1 ? 1 : 0;
 }
 }  // namespace pip
 
@@ -181,7 +186,7 @@ void VideoPip::destroy() noexcept {
 bool VideoPip::record(VkCommandBuffer command, uint32_t imageIndex, uint32_t width, uint32_t height,
                       const Target& target, uint32_t outputGamut, uint32_t outputTransfer) {
     if (!pip::enabled() || imageIndex >= frames_.size() || !target.buffer || width < 8 || height < 8) return false;
-    int frontW = 0, frontH = 0, rotation = 90, frontRotation = 270;
+    int frontW = 0, frontH = 0, rotation = 90, frontRotation = 270, layout = 0;
     bool mirror = true;
     {
         std::lock_guard<std::mutex> lock(store().mutex);
@@ -192,6 +197,7 @@ bool VideoPip::record(VkCommandBuffer command, uint32_t imageIndex, uint32_t wid
         rotation = store().recordingRotation;
         frontRotation = store().frontRotation;
         mirror = store().mirror;
+        layout = store().layout;
     }
     const float W = float(width), H = float(height);
     const bool turned = rotation == 90 || rotation == 270;
@@ -199,11 +205,30 @@ bool VideoPip::record(VkCommandBuffer command, uint32_t imageIndex, uint32_t wid
     const bool frontTurned = frontRotation == 90 || frontRotation == 270;
     const float Wfd = float(frontTurned ? frontH : frontW), Hfd = float(frontTurned ? frontW : frontH);
     const float shortSide = std::min(Wd, Hd);
-    const float longest = std::round(0.30f * shortSide);
-    const float pw = Wfd >= Hfd ? longest : std::round(longest * Wfd / Hfd);
-    const float ph = Wfd >= Hfd ? std::round(longest * Hfd / Wfd) : longest;
-    const float margin = std::round(0.035f * shortSide);
-    const float px0 = Wd - margin - pw, py0 = margin;
+    float px0 = 0, py0 = 0, pw = 0, ph = 0, radius = 0;
+    if (layout == 1) {
+        // Dual: the second half along the longer side, edge to edge (FrontPipOverlay places the live view the same).
+        if (Hd >= Wd) {
+            py0 = std::round(Hd * 0.5f);
+            pw = Wd;
+            ph = Hd - py0;
+        } else {
+            px0 = std::round(Wd * 0.5f);
+            pw = Wd - px0;
+            ph = Hd;
+        }
+    } else {
+        // The box: its longer side 40% of the picture's shorter one, top left (the scopes sit top right).
+        const float longest = std::round(0.40f * shortSide);
+        pw = Wfd >= Hfd ? longest : std::round(longest * Wfd / Hfd);
+        ph = Wfd >= Hfd ? std::round(longest * Hfd / Wfd) : longest;
+        px0 = py0 = std::round(0.035f * shortSide);
+        radius = std::round(0.08f * std::min(pw, ph));
+    }
+    // The front frame fills the area: cropped about its centre where the shapes differ (dual).
+    float cropX = 1.0f, cropY = 1.0f;
+    if (pw / ph > Wfd / Hfd) cropY = (Wfd / Hfd) / (pw / ph);
+    else cropX = (pw / ph) / (Wfd / Hfd);
     // The box's corners in the stored (sensor-turned) frame: inverse of the shader's stored->played mapping.
     auto stored = [&](float dx, float dy) -> std::array<float, 2> {
         switch (rotation) {
@@ -272,7 +297,7 @@ bool VideoPip::record(VkCommandBuffer command, uint32_t imageIndex, uint32_t wid
     } push{width, height, ox, oy, blocksX, blocksY, uint32_t(rotation), uint32_t(frontRotation),
            uint32_t(frontW), uint32_t(frontH), mirror ? 1u : 0u, outputGamut, outputTransfer, target.yOffsetWords,
            target.yStrideWords, target.cOffsetWords, target.cStrideWords, target.swapUV, 0, 0,
-           px0, py0, pw, ph, std::round(0.08f * std::min(pw, ph)), 0, 0, 0};
+           px0, py0, pw, ph, radius, cropX, cropY, 0};
     static_assert(sizeof(Push) == 28 * sizeof(uint32_t), "pip push constants");
     vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_);
     vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &sets_[imageIndex], 0, nullptr);
@@ -281,9 +306,9 @@ bool VideoPip::record(VkCommandBuffer command, uint32_t imageIndex, uint32_t wid
     if (!logged_) {
         logged_ = true;
         __android_log_print(ANDROID_LOG_INFO, kTag,
-                            "VIDEO_PIP first frame=%dx%d rotation=%d front=%d mirror=%d box=%.0f,%.0f %.0fx%.0f "
+                            "VIDEO_PIP first layout=%d frame=%dx%d rotation=%d front=%d mirror=%d box=%.0f,%.0f %.0fx%.0f "
                             "stored=%u,%u..%u,%u out=%u/%u",
-                            frontW, frontH, rotation, frontRotation, mirror ? 1 : 0, double(px0), double(py0),
+                            layout, frontW, frontH, rotation, frontRotation, mirror ? 1 : 0, double(px0), double(py0),
                             double(pw), double(ph), ox, oy, ex, ey, outputGamut, outputTransfer);
     }
     return true;

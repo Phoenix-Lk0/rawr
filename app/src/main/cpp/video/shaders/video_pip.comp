@@ -2,7 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 // Rawr 17U fork: the front camera in a box inside the recorded frame (VideoPip). Runs after the frame's Y'CbCr is in
 // the encoder buffer (P010 or NV12, BT.709 limited range, as video_yuv_pack/video_fast_yuv write it) and rewrites only
-// the box: one invocation per 4x2 pixel block, whole 32-bit words, read-modify-write so the rounded corners blend
+// the box (or the dual half): one invocation per 4x2 pixel block, whole 32-bit words, read-modify-write so the rounded corners blend
 // into the picture around them. The front frame (sRGB RGBA8, as the sensor gives it) is turned upright and mirrored
 // for the played orientation and converted to the main picture's encoding (sRGB, Rec.709, LOG or HLG).
 #include "color/cst.glsl"
@@ -20,7 +20,7 @@ layout(push_constant) uniform Push {
     uvec4 encoder0;        // output transfer, yOffsetWords, yStrideWords, cOffsetWords
     uvec4 encoder1;        // cStrideWords, swapUV, -, -
     vec4 box;              // x, y, w, h in the played picture
-    vec4 shape;            // corner radius, -, -, -
+    vec4 shape;            // corner radius, crop x, crop y (front frame scale about its centre), -
 } pc;
 
 const vec3 kLuma = vec3(0.2126, 0.7152, 0.0722);
@@ -59,6 +59,7 @@ vec4 boxPixel(uint x, uint y) {
     if (a <= 0.0) return vec4(0.0);
     vec2 uv = clamp((d - pc.box.xy) / pc.box.zw, 0.0, 1.0);
     if (pc.frontInfo.z != 0u) uv.x = 1.0 - uv.x;
+    uv = 0.5 + (uv - 0.5) * pc.shape.yz;
     vec2 ab;  // upright (played) front -> sensor orientation
     uint fr = pc.blocksRotation.w;
     if (fr == 90u) ab = vec2(uv.y, 1.0 - uv.x);

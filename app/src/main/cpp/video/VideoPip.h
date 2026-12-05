@@ -9,7 +9,7 @@ namespace rawrcam::video {
 
 // Rawr 17U fork: the front camera in a box inside the recorded video (picture-in-picture, as the stock camera's dual
 // video). The front camera (Kotlin FrontPip) sends small frames here; the recording draws the latest one into each
-// encoder buffer (P010/NV12) after the main frame is in it, in the top right corner of the picture as it plays.
+// encoder buffer (P010/NV12) after the main frame is in it: a box top left, or the second half (dual).
 namespace pip {
 // Enabled from the UI; frames only arrive while it is on.
 void setEnabled(bool enabled) noexcept;
@@ -20,6 +20,9 @@ void setFrame(const uint8_t* y, const uint8_t* u, const uint8_t* v, int width, i
 // How to turn the front frame upright in the played video: the recording's rotation (clockwise, as the MP4 says),
 // the front frame's own clockwise turn to upright in that video, and whether it is mirrored (a selfie).
 void setGeometry(int recordingRotation, int frontRotation, bool mirror) noexcept;
+// 0: a box in the top left corner (picture-in-picture); 1: dual, the front camera fills the second half of the
+// picture as it plays (the bottom half held upright, the right half held sideways), as the stock dual video.
+void setLayout(int layout) noexcept;
 }  // namespace pip
 
 class VideoPip final {
