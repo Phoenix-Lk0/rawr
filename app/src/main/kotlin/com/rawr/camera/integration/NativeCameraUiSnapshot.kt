@@ -1,6 +1,7 @@
 package com.rawr.camera.integration
 
 import com.rawr.camera.model.FaceDetection
+import com.rawr.camera.model.LensCapability
 import com.rawr.camera.model.WhiteBalanceMode
 import org.json.JSONObject
 
@@ -75,10 +76,9 @@ internal data class NativeCameraUiSnapshot(
     val shutterAngleChoices: List<NativeShutterAngleChoice> = emptyList(),
     val autoWbEstimateCalibrated: Boolean = false,
     val whiteBalanceRequestId: Long = 0L,
-    /** Lenses of the native camera profile as (lensId, focal label); empty before the first snapshot. */
-    val profileLenses: List<Pair<String, String>> = emptyList(),
-    /** Optical group per lens id (same physical optics); missing ids have no group. */
-    val profileLensGroups: Map<String, String> = emptyMap(),
+    /** Lenses and their camera routes from the active native profile (Rawr 17U fork: with their optical group). */
+    val profileLenses: List<LensCapability> = emptyList(),
+    val cameraProfileId: String = "",
     /** RAW frames reach the GPU through the slower CPU-copy path on this device/stream. */
     val rawCpuIngress: Boolean = false,
     /** HDR+ Bracketed post-shutter brackets armed / finished (monotonic counters). */
@@ -212,21 +212,23 @@ internal data class NativeCameraUiSnapshot(
                 videoFpsMax = j.optInt("videoFpsMax", 0).coerceAtLeast(0),
                 lensUnavailable = j.optBoolean("lensUnavailable", false),
                 profileError = j.optString("profileError", ""),
+                cameraProfileId = j.optString("cameraProfile"),
                 profileLenses = buildList {
                     val lenses = j.optJSONArray("profileLenses") ?: return@buildList
                     for (index in 0 until lenses.length()) {
                         val lens = lenses.optJSONObject(index) ?: continue
                         val id = lens.optString("id", "")
-                        if (id.isNotBlank()) add(id to lens.optString("label", ""))
-                    }
-                },
-                profileLensGroups = buildMap {
-                    val lenses = j.optJSONArray("profileLenses") ?: return@buildMap
-                    for (index in 0 until lenses.length()) {
-                        val lens = lenses.optJSONObject(index) ?: continue
-                        val id = lens.optString("id", "")
-                        val group = lens.optString("group", "")
-                        if (id.isNotBlank() && group.isNotBlank()) put(id, group)
+                        if (id.isNotBlank()) {
+                            add(
+                                LensCapability(
+                                    id = id,
+                                    displayName = lens.optString("label").ifBlank { id },
+                                    cameraId = lens.optString("cameraId"),
+                                    physicalCameraId = lens.optString("physicalCameraId"),
+                                    group = lens.optString("group")
+                                )
+                            )
+                        }
                     }
                 }
             )

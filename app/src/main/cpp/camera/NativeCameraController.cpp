@@ -330,10 +330,9 @@ struct NativeCameraController::Impl final : CameraEventSink {
     void publishProfileLocked() {
         control.capabilities.cameraProfileId = profile.id;
         control.capabilities.profileLenses.clear();
-        control.capabilities.profileLensGroups.clear();
         for (const auto& lens : profile.lenses) {
-            control.capabilities.profileLenses.emplace_back(lens.lensId, lens.lensId);
-            control.capabilities.profileLensGroups.push_back(lensOpticalGroup(lens));
+            control.capabilities.profileLenses.push_back(
+                {lens.lensId, lens.lensId, lens.cameraId, lens.physicalCameraId, lensOpticalGroup(lens)});
         }
     }
 

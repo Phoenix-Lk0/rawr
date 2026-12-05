@@ -70,6 +70,15 @@ struct RawrAeConfig {
     int metering = 0;  // rawr_ae::Metering id
 };
 
+struct CameraProfileLens {
+    std::string id;
+    std::string label;
+    std::string cameraId;
+    std::string physicalCameraId;
+    // Rawr 17U fork: optical group (lenses on the same physical optics).
+    std::string group;
+};
+
 struct CameraControlCapabilities {
     uint64_t generation = 0;
     std::string cameraId;
@@ -86,11 +95,9 @@ struct CameraControlCapabilities {
     // Rawr 17U fork: the row past the last image row (the HAL pads the bottom; above 30 fps more), for RAW video.
     int32_t keptRowsEnd = 0;
     int32_t keptRowsEndHighFps = 0;
-    // Active camera profile and its UI lenses as (lensId, label).
+    // Active camera profile and the route used by each of its lenses (Rawr 17U fork: with its optical group).
     std::string cameraProfileId;
-    std::vector<std::pair<std::string, std::string>> profileLenses;
-    // Optical group per profileLenses entry (same order): lenses on the same physical optics.
-    std::vector<std::string> profileLensGroups;
+    std::vector<CameraProfileLens> profileLenses;
 
     int32_t sensitivityMin = 0;
     int32_t sensitivityMax = 0;

@@ -20,10 +20,11 @@ internal object NativeCapabilityProjection {
     private val pendingLenses = listOf(LensCapability("main", "—"))
 
     /** Placeholder until the next snapshot; a lens switch keeps the known [lenses]. */
-    fun pending(lenses: List<LensCapability> = pendingLenses): CameraCapabilities {
+    fun pending(lenses: List<LensCapability> = pendingLenses, cameraProfileId: String = ""): CameraCapabilities {
         val p = DiscreteExposureCapability(listOf(ExposureCandidate("pending", "—")), setOf("pending"), "pending")
         return CameraCapabilities(
             lenses = lenses.ifEmpty { pendingLenses },
+            cameraProfileId = cameraProfileId,
             supportedExposureModes = ExposureMode.entries.toSet(),
             shutter = p,
             iso = p,
@@ -129,9 +130,8 @@ internal object NativeCapabilityProjection {
                 .also { it.add(WhiteBalanceMode.Auto) }
         val caps =
             CameraCapabilities(
-                lenses = s.profileLenses.map { (id, label) ->
-                    LensCapability(id, label.ifBlank { id }, s.profileLensGroups[id].orEmpty())
-                }.ifEmpty { pendingLenses },
+                lenses = s.profileLenses.ifEmpty { pendingLenses },
+                cameraProfileId = s.cameraProfileId,
                 supportedExposureModes = supportedModes,
                 shutter =
                     DiscreteExposureCapability(
