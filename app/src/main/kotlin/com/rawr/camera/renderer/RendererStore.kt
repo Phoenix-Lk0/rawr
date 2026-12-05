@@ -227,6 +227,14 @@ internal class RendererStore private constructor(private val context: Context) {
             if (floatDng != null) put("denoiseEnabled", true)
             if (multi) {
                 put("meterSceneKey", true)
+                // One frame per lens needs the profiled denoise even when the camera's own is off (its photos are
+                // multiframe): on, at the import's default strength unless the camera's is on.
+                if (!optBoolean("denoiseEnabled", false)) {
+                    val defaults = JSONObject(RendererRecipe.encode(RendererRecipe.neutral(library)))
+                    for (key in listOf("denoiseStrength", "denoiseDetail", "denoiseLuma", "denoiseScales"))
+                        if (defaults.has(key)) put(key, defaults.get(key))
+                    put("denoiseEnabled", true)
+                }
                 if (library.photoToneMapping == com.rawr.camera.settings.model.PhotoToneMapping.Local)
                     put("localToneShadowsEv", library.localToneShadowsEv.toDouble())
                 else put("adaptiveToneMode", library.autoKeyExposure.name)

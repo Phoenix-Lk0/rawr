@@ -104,7 +104,7 @@ class MultiLensActivity : Activity() {
 
     /** The controls' state: -1 = auto. Same values for the three lenses. */
     private class Exposure(var isoIndex: Int = -1, var shutterIndex: Int = -1, var ev: Double = 0.0, var wbIndex: Int = 0,
-                           var lowIso: Boolean = true, var sensorModeTest: Boolean = false)
+                           var lowIso: Boolean = true)
     private val exposure = Exposure()
     private val chips = mutableMapOf<String, TextView>()
     private var openControl: String? = null
@@ -403,24 +403,16 @@ class MultiLensActivity : Activity() {
         // Auto exposure of the photo: LOW ISO (each lens's metering at the lowest ISO a handheld time allows, as the
         // main camera exposes; one frame per lens, one after the other) or PHONE (the phone's own program, which
         // shortens the time and raises the ISO; the three lenses on the same frame).
-        // TEST: DSG/DCG = LOW ISO plus the sensor-mode key of the 0.6x DSG and 1x DCG lens profiles on that lens's frame.
+        // (The DSG/DCG sensor-mode key of the lens profiles fails the capture on the logical camera: tested, not offered.)
         val ae = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = panel()
             setOnClickListener {
-                val e = exposure
-                when {
-                    e.lowIso && !e.sensorModeTest -> e.sensorModeTest = true
-                    e.lowIso -> { e.lowIso = false; e.sensorModeTest = false }
-                    else -> e.lowIso = true
-                }
+                exposure.lowIso = !exposure.lowIso
                 showControls()
-                message(when {
-                    e.sensorModeTest -> "Test: low ISO with the DSG (0.6x) and DCG (1x) sensor modes requested"
-                    e.lowIso -> "Auto exposure: low ISO, one frame per lens"
-                    else -> "Auto exposure: the phone's own, one frame for all"
-                })
+                message(if (exposure.lowIso) "Auto exposure: low ISO, one frame per lens"
+                        else "Auto exposure: the phone's own, one frame for all")
             }
         }
         ae.addView(TextView(this).apply {
@@ -486,7 +478,7 @@ class MultiLensActivity : Activity() {
         val manual = e.isoIndex >= 0 || e.shutterIndex >= 0
         chips["EV"]?.text = if (manual) "\u2013" else "%+.1f".format(Locale.US, e.ev)
         chips["WB"]?.text = WB_MODES[e.wbIndex].first
-        chips["AE"]?.text = if (manual) "\u2013" else if (e.sensorModeTest) "DSG/DCG" else if (e.lowIso) "LOW ISO" else "PHONE"
+        chips["AE"]?.text = if (manual) "\u2013" else if (e.lowIso) "LOW ISO" else "PHONE"
         cells.forEach { (key, cell) -> cell.background = panel(selected = key == openControl) }
     }
 
@@ -969,17 +961,7 @@ class MultiLensActivity : Activity() {
         builder.set(CaptureRequest.SENSOR_SENSITIVITY, iso)
         builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, time)
         builder.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(time, 33_333_333L))
-        var mode = "-"
-        if (exposure.sensorModeTest) SENSOR_MODES[lens.id]?.let { value ->
-            // Test only: the lens profiles' key, here on the logical camera's request. It may be refused or ignored.
-            mode = try {
-                builder.set(CaptureRequest.Key(SENSOR_MODE_KEY, IntArray::class.java), intArrayOf(value))
-                "$value"
-            } catch (e: Exception) {
-                "refused(${e.javaClass.simpleName})"
-            }
-        }
-        Log.i(TAG, "MULTI_LOW_ISO lens=${lens.id} auto=${lens.autoIso}/${lens.autoExposureNs} used=$iso/$time sensorMode=$mode")
+        Log.i(TAG, "MULTI_LOW_ISO lens=${lens.id} auto=${lens.autoIso}/${lens.autoExposureNs} used=$iso/$time")
     }
 
     /** The RAW images arrive on their own readers, about when the result does: wait up to 2 s for all of them. */
@@ -1067,8 +1049,6 @@ class MultiLensActivity : Activity() {
         const val HANDHELD_NS = 33_333_333L  // 1/30 s: the longest time LOW ISO auto exposure uses
         const val HANDHELD_TELE_NS = 20_000_000L  // 1/50 s on the tele
         const val TELE = "4"
-        const val SENSOR_MODE_KEY = "org.codeaurora.qcamera3.sensor_meta_data.current_mode"
-        val SENSOR_MODES = mapOf("3" to 3, "2" to 4)  // 0.6x DSG, 1x DCG (xiaomi_17_ultra.json)
         const val LEAD = "2"  // the 1x: the lens a whole-request focus point lands on
         // Xiaomi 17 Ultra: the logical camera 0's physical cameras, in grid order.
         val PHYSICAL = listOf("3" to "0.6x", "2" to "1x", "4" to "3.2x")
