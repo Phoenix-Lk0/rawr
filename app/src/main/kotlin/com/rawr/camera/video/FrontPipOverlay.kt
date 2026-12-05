@@ -50,7 +50,7 @@ fun FrontPipOverlay(locked: Boolean, accent: Color, pictureAspect: Float, device
     // The rotation the video plays with (back sensor at 90, as NativeCameraController.videoRotationDegrees).
     val recording = FrontPip.recordingRotation.value
     val rotation = if (locked && recording >= 0) recording else (90 - deviceRotation).mod(360)
-    val shown = turnToViewfinder(playedRect(mode, rotation), rotation)
+    val shown = turnToViewfinder(playedRect(mode, rotation, pictureAspect), rotation)
     var texture by remember { mutableStateOf<SurfaceTexture?>(null) }
     LifecycleResumeEffect(texture) {
         val session = texture?.let { FrontPip.Session(context, it).also { s -> s.open() } }
@@ -100,17 +100,19 @@ fun FrontPipOverlay(locked: Boolean, accent: Color, pictureAspect: Float, device
 
 /**
  * Where the front camera goes in the picture as it plays, as fractions (x, y, w, h): the same arithmetic as
- * VideoPip::record (box: longer side 40% of the shorter picture side, 3.5% margin, top right; dual: the second half).
+ * VideoPip::record (box: longer side 40% of the shorter picture side, 3.5% margin, top right; dual: the second half),
+ * for a picture of [pictureAspect] (long side over short side).
  * Front frames are 4:3 and stand 3:4 in a portrait video.
  */
-private fun playedRect(mode: FrontPip.Mode, rotation: Int): FloatArray {
+private fun playedRect(mode: FrontPip.Mode, rotation: Int, pictureAspect: Float): FloatArray {
     val portrait = rotation == 90 || rotation == 270
     if (mode == FrontPip.Mode.Dual) {
         return if (portrait) floatArrayOf(0f, 0.5f, 1f, 0.5f) else floatArrayOf(0.5f, 0f, 0.5f, 1f)
     }
-    // The played picture in units of its shorter side (16:9; Open Gate only moves the box a little).
-    val w = if (portrait) 9f else 16f
-    val h = if (portrait) 16f else 9f
+    // The played picture in units of its shorter side, with the real aspect ([pictureAspect]: 16:9 -> 16/9, Open
+    // Gate 4/3), so the box keeps the front camera's 3:4 shape in every resolution.
+    val w = if (portrait) 1f else pictureAspect
+    val h = if (portrait) pictureAspect else 1f
     val short = minOf(w, h)
     val longest = 0.40f * short
     val frontAspect = if (portrait) 3f / 4f else 4f / 3f
