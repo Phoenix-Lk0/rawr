@@ -110,6 +110,37 @@ inline constexpr double kVideoMinResampleScale = 1.25;
     return rect;
 }
 
+// Rawr 17U fork, lens switch while recording: a lens whose RAW is a little smaller than the recording's frame (the
+// 17U tele, 4080 wide, in an Open Gate recording begun on a 4096-wide lens) fills it by resampling up its largest
+// centred area of the frame's aspect, by at most kVideoMaxUnderfit (3%; 4080 -> 4096 is 0.4%). Empty when the RAW
+// fits (the rules above apply) or falls short by more.
+inline constexpr double kVideoMaxUnderfit = 1.03;
+[[nodiscard]] inline bool videoRawUnderfits(uint32_t rawWidth, uint32_t rawHeight, uint32_t outWidth,
+                                            uint32_t outHeight) noexcept {
+    return outWidth && outHeight && (rawWidth < outWidth || rawHeight < outHeight) &&
+           double(rawWidth) * kVideoMaxUnderfit >= outWidth && double(rawHeight) * kVideoMaxUnderfit >= outHeight;
+}
+[[nodiscard]] inline VideoSourceRect videoUnderfitRect(uint32_t rawWidth, uint32_t rawHeight, uint32_t outWidth,
+                                                       uint32_t outHeight, const VideoKeptArea& kept) noexcept {
+    const bool useKept =
+        kept.valid() && uint64_t(kept.x) + kept.width <= rawWidth && uint64_t(kept.y) + kept.height <= rawHeight;
+    const uint32_t baseX = useKept ? kept.x : 0u, baseY = useKept ? kept.y : 0u;
+    const uint32_t width = useKept ? kept.width : rawWidth, height = useKept ? kept.height : rawHeight;
+    VideoSourceRect rect{};
+    if (!videoRawUnderfits(width, height, outWidth, outHeight)) return rect;
+    const double sx = double(width) / outWidth, sy = double(height) / outHeight;
+    const double scale = sx < sy ? sx : sy;
+    const uint32_t sourceWidth = uint32_t(double(outWidth) * scale) & ~1u;
+    const uint32_t sourceHeight = uint32_t(double(outHeight) * scale) & ~1u;
+    if (sourceWidth < 16u || sourceHeight < 16u || sourceWidth > width || sourceHeight > height) return rect;
+    rect.x = baseX + (((width - sourceWidth) / 2u) & ~1u);
+    rect.y = baseY + (((height - sourceHeight) / 2u) & ~1u);
+    rect.width = sourceWidth;
+    rect.height = sourceHeight;
+    rect.resample = true;
+    return rect;
+}
+
 // Rawr 17U fork: digital zoom (app camera/DigitalZoom.h) for HEVC / APV recordings. The centred 1/zoom of the
 // recording's own framing, demosaiced 1:1 and resampled to the output size (up when the window is smaller than
 // the output). The base frame is at most 2x the output, so the window stays under 2x: the resample's range.

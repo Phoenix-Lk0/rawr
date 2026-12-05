@@ -371,7 +371,11 @@ std::optional<FrameSubmitCoordinator::AcquiredSubmit> FrameSubmitCoordinator::ac
     const bool preRoll = videoOutput_ && videoOutput_->ready() && videoOutput_->stampsPresentTime() &&
                          encoderTimestampNs(metadata, params.timestampNs) < videoOutput_->startedAtNs();
     if (videoOutput_ && videoOutput_->ready() && config_.diagnosticMode == 0u && !preRoll) {
-        if (videoOutput_->extent().width <= config_.rawWidth && videoOutput_->extent().height <= config_.rawHeight) {
+        const auto videoExtent = videoOutput_->extent();
+        // Rawr 17U fork: a lens switched in while recording may be a little short of the frame (resampled up).
+        if ((videoExtent.width <= config_.rawWidth && videoExtent.height <= config_.rawHeight) ||
+            rawrcam::video::videoRawUnderfits(config_.rawWidth, config_.rawHeight, videoExtent.width,
+                                              videoExtent.height)) {
             uint32_t index = 0;
             if (videoOutput_->acquire(slotIndex, &index, metadata.frameOrdinal, params.timestampNs))
                 videoIndex = index;

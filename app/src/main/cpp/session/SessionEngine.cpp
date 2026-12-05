@@ -445,7 +445,8 @@ bool SessionEngine::videoLensFits(const std::string& lensId) {
     }
     // Outside mu_: the controller must never nest under it.
     const auto size = cameraControls_.lensRawSize(lensId);
-    return !size || (size->first >= extent.width && size->second >= extent.height);
+    return !size || (size->first >= extent.width && size->second >= extent.height) ||
+           rawrcam::video::videoRawUnderfits(size->first, size->second, extent.width, extent.height);
 }
 
 void SessionEngine::noteLensSwitch(const std::string& lensId) {

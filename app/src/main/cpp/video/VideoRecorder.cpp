@@ -206,7 +206,8 @@ void VideoRecorder::record(VkCommandBuffer command, uint32_t frameSlot, uint32_t
                            const rawrcam::geometry::LensDistortionModel* lensDistortion,
                            const color::DcpProfilePtr& dcp, float dcpWeight1, uint32_t lensMirror) {
     if (!resources_.tonemap_ || imageIndex >= output_.images_.size() || frameSlot >= resources_.monitor_.size() ||
-        rawWidth < output_.extent_.width || rawHeight < output_.extent_.height)
+        ((rawWidth < output_.extent_.width || rawHeight < output_.extent_.height) &&
+         !videoRawUnderfits(rawWidth, rawHeight, output_.extent_.width, output_.extent_.height)))
         throw std::runtime_error("video output unavailable or RAW geometry invalid");
     // Rawr 17U fork: a recording built to follow the zoom takes this frame's (before anything reads its geometry).
     resources_.demosaic_->setLiveZoom(rawrcam::camera::currentDigitalZoom());

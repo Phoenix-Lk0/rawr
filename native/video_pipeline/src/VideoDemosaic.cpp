@@ -85,6 +85,8 @@ VideoDemosaic::VideoDemosaic(const rawr::vk::GpuContext& context, uint32_t rawWi
     // sized for it; setLiveZoom picks each frame's window inside.
     live_ = zoom < 0.0f;
     base_ = videoSourceRect(rawWidth, rawHeight, outputWidth, outputHeight, kept, allowResample);
+    // Rawr 17U fork: a lens switched in while recording with a RAW a little short of the frame resamples up.
+    if (base_.width == 0) base_ = videoUnderfitRect(rawWidth, rawHeight, outputWidth, outputHeight, kept);
     VideoSourceRect sourceRect = live_ ? base_ : videoZoomRect(base_, zoom);
     if (sourceRect.width == 0 || sourceRect.height == 0)
         throw std::invalid_argument("video output exceeds RAW sensor area");
