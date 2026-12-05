@@ -157,6 +157,22 @@ void VideoProcessingResources::beginRecording() {
     stageSamples_ = 0;
     totalPeak_.reset();
 }
+void VideoProcessingResources::switchRaw(uint32_t rawWidth, uint32_t rawHeight, const VideoKeptArea& kept) {
+    if (!demosaic_ || (processingKey_.rawWidth == rawWidth && processingKey_.rawHeight == rawHeight &&
+                       processingKey_.kept == kept))
+        return;
+    auto next = std::make_unique<VideoDemosaic>(context_.gpuContext(), rawWidth, rawHeight, processingKey_.width,
+                                                processingKey_.height, kept, videoResampleEnabled(),
+                                                processingKey_.zoom);
+    next->selectDownscaleFilter();
+    (void)context_.waitIdle();
+    demosaic_ = std::move(next);
+    processingKey_.rawWidth = rawWidth;
+    processingKey_.rawHeight = rawHeight;
+    processingKey_.kept = kept;
+    fastLogged_ = false;  // log the fast path state of the new lens
+    fastZoomed_ = false;
+}
 VideoProcessingResources::Prepared VideoProcessingResources::prepare(rawrcam::vulkan::VulkanContext& context,
                                                                      const ProcessingKey& key,
                                                                      const VideoProcessingConfig& config,

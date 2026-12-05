@@ -89,6 +89,11 @@ SessionEngine::SessionEngine(std::string filesDir) : filesDir_(std::move(filesDi
         lastCameraContext_ = std::make_shared<const rawrcam::metadata::CameraContextMetadata>(metadata);
         // Recordings frame inside the image area: padded raw edges stay out.
         videoSession_.setKeptArea(videoKeptAreaLocked(metadata));
+        // Rawr 17U fork, lens switch while recording: the recording keeps its encoder and rebuilds its RAW stage
+        // for this lens (and turns a front/back frame to the orientation it began with).
+        videoSession_.setSensorOrientation(metadata.geometry.sensorOrientationDegrees);
+        if (configured && videoSession_.ready())
+            (void)videoSession_.switchLens(metadata.geometry.rawBufferWidth, metadata.geometry.rawBufferHeight);
         // An Open Gate aspect crop follows the new lens's image area.
         if (configured && videoCropBaseWidth_ == 0 && videoAspectNum_ != 0) applyVideoCropLocked();
         profileReaderUsage_ = metadata.rawReaderUsage;

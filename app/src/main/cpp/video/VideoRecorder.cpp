@@ -279,6 +279,8 @@ void VideoRecorder::record(VkCommandBuffer command, uint32_t frameSlot, uint32_t
     const char* fastReason = nullptr;
     if (!resources_.fast_ || !resources_.fastBake_)
         fastReason = "unavailable";
+    else if (!resources_.demosaic_->fastGeometry())
+        fastReason = "raw_geometry";  // Rawr 17U fork: a lens switched while recording to a RAW without the 1:1 crop
     else if (!output_.yuv() || imageIndex >= VideoOutput::kYuvImages || !output_.yuvFrames_[imageIndex].buffer)
         fastReason = "no_yuv";
     else if (activeConfig.highlightEnabled)

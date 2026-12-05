@@ -74,6 +74,10 @@ class VideoProcessingResources final {
     void updateRenderLut(const tonemap::lut::LutChain* renderLut, bool recording);
     bool hasProcessing(const ProcessingKey& key) const noexcept { return tonemap_ && processingKey_ == key; }
     void beginRecording();
+    // Rawr 17U fork, lens switch while recording: rebuilds only the RAW stage for the new lens's RAW size and image
+    // area (same output size, zoom and the rest); a no-op when they match. Throws if the new RAW cannot fill the
+    // output. Idles the GPU first.
+    void switchRaw(uint32_t rawWidth, uint32_t rawHeight, const VideoKeptArea& kept);
     const char* rawStageMethod() const noexcept { return demosaic_ ? demosaic_->method() : "none"; }
     VkImageView monitorView(uint32_t slot) const noexcept { return monitor_[slot].view; }
     VkImage monitorImage(uint32_t slot) const noexcept { return monitor_[slot].image; }

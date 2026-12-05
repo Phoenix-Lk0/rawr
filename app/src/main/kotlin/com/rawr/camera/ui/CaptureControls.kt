@@ -113,6 +113,12 @@ internal fun CaptureControls(
     // Lens switching and mode switching are disabled while a video recording
     // is active; the native session must not bounce mid-record.
     val recordingLock = isVideo && (videoControls.recording || videoControls.busy)
+    // Rawr 17U fork: the lens changes while recording (the file keeps going; ~0.5 s of still picture at the switch),
+    // in HEVC/APV at 1080p and 4K. Not in RAW video, nor in Open Gate (its frame is the lens's whole RAW).
+    val lensSwitchWhileRecording = isVideo && videoControls.recording && !videoControls.busy &&
+        com.rawr.camera.video.VideoCodecSettings.codec != com.rawr.camera.video.VideoCodecSettings.Codec.Raw &&
+        state.videoResolution != com.rawr.camera.video.VideoResolutionMode.OPEN_GATE
+    val lensLock = recordingLock && !lensSwitchWhileRecording
     if (isVideo || state.captureLayout == CaptureControlLayout.Compact) {
         // Shared bottom cluster: identical heights and element positions in
         // both modes. The center swaps photo shutter <-> 70dp record button;
@@ -145,7 +151,7 @@ internal fun CaptureControls(
                     state = state,
                     dispatch = dispatch,
                     onOpenLensSettings = onOpenLensSettings,
-                    enabled = !recordingLock && !tape && !panelOpen,
+                    enabled = !lensLock && !tape && !panelOpen,
                     modifier = Modifier.graphicsLayer { alpha = if (tape || panelOpen) 0f else selectorsAlpha }
                 )
                 if (tape) {

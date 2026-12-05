@@ -889,6 +889,8 @@ void FrameSubmitCoordinator::submitSplitVideoAndMonitor(const SubmitParams& para
         vkCheck(vkBeginCommandBuffer(slot->command, &begin), "video monitor begin command");
         videoOutput_->beginMonitorTiming(slot->command, slotIndex);
         const auto extent = videoOutput_->monitorExtent();
+        // Rawr 17U fork: the recording's frames stand as its first lens did, also after a lens switch.
+        const int monitorOrientation = videoOutput_->monitorOrientation(config_.sensorOrientationDegrees);
         // Scopes while recording: each slot recomputes at most every 300 ms (~10
         // scope updates/s over the rotating slots); other frames reuse the slot's
         // last scope image. Saves ~2 ms GPU per shown frame at 342 MHz.
@@ -899,10 +901,10 @@ void FrameSubmitCoordinator::submitSplitVideoAndMonitor(const SubmitParams& para
         if (scopeCompute) scopeLast = scopeNow;
         resources_.recorder()->recordVideoScopes(slot->command, slotIndex, videoOutput_->monitorView(slotIndex),
                                                  videoOutput_->monitorImage(slotIndex), extent.width, extent.height,
-                                                 config_.sensorOrientationDegrees, scopeDeviceRotationDegrees_,
+                                                 monitorOrientation, scopeDeviceRotationDegrees_,
                                                  scopeCompute);
         swapchainRenderer_.record(slot->command, slotIndex, *acquired.swapIndex, extent.width, extent.height,
-                                  config_.sensorOrientationDegrees, displayRotationDegrees_, 0u, false, 0u, true);
+                                  monitorOrientation, displayRotationDegrees_, 0u, false, 0u, true);
         resources_.recorder()->restoreVideoScopes(slot->command, slotIndex);
         videoOutput_->endMonitorTiming(slot->command, slotIndex);
         vkCheck(vkEndCommandBuffer(slot->command), "video monitor end command");
