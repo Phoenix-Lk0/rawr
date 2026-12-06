@@ -184,11 +184,11 @@ internal fun SettingsGroup(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().then(settingsHighlightModifier(title)).padding(start = SettingsRowHorizontalPadding)
             ) {
-                // Rawr 17U fork: grey section titles and values - the accent is kept for what is on or chosen
+                // Rawr 17U fork: section titles in the accent (the new layout's tone when it is on; Paulo, Dec 6); values grey
                 Text(
                     tr(title).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = com.rawr.camera.ui.CaptureColors.Accent,
                     fontWeight = FontWeight.SemiBold
                 )
                 if (description != null) SettingsInfoButton(title, description)
