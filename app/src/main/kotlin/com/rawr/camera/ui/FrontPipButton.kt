@@ -52,7 +52,7 @@ internal fun FrontPipButton(locked: Boolean, frontMain: Boolean = false, modifie
         modifier
             .size(52.dp)
             .then(
-                if (dock) Modifier.border(1.dp, Color.White.copy(alpha = if (on) .5f else .16f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                if (dock) Modifier  // a cell of the Fn row: no outline
                 else if (!boxed) Modifier else Modifier
                     .flatPanel(if (on) CaptureColors.Accent else CaptureFlat.fill(Color(0xFF141414)), shape)
                     .border(1.dp, if (on) CaptureColors.Accent else CaptureFlat.outline(Color(0xFF262626)), shape)

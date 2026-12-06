@@ -37,6 +37,12 @@ object DockLayout {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, value).apply()
     }
 
+    // Fn (beside the shutter): the options that are not in the bar above the picture, in a row over its foot.
+    private val fnState = mutableStateOf(false)
+    var fnOpen: Boolean
+        get() = fnState.value
+        set(value) { fnState.value = value }
+
     val Hair = Color.White.copy(alpha = .10f)
     val Idle = Color(0xFFB9BCC2)
     val Label = Color(0xFF7D8087)

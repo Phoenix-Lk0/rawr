@@ -141,7 +141,8 @@ internal fun CaptureControls(
         ) {
             // Rawr 17U fork, regrouped capture screen: the tape of the value in hand opens here, in place of the lens
             // row (which keeps its room, hidden), so the picture stays whole.
-            androidx.compose.runtime.SideEffect { SliderBar.inControls = tight }
+            // Dock layout: the tape opens over the picture's foot, above the values row (the lenses stay).
+            androidx.compose.runtime.SideEffect { SliderBar.inControls = tight && !DockLayout.rowActive }
             val teleTape = tight && SliderBar.spec == null && !TeleZoomSheetState.alwaysOnNow && TeleZoomSheetState.barShown &&
                 TeleZoomSheetState.shownStyle.aboveRow && state.teleZoomAvailable() && !state.whiteBalancePanelOpen &&
                 !LookSheetState.open
@@ -243,7 +244,8 @@ internal fun CaptureControls(
                                 size = 52.dp
                             )
                         }
-                        LookSheetButton(Modifier.graphicsLayer { alpha = selectorsAlpha })
+                        // Dock layout: the look is a cell of the row above the picture.
+                        if (!DockLayout.rowActive) LookSheetButton(Modifier.graphicsLayer { alpha = selectorsAlpha })
                     }
                 }
                 if (isVideo) {
@@ -262,7 +264,10 @@ internal fun CaptureControls(
                     )
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    if (!isVideo) {
+                    if (DockLayout.rowActive) {
+                        // Dock layout: multiframe, FILM and FRONT are cells; Fn opens the rest of the options.
+                        DockFnButton(Modifier.graphicsLayer { alpha = selectorsAlpha })
+                    } else if (!isVideo) {
                         PhotoLookToggles(state, dispatch, onOpenFilmSimSettings, onOpenMultiframeSettings)
                     } else {
                         // Rawr 17U fork: the front camera in the video (Settings > Video > Front camera).
@@ -945,3 +950,25 @@ private fun Modifier.uprightMeter(): Modifier = this.then(
         layout(p.height, p.width) { p.place((p.height - p.width) / 2, (p.width - p.height) / 2) }
     }.graphicsLayer { rotationZ = -90f }
 )
+
+/** Rawr 17U fork, dock layout: Fn, beside the shutter - opens the options that are not in the row above the picture. */
+@Composable
+internal fun DockFnButton(modifier: Modifier = Modifier) {
+    val haptics = LocalCaptureHaptics.current
+    val open = DockLayout.fnOpen
+    Box(
+        modifier
+            .size(52.dp)
+            .border(1.dp, Color.White.copy(alpha = if (open) .6f else .22f), RoundedCornerShape(12.dp))
+            .testTag("dock_fn")
+            .captureClickable(shape = CapturePillRippleShape) {
+                haptics.selection()
+                DockLayout.fnOpen = !open
+            }
+            .semantics { contentDescription = if (open) "Fn: close the options" else "Fn: more options" },
+        contentAlignment = Alignment.Center
+    ) {
+        Text("Fn", color = if (open) Color.White else DockLayout.Idle, fontFamily = CaptureMono,
+            fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.uprightWhenKept())
+    }
+}

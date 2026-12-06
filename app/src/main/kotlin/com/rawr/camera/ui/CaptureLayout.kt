@@ -8,7 +8,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -165,14 +164,15 @@ internal fun PhysicalCaptureLayout(
         val panelExtra = if (panelOpen) with(androidx.compose.ui.platform.LocalDensity.current) { PanelPlace.lensRowPx.toDp() } else 0.dp
         // 38 dp of row, 4 dp between it and the picture. The lens, shutter and mode rows measure about 189 dp on
         // the 17U, not the 170 dp reserved for them: there they close their gaps by 20 dp (CaptureControls, tight).
-        // Rawr 17U fork, dock layout (DockLayout): no bar above the picture; its buttons are a row of cells under the
-        // values row, in the room the bar had (the picture keeps its size). Not in the panel beside the picture yet.
+        // Rawr 17U fork, dock layout (DockLayout, proposal D of Dec 6): the bar above the picture is a thin row of the
+        // fixed option cells; under the picture only the values, the lenses and the shutter row; Fn (beside the
+        // shutter) opens the rest of the options over the picture's foot, where the value tapes open too. Not in
+        // the panel beside the picture yet.
         val dockTop = DockLayout.on && valuesBelow && !landscapePanel
-        val dockRowHeight = if (dockTop) CaptureDimens.TopBarHeight else 0.dp
         androidx.compose.runtime.SideEffect { DockLayout.rowActive = dockTop }
-        val valuesReserve = if (valuesBelow) CaptureDimens.QuickRowHeight + 4.dp + dockRowHeight else 0.dp
+        val valuesReserve = if (valuesBelow) CaptureDimens.QuickRowHeight + 4.dp else 0.dp
         val monitorRows = if (valuesBelow) 1 else 2
-        val viewfinderMaxHeight = (maxHeight - (CaptureDimens.TopBarHeight - dockRowHeight) -
+        val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight -
             CaptureDimens.MonitorHeight * monitorRows - controlsHeight - valuesReserve -
             CaptureDimens.VideoMonitorBottomInset)
             .coerceAtLeast(1.dp)
@@ -185,9 +185,7 @@ internal fun PhysicalCaptureLayout(
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Held sideways the time code and the recording's figures are in the panel beside the picture: the top bar
             // stays, its buttons turned one by one.
-            if (dockTop) {
-                // Dock layout: nothing above the picture.
-            } else if (recordingNow && valuesBelow && !landscapePanel) {
+            if (recordingNow && valuesBelow && !landscapePanel) {
                 // U4: the time code and the recording's figures in place of the top row.
                 RecordingTopBar(videoControls)
             } else if (cleanRecording) {
@@ -195,7 +193,7 @@ internal fun PhysicalCaptureLayout(
             } else {
                 Box(Modifier.graphicsLayer { alpha = cleanAlpha }) {
                     CaptureTopBar(state, dispatch, onOpenSettings, videoLocked = videoLocked,
-                        vfControlsHidden = quick.anyVfControlHidden)
+                        vfControlsHidden = quick.anyVfControlHidden, dockPart = if (dockTop) 1 else 0)
                 }
             }
             // The info bar can be hidden (VF CONTROLS); its row keeps its height so the frame never moves.
@@ -267,7 +265,7 @@ internal fun PhysicalCaptureLayout(
                     onQuickEvent = onQuickEvent,
                     bottomSlotInside = !valuesBelow
                 )
-                if (isVideo && videoControls.recording && (!valuesBelow || dockTop)) {
+                if (isVideo && videoControls.recording && !valuesBelow) {
                     VideoRecordTimer(
                         status = videoControls.status,
                         dropped = videoControls.timing?.dropped,
@@ -438,16 +436,19 @@ internal fun PhysicalCaptureLayout(
                             Modifier.align(Alignment.TopCenter).width(viewfinderWidth)
                                 .height(photoFrame.height + valuesReserve + panelExtra)
                         ) {
-                            // Dock layout: the options row (the top bar's buttons as cells) under the values row. Over a
-                            // 16:9 picture both rows get a translucent backing. An open FILM / LOOK / WB sheet takes
-                            // the options row's room too.
-                            val dockOptions = dockTop && !panelOpen
+                            // Dock layout: over a 16:9 picture the values row gets a translucent backing; the Fn row (the
+                            // options that are not in the bar above) opens over the picture's foot, above the values.
                             Column(
                                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(
                                     if (dockTop && bleedRatio != null && !cleanRecording) Modifier.background(Color.Black.copy(alpha = .55f))
                                     else Modifier
                                 )
                             ) {
+                            if (dockTop && DockLayout.fnOpen && !cleanRecording && !panelOpen) {
+                                CaptureTopBar(state, dispatch, onOpenSettings, videoLocked = videoLocked,
+                                    vfControlsHidden = quick.anyVfControlHidden,
+                                    background = Color.Black.copy(alpha = .6f), dockPart = 2)
+                            }
                             ViewfinderBottomSlot(
                                 state = state,
                                 dispatch = dispatch,
@@ -465,28 +466,6 @@ internal fun PhysicalCaptureLayout(
                                 quick = viewfinderQuick,
                                 onQuickEvent = onQuickEvent
                             )
-                            // The tape of the value in hand (or the tele's focal tape) opens in the options row.
-                            val dockTeleTape = SliderBar.spec == null && !TeleZoomSheetState.alwaysOn &&
-                                TeleZoomSheetState.barShown && TeleZoomSheetState.shownStyle.aboveRow &&
-                                state.teleZoomAvailable() && !state.whiteBalancePanelOpen && !LookSheetState.open
-                            if (dockOptions && !cleanRecording && (SliderBar.spec != null || dockTeleTape)) {
-                                Box(
-                                    Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight).dockRow()
-                                        .pointerInput(Unit) {
-                                            detectTapGestures { }
-                                        }
-                                ) {
-                                    if (dockTeleTape) TeleZoomSheet(state, dispatch, Modifier.fillMaxSize(), inPlace = true)
-                                    else SliderBarView(Modifier.fillMaxSize(), inPlace = true)
-                                }
-                            } else if (dockOptions) {
-                                Box(Modifier.graphicsLayer { alpha = cleanAlpha }) {
-                                    CaptureTopBar(state, dispatch, onOpenSettings, videoLocked = videoLocked,
-                                        vfControlsHidden = quick.anyVfControlHidden, background = Color.Transparent)
-                                }
-                            } else if (dockTop) {
-                                Spacer(Modifier.height(0.dp))
-                            }
                             }
                         }
                     }
