@@ -84,6 +84,9 @@ internal fun LensButtonFace(
     val dim = if (enabled) 1f else .5f
     // Scales the capsule itself, so the tap target grows with the label rather than just around it.
     val scale = state.lensBarSize.scale
+    // Rawr 17U fork: held sideways with the bottom layout kept, the label is turned inside a key 44 dp tall, as tight
+    // as in the panel beside the picture: the same size and padding ("MULTI" ran past its key at 14 sp).
+    val tight = DockLayout.on && (PanelPlace.sideways || PanelPlace.keptLandscape)
     Box(
         modifier
             // One width for every lens (labels fit in 60 dp), so Rounded/Pill buttons are all the same capsule.
@@ -107,7 +110,7 @@ internal fun LensButtonFace(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = if (DockLayout.on && PanelPlace.sideways) 1.dp else 8.dp).uprightInLandscape(state.orientation)
+            modifier = Modifier.padding(horizontal = if (tight) 1.dp else 8.dp).uprightInLandscape(state.orientation)
         ) {
             Text(
                 top,
@@ -119,7 +122,7 @@ internal fun LensButtonFace(
                     else -> Color.White.copy(alpha = .9f)
                 }.copy(alpha = dim),
                 fontWeight = FontWeight.SemiBold,
-                fontSize = if (DockLayout.on && PanelPlace.sideways) 11.5.sp else 14.sp,
+                fontSize = if (tight) 11.5.sp else 14.sp,
                 lineHeight = 16.sp,
                 maxLines = 1,
                 softWrap = false
@@ -440,7 +443,7 @@ internal fun LensGroupSelector(
         // Xiaomi 17 Ultra only. Idea from Tadi Channel (Telegram) and Google's android/camera-samples.
         if (android.os.Build.DEVICE == "nezha" && state.captureMode == CaptureMode.Photo) {
             LensButtonFace(
-                displayName = "MULTI 3 lenses",
+                displayName = "Multi 3 lenses",  // written as the other lenses ("Front"), not in capitals
                 selected = false,
                 enabled = enabled,
                 state = state,

@@ -444,8 +444,9 @@ internal fun CompactParamShell(
                     letterSpacing = .8.sp,
                     maxLines = 1
                 )
-                // Rawr 17U fork: turned in a kept bottom layout the tile is short for "6950K +27": two lines then.
-                val kept = PanelPlace.keptLandscape && valueText.contains(' ') && valueText.length > 7
+                // Rawr 17U fork: turned in a kept bottom layout the tile is short for "6950K +27": two lines then
+                // ("0.24 m" too: on one line it reached the tile's edge, Dec 6).
+                val kept = PanelPlace.keptLandscape && valueText.contains(' ') && valueText.length > 5
                 Text(
                     if (kept) valueText.replaceFirst(' ', '\n') else valueText,
                     color = when {
