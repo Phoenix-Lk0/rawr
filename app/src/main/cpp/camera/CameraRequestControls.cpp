@@ -68,12 +68,23 @@ CameraControlApplyResult applyCameraControlState(CameraRequest* request, const C
     const uint8_t controlMode = ACAMERA_CONTROL_MODE_AUTO;
     (void)request->setU8(ACAMERA_CONTROL_MODE, 1, &controlMode);
 
-    const bool rawrAe = state.exposureMode != ExposureControlMode::Manual && state.rawrAeActive &&
+    // Flash (from apos-fandango's rawr-xiaomi14u) auto / on (not M): the camera's AE runs its flash mode, so it meters the flash (pre-flash) and fires
+    // it on the still; rawr AE steps aside for it.
+    // Dec 5 test: flash AE only from the press didn't fire at all (nor the AF assist): this camera wants the flash AE
+    // mode settled on the repeating request. Back to always while Auto / On is set (0.5x / 3x viewfinders hunt in Auto).
+    const bool aeFlash = state.exposureMode != ExposureControlMode::Manual && (state.flashMode == 1 || state.flashMode == 2);
+    const bool rawrAe = state.exposureMode != ExposureControlMode::Manual && state.rawrAeActive && !aeFlash &&
                         state.rawrAeExposureTimeNs > 0 && state.rawrAeSensitivity > 0;
     // rawr AE is AE OFF with the app-solved pair: the same sensor ownership as M.
     const bool manual = state.exposureMode == ExposureControlMode::Manual || rawrAe;
-    const uint8_t ae = manual ? ACAMERA_CONTROL_AE_MODE_OFF : ACAMERA_CONTROL_AE_MODE_ON;
+    const uint8_t ae = manual ? ACAMERA_CONTROL_AE_MODE_OFF
+                       : aeFlash && state.flashMode == 1 ? ACAMERA_CONTROL_AE_MODE_ON_AUTO_FLASH
+                       : aeFlash && state.flashMode == 2 ? ACAMERA_CONTROL_AE_MODE_ON_ALWAYS_FLASH
+                                                         : ACAMERA_CONTROL_AE_MODE_ON;
     (void)request->setU8(ACAMERA_CONTROL_AE_MODE, 1, &ae);
+    // Torch (video) or off; the still's single flash is set on the still request itself.
+    const uint8_t flash = state.flashMode == 3 ? ACAMERA_FLASH_MODE_TORCH : ACAMERA_FLASH_MODE_OFF;
+    (void)request->setU8(ACAMERA_FLASH_MODE, 1, &flash);
 
     // AE priority is a distinct Camera2 mode (API 36). Explicitly write OFF for
     // ordinary Auto/Manual requests because this ACaptureRequest object is reused.

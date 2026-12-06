@@ -18,6 +18,7 @@ import com.rawr.camera.ui.icons.outlined.TimerOff
 import com.rawr.camera.ui.icons.outlined.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -139,6 +140,7 @@ internal fun CaptureTopBar(
                     orientation = o
                 )
             }
+            TopBarSlot { FlashTopBarButton(state, o) }
         } else {
             TopBarSlot {
                 // A DNG-only (200 MP) lens pins the button to DNG; the saved choice returns on other lenses.
@@ -183,6 +185,7 @@ internal fun CaptureTopBar(
                     orientation = o
                 )
             }
+            TopBarSlot { FlashTopBarButton(state, o) }
             // Rawr 17U fork: the S/I priority switch, when Settings > Photo > Capture > S/I Toggle puts it here.
             if (PriorityToggleState.style == com.rawr.camera.model.PriorityToggleStyle.TOP_BAR && state.priorityToggleAvailable()) {
                 TopBarSlot { PriorityToggleTopBarButton(if (turned) state.copy(orientation = o) else state, dispatch) }
@@ -657,5 +660,44 @@ private fun VideoFormatChoice(
                 )
             }
         }
+    }
+}
+
+/**
+ * Rawr 17U fork: the flash button beside the timer - Photo: OFF / AUTO / ON / TORCH (kept across launches), Video: the
+ * torch (off at each launch). What the camera runs is sent from CaptureLayout (FlashEffect). From apos-fandango's
+ * rawr-xiaomi14u (Dec 5 flash).
+ */
+@Composable
+private fun FlashTopBarButton(state: CaptureUiState, o: com.rawr.camera.model.Orientation) {
+    val haptics = LocalCaptureHaptics.current
+    val video = state.captureMode == com.rawr.camera.model.CaptureMode.Video
+    val mode by com.rawr.camera.flash.FlashSettings.mode.collectAsState()
+    val torch by com.rawr.camera.flash.FlashSettings.torch.collectAsState()
+    val active = if (video) torch else mode != com.rawr.camera.flash.FlashMode.Off
+    val icon = when {
+        video -> FlashIcons.Torch
+        mode == com.rawr.camera.flash.FlashMode.Off -> FlashIcons.BoltOff
+        mode == com.rawr.camera.flash.FlashMode.Torch -> FlashIcons.Torch
+        else -> FlashIcons.Bolt
+    }
+    val label = if (video) (if (torch) "TORCH" else "OFF") else mode.label
+    IconToggleButton(
+        checked = active,
+        onCheckedChange = {
+            haptics.selection()
+            if (video) com.rawr.camera.flash.FlashSettings.toggleTorch() else com.rawr.camera.flash.FlashSettings.cycle()
+        },
+        modifier = Modifier.testTag("capture_topbar_flash")
+            .semantics {
+                contentDescription = if (video) "Torch ${if (torch) "on" else "off"}. Tap to switch."
+                else "Flash ${mode.label.lowercase()}. Tap to change."
+            },
+        colors = IconButtonDefaults.iconToggleButtonColors(
+            contentColor = CaptureColors.Muted,
+            checkedContentColor = CaptureColors.Accent
+        )
+    ) {
+        TopBarGlyph(icon, label, 22.dp, o)
     }
 }

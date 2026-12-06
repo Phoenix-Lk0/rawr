@@ -64,6 +64,8 @@ struct JpegCaptureContext {
     std::uint16_t exifOrientation = 1;
     std::int64_t exposureTimeNs = 0;
     std::int32_t sensitivity = 0;
+    // Flash (from apos-fandango's rawr-xiaomi14u) (Dec 5): EXIF Flash (0x9209): 1 fired, 0 not; unset when the camera didn't report it.
+    std::optional<std::uint16_t> exifFlash;
     std::optional<float> aperture;
     std::optional<float> focalLengthMm;
     std::optional<std::array<std::uint32_t, 2>> digitalZoomRatio;

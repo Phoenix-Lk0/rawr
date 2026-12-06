@@ -777,6 +777,9 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
 
     fun setExposureMode(mode: Int) = postNative { native.setExposureMode(nativeHandle, mode) }
 
+    /** Flash (from apos-fandango's rawr-xiaomi14u) (Dec 5): 0 off, 1 auto, 2 on, 3 torch. */
+    fun setFlashMode(mode: Int) = postNative { native.setFlashMode(nativeHandle, mode) }
+
     fun setManualExposureTimeNs(exposureTimeNs: Long) =
         postNative { native.setManualExposureTimeNs(nativeHandle, exposureTimeNs) }
     fun setShutterAngleDegrees(degrees: Double) =

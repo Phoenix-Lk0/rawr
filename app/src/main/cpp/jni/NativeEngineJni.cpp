@@ -522,6 +522,10 @@ extern "C" JNIEXPORT jint JNICALL Java_com_rawr_camera_integration_NativePreview
         rextureLongFrame == JNI_TRUE));
 }
 extern "C" JNIEXPORT void JNICALL
+Java_com_rawr_camera_integration_NativePreviewEngine_setFlashMode(JNIEnv*, jobject, jlong h, jint mode) {
+    rawrcam::session::setFlashMode(handle(h), mode);
+}
+extern "C" JNIEXPORT void JNICALL
 Java_com_rawr_camera_integration_NativePreviewEngine_cancelPreparedMultiframeCapture(JNIEnv*, jobject, jlong h) {
     rawrcam::session::cancelPreparedMultiframeCapture(handle(h));
 }

@@ -294,6 +294,11 @@ class NativeCaptureScreenController(
             TriggerCapture -> {
                 selfTimer.trigger()
             }
+
+            is SetFlashMode -> {
+                com.rawr.camera.flash.FlashSettings.applied = action.mode
+                coordinator.setFlashMode(action.mode)
+            }
         }
     }
 

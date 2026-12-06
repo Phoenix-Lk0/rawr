@@ -190,6 +190,9 @@ class StillCaptureCoordinator(
             "clickElapsedMs=${(workerStartedNs - input.requestedAtNs) / 1e6} monoMs=${System.nanoTime() / 1e6}")
         val current = try { CaptureRecipe.freezeAssets(application, input.settings) }
             finally { input.releaseAssets() }
+            // Flash (from apos-fandango's rawr-xiaomi14u): a flash shot is one fresh frame; frames with and without flash
+            // can't merge.
+            .let { v -> if (com.rawr.camera.flash.FlashSettings.stillFlash) v.copy(experimentalMultiframeEnabled = false) else v }
         input.frozenAssetId = current.selectedUserLutProfileId
         val filmDescription =
             if (current.filmSimEnabled) current.filmSimLook.describeFilm() else null

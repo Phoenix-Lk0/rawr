@@ -195,3 +195,6 @@ data object FinishSpotAeMove : ApplicationCaptureAction
 data object CancelSpotAe : ApplicationCaptureAction
 
 data object TriggerCapture : ApplicationCaptureAction
+
+/** From apos-fandango's rawr-xiaomi14u (flash, Dec 5): what the camera runs: 0 off, 1 auto, 2 on, 3 torch. */
+data class SetFlashMode(val mode: Int) : ApplicationCaptureAction

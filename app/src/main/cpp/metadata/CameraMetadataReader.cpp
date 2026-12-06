@@ -308,6 +308,8 @@ std::optional<FrameMetadataSnapshot> readFrameMetadataSnapshot(const ACameraMeta
     if (const auto focus = entry(result, ACAMERA_LENS_FOCUS_DISTANCE); focus && focus->data.f && focus->count)
         out.focusDistanceDiopters = focus->data.f[0];
     out.flashState = firstU8(result, ACAMERA_FLASH_STATE, -1);
+    out.flashMode = firstU8(result, ACAMERA_FLASH_MODE, -1);
+    out.captureIntent = firstU8(result, ACAMERA_CONTROL_CAPTURE_INTENT, -1);
     if (const auto hotPixels = entry(result, ACAMERA_STATISTICS_HOT_PIXEL_MAP);
         hotPixels && hotPixels->data.i32 && hotPixels->count >= 2) {
         // int32[2*n] flat x,y pairs. Cap to bound memory on buggy HALs.

@@ -1283,6 +1283,15 @@ float FrameSubmitCoordinator::previewPostGain(const rawrcam::metadata::FrameMeta
         return gain;
     }
     if (lastRepeatingExposure_ <= 0.0) return gain;
+    // From apos-fandango's rawr-xiaomi14u: a flash-lit still is darker in exposure only because the flash
+    // supplies the light. Scaling it back up to the ambient preview's
+    // brightness double-exposes the subject (blown close-ups on 1x/5x).
+    if (metadata.flashState == 3 /* ACAMERA_FLASH_STATE_FIRED */) {
+        LOGI("FLASH_STILL_GAIN stillExposureNs=%lld stillIso=%d previewExposureIso=%.0f previewGain=%.3f ambientMatch=%.3f used=1.0",
+             (long long)metadata.exposureTimeNs, (int)metadata.sensitivity, lastRepeatingExposure_ / 1000.0,
+             double(lastRepeatingGain_), double(lastRepeatingGain_ * float(lastRepeatingExposure_ / exposure)));
+        return 1.0f;
+    }
     // Interior-ISO calibration probes and HDR+ long frames can also be
     // brighter than preview. Match the repeating frames' rendered brightness
     // (their gain includes any HDR+ headroom lift) without changing the
