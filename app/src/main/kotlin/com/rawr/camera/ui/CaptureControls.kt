@@ -964,6 +964,7 @@ internal fun DockFnButton(modifier: Modifier = Modifier) {
             .captureClickable(shape = CapturePillRippleShape) {
                 haptics.selection()
                 DockLayout.fnOpen = !open
+                if (open) DockLayout.editing = false
             }
             .semantics { contentDescription = if (open) "Fn: close the options" else "Fn: more options" },
         contentAlignment = Alignment.Center

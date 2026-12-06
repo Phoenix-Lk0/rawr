@@ -29,7 +29,10 @@ object DockLayout {
         set(value) { rowState.value = value }
 
     fun load(context: Context) {
-        state.value = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        state.value = prefs.getBoolean(KEY, false)
+        prefs.getStringSet("pins_photo", null)?.let { photoPins.value = it.toSet() }
+        prefs.getStringSet("pins_video", null)?.let { videoPins.value = it.toSet() }
     }
 
     fun set(context: Context, value: Boolean) {
@@ -42,6 +45,27 @@ object DockLayout {
     var fnOpen: Boolean
         get() = fnState.value
         set(value) { fnState.value = value }
+
+    // EDIT (in the Fn row): a tap on a cell moves it between the row above the picture and the Fn row.
+    private val editState = mutableStateOf(false)
+    var editing: Boolean
+        get() = editState.value
+        set(value) { editState.value = value }
+
+    // The fixed options (the row above the picture), per mode; kept across launches.
+    private val photoDefault = setOf("format", "timer", "flash", "look", "film", "multif")
+    private val videoDefault = setOf("res", "fps", "log", "codec", "torch", "look")
+    private val photoPins = mutableStateOf(photoDefault)
+    private val videoPins = mutableStateOf(videoDefault)
+
+    fun isPinned(video: Boolean, id: String): Boolean = id in (if (video) videoPins.value else photoPins.value)
+
+    fun togglePin(context: Context, video: Boolean, id: String) {
+        val pins = if (video) videoPins else photoPins
+        pins.value = if (id in pins.value) pins.value - id else pins.value + id
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putStringSet(if (video) "pins_video" else "pins_photo", pins.value).apply()
+    }
 
     val Hair = Color.White.copy(alpha = .10f)
     val Idle = Color(0xFFB9BCC2)
