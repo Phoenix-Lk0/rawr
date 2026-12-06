@@ -563,7 +563,13 @@ internal fun CompactSidePill(
     onLongClickLabel: String? = null
 ) {
     val haptics = LocalCaptureHaptics.current
-    val contentColor = if (active) CaptureColors.OnAccent else Color.White.copy(alpha = .7f)
+    // Dock layout: a thin outline, no fill; white when on, grey when off.
+    val dock = DockLayout.on
+    val contentColor = when {
+        dock -> if (active) Color.White else DockLayout.Idle
+        active -> CaptureColors.OnAccent
+        else -> Color.White.copy(alpha = .7f)
+    }
     // Boxed toggle (matches the lens buttons): dark when off, solid Leica red when on.
     val shape = CapturePalette.shape()
     val boxed = active || CapturePalette.valueBackgrounds
@@ -572,7 +578,8 @@ internal fun CompactSidePill(
             .widthIn(min = 52.dp)
             .height(52.dp)
             .then(
-                if (!boxed) Modifier else Modifier
+                if (dock) Modifier.border(1.dp, Color.White.copy(alpha = if (active) .5f else .16f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                else if (!boxed) Modifier else Modifier
                     .flatPanel(if (active) CaptureColors.Accent else CaptureFlat.fill(Color(0xFF141414)), shape)
                     .border(1.dp, if (active) CaptureColors.Accent else CaptureFlat.outline(Color(0xFF262626)), shape)
             )

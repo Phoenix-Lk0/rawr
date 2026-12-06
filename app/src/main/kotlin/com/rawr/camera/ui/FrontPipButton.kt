@@ -38,7 +38,10 @@ internal fun FrontPipButton(locked: Boolean, frontMain: Boolean = false, modifie
     val on = mode != FrontPip.Mode.Off && !rawVideo
     // Not with the front camera as the main one: it cannot also be the box.
     val enabled = !locked && !rawVideo && !frontMain
+    val dock = DockLayout.on
     val contentColor = when {
+        dock && on -> Color.White
+        dock && enabled -> DockLayout.Idle
         on -> CaptureColors.OnAccent
         enabled -> Color.White.copy(alpha = .7f)
         else -> Color.White.copy(alpha = .3f)
@@ -49,7 +52,8 @@ internal fun FrontPipButton(locked: Boolean, frontMain: Boolean = false, modifie
         modifier
             .size(52.dp)
             .then(
-                if (!boxed) Modifier else Modifier
+                if (dock) Modifier.border(1.dp, Color.White.copy(alpha = if (on) .5f else .16f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                else if (!boxed) Modifier else Modifier
                     .flatPanel(if (on) CaptureColors.Accent else CaptureFlat.fill(Color(0xFF141414)), shape)
                     .border(1.dp, if (on) CaptureColors.Accent else CaptureFlat.outline(Color(0xFF262626)), shape)
             )

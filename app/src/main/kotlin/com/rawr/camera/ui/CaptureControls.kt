@@ -502,7 +502,8 @@ internal fun ModeSelectorStrip(
     Row(
         modifier
             .testTag(CaptureTestTags.MODE_SELECTOR)
-            .flatPanel(CaptureFlat.fill(Color(0xFF1A1A1A)), RoundedCornerShape(50))
+            // Dock layout: the modes are plain text, the one in use white with a dot under it.
+            .then(if (DockLayout.on) Modifier else Modifier.flatPanel(CaptureFlat.fill(Color(0xFF1A1A1A)), RoundedCornerShape(50)))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
@@ -516,7 +517,7 @@ internal fun ModeSelectorStrip(
                 Modifier
                     .height(28.dp)
                     .then(
-                        if (isSelected) {
+                        if (isSelected && !DockLayout.on) {
                             Modifier.background(
                                 if (enabled) CaptureColors.Accent else CaptureColors.Accent.copy(alpha = .45f),
                                 RoundedCornerShape(50)
@@ -551,8 +552,12 @@ internal fun ModeSelectorStrip(
             ) {
                 Text(
                     label,
+                    modifier = Modifier.dockDot(isSelected && DockLayout.on),
                     // On the accent fill: black on a light accent (MONO), white on a dark one.
-                    color = if (isSelected) {
+                    color = if (DockLayout.on) {
+                        if (isSelected) Color.White.copy(alpha = if (enabled) 1f else .6f)
+                        else Color(0xFF6F7278).copy(alpha = if (enabled) 1f else .5f)
+                    } else if (isSelected) {
                         CaptureColors.OnAccent.copy(alpha = if (enabled) 1f else .6f)
                     } else {
                         Color.White.copy(alpha = if (enabled) .45f else .18f)

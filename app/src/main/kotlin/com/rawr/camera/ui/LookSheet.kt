@@ -90,7 +90,10 @@ internal fun LookSheetButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val haptics = LocalCaptureHaptics.current
     val (top, bottom) = lookButtonLines(LookSheetState.label)
-    val contentColor = if (open) CaptureColors.OnAccent else Color.White.copy(alpha = .7f)
+    // Dock layout: a thin outline, no fill; white while open.
+    val dock = DockLayout.on
+    val contentColor = if (dock) (if (open) Color.White else DockLayout.Idle)
+        else if (open) CaptureColors.OnAccent else Color.White.copy(alpha = .7f)
     // Same box as the multiframe and FILM buttons (CompactSidePill), at a fixed size so a long name never widens it.
     val shape = CapturePalette.shape()
     val boxed = open || CapturePalette.valueBackgrounds
@@ -98,7 +101,8 @@ internal fun LookSheetButton(modifier: Modifier = Modifier) {
         modifier
             .size(52.dp)
             .then(
-                if (!boxed) Modifier else Modifier
+                if (dock) Modifier.border(1.dp, Color.White.copy(alpha = if (open) .5f else .16f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                else if (!boxed) Modifier else Modifier
                     .flatPanel(if (open) CaptureColors.Accent else CaptureFlat.fill(Color(0xFF141414)), shape)
                     .border(1.dp, if (open) CaptureColors.Accent else CaptureFlat.outline(Color(0xFF262626)), shape)
             )
@@ -140,7 +144,7 @@ internal fun LookSheetButton(modifier: Modifier = Modifier) {
                     .align(Alignment.TopEnd)
                     .padding(top = 5.dp, end = 5.dp)
                     .size(5.dp)
-                    .background(if (open) CaptureColors.OnAccent else CaptureColors.Accent, CircleShape)
+                    .background(if (dock) Color.White else if (open) CaptureColors.OnAccent else CaptureColors.Accent, CircleShape)
             )
         }
     }

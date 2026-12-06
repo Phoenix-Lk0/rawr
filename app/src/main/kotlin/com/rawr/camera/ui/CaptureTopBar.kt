@@ -127,7 +127,7 @@ internal fun CaptureTopBar(
                         },
                     contentPadding = PaddingValues(0.dp)
                 ) {
-                    if (DockLayout.on) DockFace("LOG", if (state.videoLogEnabled) "On" else "Off", state.videoLogEnabled, !videoLocked, o)
+                    if (DockLayout.on) DockFace("LOG", if (state.videoLogEnabled) "ON" else "OFF", state.videoLogEnabled, !videoLocked, o)
                     else Text("LOG", fontFamily = CaptureMono, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                         color = if (state.videoLogEnabled) CaptureColors.Accent else CaptureColors.Muted,
                         modifier = Modifier.uprightInLandscape(o))
@@ -168,7 +168,7 @@ internal fun CaptureTopBar(
                         "FILE",
                         when (format) {
                             com.rawr.camera.model.CaptureOutputFormat.Dng -> "DNG"
-                            com.rawr.camera.model.CaptureOutputFormat.DngAndJpeg -> "DNG+JPG"
+                            com.rawr.camera.model.CaptureOutputFormat.DngAndJpeg -> "DNG+J"
                             com.rawr.camera.model.CaptureOutputFormat.Jpeg -> "JPEG"
                         },
                         false, !dngOnly, o
