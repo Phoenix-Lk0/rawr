@@ -54,7 +54,7 @@
 
 Everything the fork adds, kept here also once Ed has taken it into Rawr: those items say *(Already in
 Rawr: Ed's #N)*, with the pull request it came in. Entry by entry, with how each was checked:
-[CHANGELOG.md](CHANGELOG.md). Synced with Ed's main up to #182 (5 Dec 2026; Ed's Prototype capture layout, #179 and #182, not taken). Where each feature lives in the code,
+[CHANGELOG.md](CHANGELOG.md). Synced with Ed's main up to #183 (6 Dec 2026; Ed's Prototype capture layout, #179 and #182, not taken). Where each feature lives in the code,
 its commits and whether it is generic or 17U-only: [Porting notes](#porting-notes-for-ed-and-other-forks).
 
 **Photo: 50 and 200 MP**
@@ -103,13 +103,29 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   is four consecutive pairs stacked onto the steadiest one, the Long and the Short with the same alignment, averaged
   only where they agree within the noise (less noise in smooth areas, no ghosts, detail untouched). The viewfinder shows the Long and the Short merged, so highlights above
   the Long's clip keep their colour. Noise model, merge gain and merge band from measurements on the 17U. The DNG
-  follows the layout Ed specified: 16-bit integers with black 1024 and white 65535, so raw developers such as
-  Lightroom read its black level; it keeps the noise under black and has lens shading corrected in its values.
+  is 16-bit float by default (finer steps in the shadows, at Anton's request: he saw banding there with integers);
+  with Settings "LOFIC DNG as 16-bit float" off it follows the layout Ed specified, 16-bit integers with black 1024
+  and white 65535. Both keep the noise under black and have lens shading corrected in their values.
 - **Long exposure up to 120 s** (Settings > Lenses > a lens > Advanced; 25 s before; asked for by dvrn.drmz): the 17U takes 30, 60 and 120 s
   in full. The countdown ends with the photo (the 17U reports a frame's start when it ends, so the countdown ran
   about 25 s past a 30 s photo), and the notification reads "Taking photos" while the exposure runs.
 - **Full-size photos keep the manual white balance** of the viewfinder (the full-size still ran the camera's own
   auto WB). From apos-fandango's Rawr X14U (5d963407).
+- **NIGHT mode** (in testing; the planner, stop and Astro from apos-fandango's Rawr X14U): a third tab, PHOTO / VIDEO /
+  NIGHT, for tripod shots. PLAN (AUTO / LOW LIGHT / ASTRO) and TIME (AUTO, 30 s to 6 min) in a row of chips at the
+  foot of the picture, with the shot it will take and STEADY or TRIPOD from the gyro. The press plans from the
+  viewfinder's exposure and merges frames of up to 8 s (Low light) or 15 s (Astro), on any lens up to 30 s; the
+  scene comes out a little brighter than the viewfinder, more when the viewfinder's exposure was at its limit. The
+  shutter is a stop square during a run and the screen dims; ASTRO moves to the 1x with focus at infinity. Checked
+  on the 17U: 4 frames of 8 s at ISO 640 in a dark room.
+- **Hot pixels in long exposures** (in testing): bursts of frames of 0.5 s or longer look for pixels far brighter
+  than all their same-colour neighbours in both the first and the last frame (a star moves between them, a hot
+  pixel doesn't) and replace them in every frame before the merge; the 17U's camera reports none. On the 17U:
+  5293 found in a 4 x 8 s shot at ISO 640, about 80% fewer coloured dots in the JPEG.
+- **Flash and torch** (in testing; from apos-fandango's Rawr X14U): a button beside the timer. Photo: OFF / AUTO /
+  ON / TORCH (AUTO and ON meter with a pre-flash and fire on a single-frame photo; TORCH keeps the merge); Video:
+  the torch. The LED also lights a tap to focus. Long exposures and flash photos wait for their own frame from the
+  press (also from apos-fandango).
 
 **Lenses and controls**
 - A fresh install starts on the main camera (1x / 23mm), not the profile's first lens; afterwards Rawr starts on
@@ -201,11 +217,15 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   with their labels turned (Settings > Viewfinder & controls > Keep the bottom layout in landscape, on by default;
   asked for by KavasCr on Telegram), or, with that off, form one panel beside the picture, laid out upright for either side, with the sheets over the picture, a camera switch on the lens row and,
   in Open Gate video, a large time code with the recording time left; the controls stay while recording Open Gate;
-  the video codec (HEVC / APV / RAW) at a tap in the top bar; an optional double tap on the lens in use for its next
+  the video codec at a tap in the top bar, from a list (HEVC, HDR10, DV, APV, RAW; a long press opens Settings > Video > Codec); an optional double tap on the lens in use for its next
   variant; a zoom chip counted from the 1x like the stock camera; three surfaces (Settings > Control Style > Surfaces: Matte dark, Matte, Glass). `debug.rawr.ui_values_below
   0` brings back the previous layout.
 - **Scopes:** translucent, borderless cards with the mode in the corner (LUMA, RGB, PARADE, VECTOR), lines at
-  0/50/100% and clipping in red, and an **RGB PARADE** waveform mode; they hide while a film card is held.
+  0/50/100% and clipping in red, and an **RGB PARADE** waveform mode; they hide while a film card is held. While
+  recording with the controls hidden, they move to the picture's corner.
+- **Focus peaking that can stay on** (the viewfinder fix from apos-fandango's Rawr X14U, 13ca6b92): visible on the
+  normal viewfinder and in manual focus; the PEAKING chip (VIEW > MONITOR) has OFF, FOCUS and ALWAYS (on in auto
+  focus too, to see what the camera focuses on), and a PEAK LVL chip sets LOW / NORMAL / HIGH.
 - **Scrub readout:** a slim capsule near the top of the viewfinder while a control is scrubbed.
 - **Viewfinder Resolution (Photo)** and **(Video)** in Settings > Display, each its own: Photo High, Video Fast by
   default, so the GPU goes to the recording.
@@ -250,7 +270,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 
 **Video**
 - **Shutter as a speed** (asked for by itzdfplayer on Telegram): the video shutter reads 1/48 at 24 fps for 180°;
-  Settings > Video > Shutter as an angle shows the angles. Its tape has a label on every value.
+  Settings > Video > Shutter as an angle shows the angles. Its tape has a label on every value. The flicker-safe
+  speeds 1/50, 1/100, 1/150, 1/200, 1/60 and 1/120 are on the dial (from apos-fandango's Rawr X14U, b40e9105); past
+  30 fps it also goes to 1/50 and 1/30, which record at 30 fps, as the 17 Ultra's camera app does.
 - **RAW video (testing)** (Settings > Video > Codec: RAW): the sensor's RAW frames, losslessly compressed (lossless
   JPEG / LJ92, as in compressed CinemaDNG) on the GPU with Vulkan compute (CPU NEON fallback, bit-identical; the
   first frame of each take is decoded back and checked), written with the sound to one `.rraw` file; each frame
@@ -284,6 +306,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   recording line shows which one is steadying the picture (GYRO, OIS or OFF).
 - **Clean recording view** (controls fade out, a swipe shows them) and **Do not disturb while recording**;
   the scopes refresh about 10 times a second while recording, to leave the GPU to the video.
+- **Diagnostics bundle with the recordings' journals:** the last five, a sample a second (dropped frames and why,
+  encoder waits, time per stage), the video path taken and the phone's heat, since the release build can't read
+  its own log.
 - Light meter (lux, EV, colour temperature, flicker, laser distance), antibanding from the flicker sensor
   and a Gyroflow gyro log (.gcsv beside the video), from the-marox's PR #1. The same PR saves the readings
   with each photo: lux, colour temperature, flicker and laser distance in the DNG's metadata, the barometer's
@@ -390,6 +415,11 @@ Credits are in the commits and in the code comments.
 | Languages with export / import | `settings/ui/LanguageSettings.kt`, i18n JSONs, template task in `app/build.gradle.kts` | 4f3578d5 | Generic |
 | Lens bar grouping and size | `ui/LensGroups.kt`, `DisplaySettings.kt` | 89e6c7d9 | Generic |
 | Manual ISO standard numbers; shutter marked speeds | `integration/NativeCapabilityProjection.kt` | bb261bd7, b0f51138 | Generic |
+| NIGHT mode | `night/NightPlanner.kt`, `night/NightSettings.kt`, `ui/NightPanel.kt`, `NativeCaptureScreenController` (startNight / stopNight), `StillCaptureCoordinator` (nightFrames), `SessionStillCapture.cpp` (stopLongExposureBurst) | d96a45db (apos-fandango 552a3dde and later) | Generic |
+| Hot pixels in long exposures | `merge_rexture/shaders/rx_hot_detect.comp`, `rx_hot_conceal.comp`, `AndroidBurstCoordinator.cpp` (runRexture), `MergeProcessor.cpp` | 734923a5 | Generic (Rexture merges) |
+| Flash and torch | `CameraRequestControls.cpp`, `NativeCameraController.cpp`, `FlashSettings.kt`, `FlashTopBarButton` in `CaptureTopBar.kt` | 9a15b6cd (apos-fandango 88a36648 and later) | Generic where the camera has a flash unit |
+| Focus peaking ALWAYS, PEAK LVL | `integration/OverlayTriggerManager.kt`, `RawDevelopRecorder.cpp` (focusDetailScale), `ui/ViewfinderQuickRail.kt` | a224913b (apos-fandango 13ca6b92), aabfb47e | Generic |
+| Codec list, diagnostics journals | `video/VideoCodecSettings.kt`, `CaptureTopBar.kt`; `storage/ArtifactDiagnosticExporter.kt`, `video/NativeVideoRecorder.kt` | 2068a36e, 7d50647d | Generic |
 | Auxiliary sensors, light meter, Gyroflow log (the-marox #1) | `integration/AuxSensors.kt`, `video/GyroflowLogger.kt`, `metadata/AmbientMetadata.h` | 7eb2e738 | Generic where the sensors exist |
 
 ### How 50 and 200 MP are reached
