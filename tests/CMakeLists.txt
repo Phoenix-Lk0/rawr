@@ -393,3 +393,7 @@ target_include_directories(raw_reader_drain_test BEFORE PRIVATE "${CMAKE_CURRENT
 # Whether a prepared HEVC encoder may be reused, kept, or dropped: pure policy, no MediaCodec.
 rawr_test(video_encoder_prewarm_policy_test
   "${RAWR_ROOT}/tests/native/video_encoder_prewarm_policy_test.cpp")
+
+# LOFIC guided merge core and multi-frame stack alignment/merging (portable C++17).
+rawr_test(lofic_merge_test
+  "${RAWR_ROOT}/tests/native/lofic_merge_test.cpp")

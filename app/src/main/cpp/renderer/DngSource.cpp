@@ -219,20 +219,40 @@ DngSource::DngSource(const std::string& path, const CfaOverride& cfaOverride)
                 noiseProfile[size_t(site) * 2 + 1] = ov * range * range - sv * range * black0;
             }
             noiseProfileCount = valid ? 8 : 0;
-            // Above the middle of the merge ramp (12500 Long DN) the samples are
-            // k x Short, whose fixed noise is 0.5 Short DN^2 (measured on the
-            // 27 Nov test DNGs) = 0.5 / 959^2 normalized whatever k and ISO
-            // (1.0 = k x 959 = 2^BaselineExposure x 15359 Long DN); the integer
-            // DNGs hold 1.0 of the merge at 63711 / 64511 of the range.
+            // Above the merge ramp the samples are k x Short, whose fixed noise is
+            // (0.52 + 1/12) / stackFrames Short DN^2 = 0.6033 / (959^2 * stackFrames) normalized.
+            // Recover fullScale (k * 959) and stackFrames from NoiseProfile + ISO when available
+            // (exact even when autoExposure shifted BaselineExposure by extraEv), falling back to
+            // BaselineExposure otherwise. Float16 DNGs map 1.0 of the merge to WhiteLevel (unit = 1.0);
+            // legacy uint16 pedestal DNGs map 1.0 to 63711 / 64511 of the range.
             const double unit = floatSamples_ ? 1.0 : 63711.0 / 64511.0;
             const bool baseline = root->raw.has_baseline_exposure || p.raw.has_baseline_exposure;
             const double exposure =
                 root->raw.has_baseline_exposure ? root->raw.baseline_exposure : p.raw.baseline_exposure;
-            if (noiseProfileCount == 8 && loficMerge_ && baseline && std::isfinite(exposure)) {
-                const double fullScale = std::exp2(exposure) * 15359.0;
-                if (fullScale > 12500.0) {
-                    loficNoiseThreshold = 12500.0 / fullScale;
-                    loficNoiseB2 = 0.5 / (959.0 * 959.0) * unit * unit;
+            if (noiseProfileCount == 8 && loficMerge_) {
+                double fullScale = 0.0;
+                double stackFrames = 1.0;
+                const int gPlane = p.raw.noise_profile_count == 6 ? 1 : 0;
+                const double svMerged = p.raw.noise_profile[gPlane * 2] / unit;
+                const double ovMerged = p.raw.noise_profile[gPlane * 2 + 1] / (unit * unit);
+                if (captureExif_.sensitivity.has_value() && *captureExif_.sensitivity > 0 && svMerged > 0.0 &&
+                    ovMerged > 0.0) {
+                    const double gain = std::min(std::max(double(*captureExif_.sensitivity), 50.0) / 50.0, 15.94);
+                    const double shot = 0.43 * gain;
+                    const double readSd = 0.45 + 0.45 * gain;
+                    fullScale = (svMerged / ovMerged) * (readSd * readSd) / shot;
+                    if (std::isfinite(fullScale) && fullScale > 14000.0) {
+                        stackFrames = std::clamp(shot / (svMerged * fullScale), 1.0, 8.0);
+                    } else {
+                        fullScale = 0.0;
+                    }
+                }
+                if (!(fullScale > 14000.0) && baseline && std::isfinite(exposure)) {
+                    fullScale = std::exp2(exposure) * 15359.0 * unit;
+                }
+                if (fullScale > 14000.0) {
+                    loficNoiseThreshold = (14000.0 / fullScale) * unit;
+                    loficNoiseB2 = ((0.52 + 1.0 / 12.0) / (959.0 * 959.0) / stackFrames) * unit * unit;
                 }
             }
         }

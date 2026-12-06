@@ -383,7 +383,7 @@ internal object LoficSaver {
             Log.w(TAG, "LOFIC_PHOTO_FAILED reason=size width=$width rows=$rows long=${longBytes.size} short=${shortBytes.size}")
             return "LOFIC: unexpected frame size ${width}x$rows"
         }
-        val ramp = LoficMerge.ramp()
+        val ramp = LoficMerge.ramp(iso)
         try {
             logStats(longBytes, shortBytes, rows, iso, exposureNs)
             logBands(longBytes, shortBytes, rows, iso, exposureNs, ramp)
@@ -392,14 +392,31 @@ internal object LoficSaver {
         }
         val ratio = LoficMerge.estimateK(longBytes, shortBytes, rows, iso)
         val model = LoficSetup.modelK(iso)
-        // Rawr 17U fork, LOFIC multi-frame: the frames of this photo stacked onto this pair (native LoficStack).
+        // Rawr 17U fork: unified native path for both multi-frame stacking and single-frame guided merge.
         val stackStart = System.nanoTime()
-        val stackReport = if (stackReference >= 0) runCatching { LoficNative.stackMerge(stackReference, iso) }.getOrNull() else null
+        val effectiveRef = if (stackReference >= 0) stackReference else {
+            runCatching {
+                LoficNative.stackBegin(width, rows)
+                LoficNative.stackAdd(longBytes, shortBytes)
+            }
+            0
+        }
+        val stackReport = runCatching { LoficNative.stackMerge(effectiveRef, iso, ratio.k.toFloat()) }.getOrNull()
         val stackFrames = if (stackReport != null) LoficNative.stackMeanFrames().coerceAtLeast(1f) else 1f
         if (stackReference >= 0) {
             Log.i(TAG, "LOFIC_STACK ${stackReport ?: "failed: the reference frame alone"} " +
                 "ms=${(System.nanoTime() - stackStart) / 1_000_000}")
         }
+        val guided = LoficMerge.guidedEnabled()
+        val mergeStart = System.nanoTime()
+        val mergeReport = if (stackReport != null) {
+            runCatching {
+                LoficNative.stackPrepare(
+                    ratio.k.toFloat(), iso, neutralValues, ramp.lo.toFloat(), ramp.hi.toFloat(), guided
+                )
+            }.getOrNull()
+        } else null
+        Log.i(TAG, "LOFIC_MERGE ${mergeReport ?: "fallback_kotlin"} ms=${(System.nanoTime() - mergeStart) / 1_000_000}")
         // Rawr 17U fork, LOFIC AE: less the EV the shutter's own exposure took above the camera's AE (autoExposure).
         val baseline = log2(ratio.k * LoficMerge.SHORT_RANGE / LoficMerge.LONG_CLIP) - extraEv
         val c = (context.getSystemService(Context.CAMERA_SERVICE) as CameraManager).getCameraCharacteristics(CAMERA_ID)
@@ -428,7 +445,6 @@ internal object LoficSaver {
             asShotNeutral = neutral,
             // The stack averages stackFrames frames per pixel: that much less noise variance.
             noiseProfile = LoficMerge.noiseProfile(ratio.k, iso).map { it / stackFrames }.toDoubleArray(),
-            pedestal = LoficMerge.pedestal(ratio.k),
             floatSamples = LoficDngFormat.isFloat(context),
             shading = shadingValues?.takeIf { it.isNotEmpty() },
             shadingCols = shadingDims?.getOrNull(0) ?: 0,
@@ -450,10 +466,11 @@ internal object LoficSaver {
         val sb = LoficBlack.short()
         (resolver.openOutputStream(uri) ?: error("no output stream")).use { raw ->
             BufferedOutputStream(raw, 1 shl 20).use { out ->
+                val nativeReady = mergeReport != null || stackReport != null
                 writer.write(out) { y, row ->
-                    val stacked = stackReport != null &&
+                    val merged = nativeReady &&
                         LoficNative.stackRow(y, ratio.k.toFloat(), ramp.lo.toFloat(), ramp.hi.toFloat(), row)
-                    if (!stacked) {
+                    if (!merged) {
                         LoficMerge.unpackLong(longBytes, y, l, lb)
                         LoficMerge.unpackShort(shortBytes, y, sh, sb)
                         LoficMerge.mergeRow(l, sh, ratio.k, row, ramp.lo, ramp.hi)

@@ -35,7 +35,17 @@ internal object LoficNative {
     external fun stackAdd(longBytes: ByteArray, shortBytes: ByteArray): Int
 
     /** Stacks the frames onto frame [reference]; the report for the log, or null when it could not be done. */
-    external fun stackMerge(reference: Int, iso: Int): String?
+    external fun stackMerge(reference: Int, iso: Int, k: Float): String?
+
+    /** Runs the parallel 2D guided Long+Short merge on the stacked (or single) pair; returns a log summary or null. */
+    external fun stackPrepare(
+        k: Float,
+        iso: Int,
+        neutral: FloatArray?,
+        rampLo: Float,
+        rampHi: Float,
+        guided: Boolean
+    ): String?
 
     /** Frames averaged per pixel over the picture. */
     external fun stackMeanFrames(): Float

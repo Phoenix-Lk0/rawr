@@ -7,12 +7,17 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Rawr 17U fork: a linear CFA DNG (DNG 1.4) of the merged LOFIC frame, BGGR, BaselineExposure so the Long clip renders
- * as white (Anton Tretiakov's (@designation_zero) X17U LOFIC RAW specification), lens shading applied to the values.
- * Written as 16-bit unsigned integers, as Ed (adityawarmanfw) laid out on Telegram (02/12): the merged value (1.0 =
- * k x 959, black subtracted, may be < 0) x [scale] + [PEDESTAL], BlackLevel 1024, WhiteLevel 65535, so the noise under
- * black stays in the file and every raw developer reads the black level. The 16-bit float version declared a
- * fractional black level that Lightroom and darktable dropped: magenta in dark scenes (reported by Internet Explorer).
+ * Rawr 17U fork: a linear CFA DNG (DNG 1.4) of the merged LOFIC frame in 16-bit IEEE floating point (SampleFormat 3),
+ * BGGR, BaselineExposure so the Long clip renders as white (Anton Tretiakov's (@designation_zero) X17U LOFIC RAW
+ * specification), lens shading baked into the values.
+ *
+ * Uses whole-number BlackLevel ([PEDESTAL] = 8) and WhiteLevel ([WHITE] = 64000, below half-float max 65504), with
+ * `value = merged * (WHITE - PEDESTAL) + PEDESTAL` clamped to `[0, WHITE]`:
+ * - Whole-number BlackLevel/WhiteLevel are read reliably by Lightroom, darktable, RapidRAW and Rawr's Renderer
+ *   (avoiding the fractional BlackLevel drop that caused magenta shadows).
+ * - Preserves noise below black down to -8 units (~-25 Long DN at ISO 50, ~-400 Long DN at ISO 797) without clipping.
+ * - IEEE half precision near BlackLevel = 8 gives step size 8/1024 = 0.0078125 (~0.39 Long DN at ISO 797, >10 steps
+ *   per sigma of 4-frame read noise), eliminating the dark-shadow banding of 16-bit integer DNGs (where 1 DN = 50 Long DN).
  */
 internal class LoficDngWriter(
     private val width: Int,
@@ -44,40 +49,27 @@ internal class LoficDngWriter(
     private val shadingCols: Int = 0,
     private val shadingRows: Int = 0,
     /**
-     * Rawr 17U fork (Anton, Dec 6: banding in the darkest parts of the integer files): 16-bit float samples with a
-     * whole-number black and white level (the 1 Dec version) instead of Ed's 16-bit integers. [pedestal]: the noise
-     * under black kept, in merged units (LoficMerge.pedestal).
+     * Rawr 17U fork (Anton, Dec 6: banding in the darkest parts of the integer files): 16-bit float samples (Anton
+     * Tretiakov's layout, PR #17) instead of Ed's 16-bit integers (Settings > LOFIC DNG samples).
      */
-    private val floatSamples: Boolean = true,
-    private val pedestal: Double = 0.0
+    private val floatSamples: Boolean = true
 ) {
     private class Entry(val tag: Int, val type: Int, val count: Int, val data: ByteArray)
 
     private val entries = ArrayList<Entry>()
 
-    /**
-     * DN per merged unit: the merge saturates at 1.0 (k x 959), placed [MARGIN] under the white level, the same scale
-     * for every shot (Ed's "saturation" choice). Values the lens shading lifts past it (corners only, more than 4 EV
-     * over the rendered white) are cut; a scale for the largest gain (up to 4x) would leave the darkest shadows under
-     * one DN of noise (0.94 DN at this scale, measured on Internet Explorer's dark scene).
-     */
-    private val scale = SCALE
-
-    /** One merged unit as a fraction of the white level above black: BaselineExposure and NoiseProfile follow it. */
-    private val k = SCALE / (WHITE - PEDESTAL)
+    // Float samples (Anton's PR #17): black 8, white 64000, 1.0 of the merge (k x 959) on the white level. Integers
+    // (Ed's layout, Settings > LOFIC DNG samples): black 1024, white 65535, 1.0 placed 800 under the white level.
+    private val black = if (floatSamples) PEDESTAL else INT_PEDESTAL
+    private val white = if (floatSamples) WHITE else INT_WHITE
+    /** Units per merged unit. */
+    private val scale = if (floatSamples) SCALE else INT_WHITE - INT_PEDESTAL - INT_MARGIN
 
     /**
-     * Float samples: the pedestal in whole units, 8, fewer if 1.0 times the largest lens-shading gain would no longer
-     * fit a half float (65504); 0 = no pedestal.
+     * One merged unit as a fraction of the white level above black: BaselineExposure and NoiseProfile follow it (1 for
+     * the float samples, 63711 / 64511 for Ed's integers).
      */
-    private val blackUnits: Int by lazy {
-        if (pedestal <= 0.0) return@lazy 0
-        val maxGain = gains?.maxOrNull()?.toDouble()?.coerceAtLeast(1.0) ?: 1.0
-        maxOf(1, minOf(8, (60_000.0 / maxGain * pedestal).toInt()))
-    }
-
-    /** Float samples: WhiteLevel, 1.0 of the merge in units where the pedestal is [blackUnits]; 0 = none (1.0). */
-    private val whiteUnits: Long by lazy { if (blackUnits > 0) Math.round(blackUnits / pedestal) else 0L }
+    private val k = scale / (white - black)
 
     private fun le(size: Int): ByteBuffer = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -108,6 +100,14 @@ internal class LoficDngWriter(
         ls
     }
 
+    private val rowGainX0: IntArray? = if (gains != null) IntArray(width) { x ->
+        (x.toFloat() / (width - 1) * (shadingCols - 1)).toInt().coerceIn(0, shadingCols - 2)
+    } else null
+
+    private val rowGainTx: FloatArray? = if (gains != null && rowGainX0 != null) FloatArray(width) { x ->
+        x.toFloat() / (width - 1) * (shadingCols - 1) - rowGainX0[x]
+    } else null
+
     /**
      * Gains of row [y] for its two Bayer channels, bilinear over the map (map point i at i / (points - 1) of the
      * image), into [out] per pixel. BGGR: Camera2 channel R = 0 at (1, 1), G_even = 1 at (0, 1), G_odd = 2 at (1, 0),
@@ -115,22 +115,26 @@ internal class LoficDngWriter(
      */
     private fun rowGains(y: Int, out: FloatArray) {
         val g = gains ?: return
+        val x0Arr = rowGainX0 ?: return
+        val txArr = rowGainTx ?: return
         val cols = shadingCols
         val fy = y.toFloat() / (height - 1) * (shadingRows - 1)
         val y0 = fy.toInt().coerceIn(0, shadingRows - 2)
         val ty = fy - y0
+        val oneMinusTy = 1f - ty
+        val row0 = y0 * cols * 4
+        val row1 = (y0 + 1) * cols * 4
         val chEven = if (y and 1 == 0) 3 else 2  // x even: B on even rows, G_odd on odd rows
         val chOdd = if (y and 1 == 0) 1 else 0   // x odd: G_even on even rows, R on odd rows
         for (x in 0 until width) {
             val ch = if (x and 1 == 0) chEven else chOdd
-            val fx = x.toFloat() / (width - 1) * (cols - 1)
-            val x0 = fx.toInt().coerceIn(0, cols - 2)
-            val tx = fx - x0
-            val a = g[(y0 * cols + x0) * 4 + ch]
-            val b = g[(y0 * cols + x0 + 1) * 4 + ch]
-            val c = g[((y0 + 1) * cols + x0) * 4 + ch]
-            val d = g[((y0 + 1) * cols + x0 + 1) * 4 + ch]
-            out[x] = (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty
+            val x0 = x0Arr[x] * 4 + ch
+            val tx = txArr[x]
+            val a = g[row0 + x0]
+            val b = g[row0 + x0 + 4]
+            val c = g[row1 + x0]
+            val d = g[row1 + x0 + 4]
+            out[x] = (a + (b - a) * tx) * oneMinusTy + (c + (d - c) * tx) * ty
         }
     }
 
@@ -203,24 +207,19 @@ internal class LoficDngWriter(
         bytes(50706, 1, 4, 0, 0)
         bytes(50707, 1, 4, 0, 0)
         ascii(50708, uniqueModel)
-        if (floatSamples) {
-            short(50714, blackUnits)
-            if (whiteUnits > 0) long(50717, whiteUnits)
-        } else {
-            short(50714, PEDESTAL.toInt())
-            long(50717, WHITE.toLong())
-        }
+        short(50714, black.toInt())
+        long(50717, white.toLong())
         colorMatrix1?.let { rational(50721, true, it) }
         colorMatrix2?.let { rational(50722, true, it) }
         calibration1?.let { rational(50723, true, it) }
         calibration2?.let { rational(50724, true, it) }
         asShotNeutral?.let { rational(50728, false, it) }
         noiseProfile?.takeIf { it.size == 2 }?.let { (sv, ov) ->
-            val s = if (floatSamples) sv else sv * k
-            val o = if (floatSamples) ov else ov * k * k
+            val s = sv * k
+            val o = ov * k * k
             doubles(51041, doubleArrayOf(s, o, s, o, s, o))
         }
-        srational(50730, if (floatSamples) baselineExposure else baselineExposure - Math.log(k) / Math.log(2.0))
+        srational(50730, baselineExposure - Math.log(k) / Math.log(2.0))
         illuminant1?.let { short(50778, it) }
         illuminant2?.let { short(50779, it) }
         forwardMatrix1?.let { rational(50964, true, it) }
@@ -270,26 +269,22 @@ internal class LoficDngWriter(
         val values = FloatArray(width)
         val gainRow = FloatArray(width)
         val bytes = ByteArray(width * 2)
+        val sc = scale.toFloat()
+        val ped = black.toFloat()
+        val maxV = white.toFloat()
         for (y in 0 until height) {
             row(y, values)
             if (gains != null) {
                 rowGains(y, gainRow)
                 for (x in 0 until width) values[x] *= gainRow[x]
             }
-            if (floatSamples && whiteUnits > 0) {
-                val fs = whiteUnits.toFloat()
-                val p = blackUnits.toFloat()
-                for (x in 0 until width) values[x] = maxOf(0f, values[x] * fs + p)
-            }
-            val sc = scale.toFloat()
             var o = 0
             for (x in 0 until width) {
-                val h = if (floatSamples) android.util.Half.toHalf(values[x]).toInt() else {
-                    val v = values[x] * sc + PEDESTAL.toFloat()
-                    if (v.isNaN()) PEDESTAL.toInt() else Math.round(v).coerceIn(0, WHITE.toInt())
-                }
+                val v = values[x] * sc + ped
+                val h = if (floatSamples) floatToHalf(if (v.isNaN()) ped else v.coerceIn(0f, maxV))
+                    else if (v.isNaN()) ped.toInt() else Math.round(v).coerceIn(0, maxV.toInt())
                 bytes[o] = h.toByte()
-                bytes[o + 1] = (h shr 8).toByte()
+                bytes[o + 1] = (h ushr 8).toByte()
                 o += 2
             }
             out.write(bytes)
@@ -297,13 +292,42 @@ internal class LoficDngWriter(
         out.flush()
     }
 
-    private companion object {
-        /** BlackLevel: the pedestal the noise under black sits on (Ed: 1024). */
-        const val PEDESTAL = 1024.0
-        const val WHITE = 65535.0
-        /** Headroom under the white level so the brightest values never touch it (Ed: 800). */
-        const val MARGIN = 800.0
-        /** DN per merged unit; the Renderer's LOFIC noise term (DngSource.cpp) uses the same 63711 / 64511. */
-        const val SCALE = WHITE - PEDESTAL - MARGIN
+    internal companion object {
+        /** BlackLevel: whole-number pedestal keeping negative noise strictly positive in float16. */
+        const val PEDESTAL = 8.0
+        /** WhiteLevel: exact in IEEE float16 (0x7bd0) and strictly below half-float max 65504. */
+        const val WHITE = 64000.0
+        /** Float units per normalized merged unit (BlackLevel..WhiteLevel maps 0.0..1.0 exactly). */
+        const val SCALE = WHITE - PEDESTAL
+
+        /** Ed's (adityawarmanfw) 16-bit integer layout: black 1024, white 65535, 800 of headroom under the white. */
+        const val INT_PEDESTAL = 1024.0
+        const val INT_WHITE = 65535.0
+        const val INT_MARGIN = 800.0
+
+        /** Converts a finite non-negative float in [0, 64000] to IEEE 754 binary16 (round-to-nearest-even). */
+        fun floatToHalf(value: Float): Int {
+            val bits = java.lang.Float.floatToRawIntBits(value)
+            if (bits <= 0) return 0
+            val exp = (bits ushr 23) and 0xff
+            val mant = bits and 0x7fffff
+            val exp16 = exp - 112
+            if (exp16 >= 1) {
+                if (exp16 >= 31) return 0x7bff  // largest finite half (65504)
+                val halfMant = mant ushr 13
+                val rem = mant and 0x1fff
+                var h = (exp16 shl 10) or halfMant
+                if (rem > 0x1000 || (rem == 0x1000 && (halfMant and 1) != 0)) h++
+                return if (h >= 0x7c00) 0x7bff else h
+            }
+            if (exp16 < -10) return 0
+            val fullMant = mant or 0x800000
+            val shift = 14 - exp16
+            var h = fullMant ushr shift
+            val rem = fullMant and ((1 shl shift) - 1)
+            val mid = 1 shl (shift - 1)
+            if (rem > mid || (rem == mid && (h and 1) != 0)) h++
+            return h
+        }
     }
 }

@@ -115,15 +115,38 @@ extern "C" JNIEXPORT jint JNICALL Java_com_rawr_camera_lofic_LoficNative_stackAd
 
 // Stacks the frames onto frame `reference`; the report for the log, or null when it could not be done.
 extern "C" JNIEXPORT jstring JNICALL Java_com_rawr_camera_lofic_LoficNative_stackMerge(JNIEnv* env, jobject,
-                                                                                      jint reference, jint iso) {
+                                                                                      jint reference, jint iso,
+                                                                                      jfloat k) {
     std::lock_guard<std::mutex> lock(gStackMutex);
     if (!gStack || gStack->frames() == 0) return nullptr;
     try {
         const float gain = std::min(float(std::max(iso, 50)) / 50.0f, 15.94f);
-        const std::string report = gStack->merge(size_t(std::max(reference, 0)), gain);
+        const std::string report = gStack->merge(size_t(std::max(reference, 0)), gain, k);
         return env->NewStringUTF(report.c_str());
     } catch (...) {
         gStack.reset();
+        return nullptr;
+    }
+}
+
+// Runs the parallel 2D guided Long+Short merge on the stacked (or single) pair and releases the intermediate
+// accumulators; returns a log summary or null on failure.
+extern "C" JNIEXPORT jstring JNICALL Java_com_rawr_camera_lofic_LoficNative_stackPrepare(
+    JNIEnv* env, jobject, jfloat k, jint iso, jfloatArray neutralArray, jfloat rampLo, jfloat rampHi,
+    jboolean guided) {
+    std::lock_guard<std::mutex> lock(gStackMutex);
+    if (!gStack || !gStack->merged()) return nullptr;
+    try {
+        std::array<float, 3> neutral{1.0f, 1.0f, 1.0f};
+        if (neutralArray && env->GetArrayLength(neutralArray) >= 3) {
+            jfloat vals[3] = {};
+            env->GetFloatArrayRegion(neutralArray, 0, 3, vals);
+            neutral = {vals[0], vals[1], vals[2]};
+        }
+        const std::string report =
+            gStack->prepareMerge(k, iso, neutral, rampLo, rampHi, guided == JNI_TRUE);
+        return env->NewStringUTF(report.c_str());
+    } catch (...) {
         return nullptr;
     }
 }

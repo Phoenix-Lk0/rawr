@@ -828,6 +828,8 @@ class LoficActivity : Activity() {
             }
             val frameIso = result?.get(CaptureResult.SENSOR_SENSITIVITY) ?: resultIso
             val frameExposure = result?.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: resultExposureNs
+            val ramp = LoficMerge.ramp(frameIso)
+            val guided = LoficMerge.guidedEnabled()
             val ratio = LoficMerge.estimateK(longBytes, shortBytes, s.rows, frameIso)
             val model = LoficSetup.modelK(frameIso)
             val baseline = log2(ratio.k * LoficMerge.SHORT_RANGE / LoficMerge.LONG_CLIP)
@@ -847,6 +849,20 @@ class LoficActivity : Activity() {
                 neutral != null -> "latest"
                 else -> "none"
             }
+            val neutralFloats = neutral?.takeIf { it.size == 3 }?.let {
+                floatArrayOf(it[0].toFloat(), it[1].toFloat(), it[2].toFloat())
+            }
+            val mergeStart = System.nanoTime()
+            val mergeReport = runCatching {
+                LoficNative.stackBegin(LoficSetup.RAW_WIDTH, s.rows)
+                if (LoficNative.stackAdd(longBytes, shortBytes) > 0 &&
+                    LoficNative.stackMerge(0, frameIso, ratio.k.toFloat()) != null) {
+                    LoficNative.stackPrepare(
+                        ratio.k.toFloat(), frameIso, neutralFloats, ramp.lo.toFloat(), ramp.hi.toFloat(), guided
+                    )
+                } else null
+            }.getOrNull()
+            Log.i(TAG, "LOFIC_MERGE ${mergeReport ?: "fallback_kotlin"} ms=${(System.nanoTime() - mergeStart) / 1_000_000}")
             val writer = LoficDngWriter(
                 width = LoficSetup.RAW_WIDTH,
                 height = s.rows,
@@ -868,7 +884,6 @@ class LoficActivity : Activity() {
                 illuminant2 = c?.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2)?.toInt(),
                 asShotNeutral = neutral,
                 noiseProfile = LoficMerge.noiseProfile(ratio.k, frameIso),
-                pedestal = LoficMerge.pedestal(ratio.k),
                 floatSamples = LoficDngFormat.isFloat(this),
                 shading = shadingMap?.first,
                 shadingCols = shadingMap?.second ?: 0,
@@ -889,10 +904,15 @@ class LoficActivity : Activity() {
             val sb = LoficBlack.short()
             (contentResolver.openOutputStream(uri) ?: error("no output stream")).use { raw ->
                 BufferedOutputStream(raw, 1 shl 20).use { out ->
+                    val nativeReady = mergeReport != null
                     writer.write(out) { y, row ->
-                        LoficMerge.unpackLong(longBytes, y, l, lb)
-                        LoficMerge.unpackShort(shortBytes, y, sh, sb)
-                        LoficMerge.mergeRow(l, sh, ratio.k, row)
+                        val merged = nativeReady &&
+                            LoficNative.stackRow(y, ratio.k.toFloat(), ramp.lo.toFloat(), ramp.hi.toFloat(), row)
+                        if (!merged) {
+                            LoficMerge.unpackLong(longBytes, y, l, lb)
+                            LoficMerge.unpackShort(shortBytes, y, sh, sb)
+                            LoficMerge.mergeRow(l, sh, ratio.k, row, ramp.lo, ramp.hi)
+                        }
                     }
                 }
             }
@@ -915,6 +935,7 @@ class LoficActivity : Activity() {
             Log.w(TAG, "save", e)
             message("Save failed: ${e.message}")
         } finally {
+            runCatching { LoficNative.stackEnd() }
             saving = false
         }
     }

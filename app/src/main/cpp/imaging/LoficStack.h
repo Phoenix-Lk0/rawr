@@ -1,23 +1,30 @@
 #pragma once
 #include <algorithm>
 #include <array>
-#include <cstdlib>
-#include <sys/system_properties.h>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <thread>
 #include <vector>
 
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
+
+#include "imaging/LoficMergeCore.h"
+
 namespace rawrcam::imaging {
-// Rawr 17U fork, LOFIC multi-frame: several Long/Short pairs of the "1x LOFIC" lens, taken at one exposure, stacked
-// into one pair with less noise. Anton Tretiakov's (@designation_zero) suggestion: the Long and the Short stacked with
-// the same alignment. Each frame is aligned to the reference (the steadiest one) on the Long - one shift for the
-// whole frame, then one per tile around it, in whole Bayer cells so every pixel keeps its colour - and averaged with
-// it where the two agree within the noise; where they do not (something moved, or the shift is off by a pixel) the
-// reference stands alone. The Long/Short merge then runs on the averaged pair as it does on one frame.
+// Rawr 17U fork, LOFIC multi-frame & guided merge: one or more Long/Short pairs of the "1x LOFIC" lens, taken at one
+// exposure, stacked into one pair with less noise and merged with cross-channel Long-guided reconstruction
+// (imaging/LoficMergeCore.h). Anton Tretiakov's (@designation_zero) suggestion: the Long and the Short stacked with
+// the same alignment. Each frame is aligned to the reference (the steadiest one) on log-compressed merged luma (so
+// both shadows and Long-clipped highlights align) — one shift for the whole frame, then one per field tile, then one
+// per 64-px tile, in whole Bayer cells so every pixel keeps its colour — and averaged with it where the two agree
+// within the sensor noise; where they do not, the reference stands alone.
 //
 // Self-contained (no part of the app's multi-frame merge). Values are black-subtracted: Long -1024..15359, Short
 // -64..959. Rawr 17U fork: the black is per Bayer channel (B, G1, G2, R) and values under it stay negative, as in
@@ -71,58 +78,140 @@ class LoficStack {
         frames_.push_back(std::move(f));
     }
 
-    // Stacks every frame onto frame `reference`. gain = ISO / 50 (the Long's analog gain), for the noise the frames
-    // are compared against. Returns a line for the log.
-    std::string merge(size_t reference, float gain) {
+    // Stacks every frame onto frame `reference`. gain = min(ISO / 50, 15.94) (the Long's analog gain), for the noise
+    // the frames are compared against. When only 1 frame was added, skips alignment/merging and prepares the buffers
+    // directly for `prepareMerge`. Returns a line for the log.
+    std::string merge(size_t reference, float gain, float kHint = 0.0f) {
         if (frames_.empty()) return "frames=0";
         reference = std::min(reference, frames_.size() - 1);
+        gain_ = std::clamp(gain, 1.0f, 15.94f);
+        const float alignK = kHint > 1.0f ? kHint : (207.0f * gain_);
         const size_t n = size_t(width_) * rows_;
-        sumL_.assign(n, 0.0f);
-        sumS_.assign(n, 0.0f);
-        weight_.assign(n, 1.0f);
-        const Frame& ref = frames_[reference];
-        for (size_t i = 0; i < n; ++i) {
-            sumL_[i] = ref.l[i];
-            sumS_[i] = ref.s[i];
-        }
         const uint32_t cw = width_ / 2u, ch = rows_ / 2u;
-        std::vector<float> refLuma(size_t(cw) * ch), luma(size_t(cw) * ch);
-        cellLuma(ref, refLuma);
-        const std::vector<float> refSmall = shrink(refLuma, int(cw), int(ch), kFieldFactor);
+        const size_t nc = size_t(cw) * ch;
+        sumL_.resize(n);
+        sumS_.resize(n);
+        clippedL_.resize(n);
+        cellWeight_.assign(nc, 1.0f);
+        merged_.clear();
+        prepared_ = false;
+
+        const Frame& ref = frames_[reference];
+        parallelRows(rows_, [&](uint32_t y0, uint32_t y1) {
+            for (uint32_t y = y0; y < y1; ++y) {
+                const size_t o = size_t(y) * width_;
+                for (uint32_t x = 0; x < width_; ++x) {
+                    const int16_t lv = ref.l[o + x];
+                    sumL_[o + x] = float(lv);
+                    sumS_[o + x] = float(ref.s[o + x]);
+                    clippedL_[o + x] = (lv >= kLongClip) ? 1u : 0u;
+                }
+            }
+        });
+
         std::string report = "frames=" + std::to_string(frames_.size()) + " reference=" + std::to_string(reference);
-        double weightTotal = double(n);
-        for (size_t fi = 0; fi < frames_.size(); ++fi) {
-            if (fi == reference) continue;
-            const Frame& f = frames_[fi];
-            cellLuma(f, luma);
-            int gx = 0, gy = 0;
-            globalShift(refLuma, luma, cw, ch, gx, gy);
-            const Field field = shiftField(refSmall, luma, cw, ch, gx, gy);
-            const double added = mergeFrame(ref, f, refLuma, luma, cw, ch, field, gain);
-            weightTotal += added;
-            report += " [" + std::to_string(fi) + ": shift " + std::to_string(gx * 2) + "," + std::to_string(gy * 2) +
-                      " px, used " + std::to_string(int(std::lround(100.0 * added / double(n)))) + "%]";
+        double weightTotal = double(nc);
+        if (frames_.size() > 1u) {
+            std::vector<float> refAlign(nc), align(nc);
+            alignLuma(ref, alignK, refAlign);
+            const std::vector<float> refSmall = shrink(refAlign, int(cw), int(ch), kFieldFactor);
+            for (size_t fi = 0; fi < frames_.size(); ++fi) {
+                if (fi == reference) continue;
+                const Frame& f = frames_[fi];
+                alignLuma(f, alignK, align);
+                int gx = 0, gy = 0;
+                globalShift(refAlign, align, cw, ch, gx, gy);
+                const Field field = shiftField(refSmall, align, cw, ch, gx, gy);
+                const double addedCells = mergeFrame(ref, f, refAlign, align, cw, ch, field, gain_);
+                weightTotal += addedCells;
+                report += " [" + std::to_string(fi) + ": shift " + std::to_string(gx * 2) + "," +
+                          std::to_string(gy * 2) + " px, used " +
+                          std::to_string(int(std::lround(100.0 * addedCells / double(nc)))) + "%]";
+            }
+            // Normalise accumulators to per-pixel means in-place.
+            parallelRows(rows_, [&](uint32_t y0, uint32_t y1) {
+                for (uint32_t y = y0; y < y1; ++y) {
+                    const size_t o = size_t(y) * width_;
+                    const float* wRow = cellWeight_.data() + size_t(y >> 1u) * cw;
+                    for (uint32_t x = 0; x < width_; ++x) {
+                        const float inv = 1.0f / wRow[x >> 1u];
+                        sumL_[o + x] *= inv;
+                        sumS_[o + x] *= inv;
+                    }
+                }
+            });
         }
-        meanWeight_ = float(weightTotal / double(n));
-        frames_.clear();  // the accumulators are all that is needed now
-        merged_ = true;
+        meanWeight_ = float(weightTotal / double(nc));
+        frames_.clear();
+        frames_.shrink_to_fit();
+        merged_ready_ = true;
         report += " meanFrames=" + std::to_string(std::lround(meanWeight_ * 100.0f) / 100.0);
         return report;
     }
 
-    [[nodiscard]] bool merged() const noexcept { return merged_; }
+    // Runs the full 2D guided Long+Short merge in parallel and releases the intermediate accumulators.
+    // Returns a short summary string for the log.
+    std::string prepareMerge(float k, int iso, const std::array<float, 3>& neutral, float rampLo, float rampHi,
+                             bool guided = true) {
+        if (!merged_ready_) return "not_merged";
+        lofic_merge::Params p;
+        p.k = k;
+        p.gain = std::clamp(float(std::max(iso, 50)) / 50.0f, 1.0f, 15.94f);
+        p.neutral = neutral;
+        p.rampLo = rampLo;
+        p.rampHi = rampHi;
+        p.guided = guided;
+
+        const size_t n = size_t(width_) * rows_;
+        merged_.resize(n);
+        lastStats_ = lofic_merge::mergeImage(sumL_.data(), sumS_.data(), cellWeight_.data(), clippedL_.data(), width_,
+                                             rows_, p, merged_.data());
+        // Release intermediate buffers (~125 MB) before DNG I/O begins.
+        sumL_.clear();
+        sumL_.shrink_to_fit();
+        sumS_.clear();
+        sumS_.shrink_to_fit();
+        cellWeight_.clear();
+        cellWeight_.shrink_to_fit();
+        clippedL_.clear();
+        clippedL_.shrink_to_fit();
+        prepared_ = true;
+
+        return "ramp=" + std::to_string(int(std::lround(lastStats_.rampLo))) + "-" +
+               std::to_string(int(std::lround(lastStats_.rampHi))) + " guided=" + (guided ? "1" : "0") +
+               " activeTiles=" + std::to_string(lastStats_.activeTiles) + "/" +
+               std::to_string(lastStats_.totalTiles) + " guidedPx=" + std::to_string(lastStats_.guidedPixels) +
+               " shortPx=" + std::to_string(lastStats_.fallbackShortPixels);
+    }
+
+    [[nodiscard]] bool merged() const noexcept { return merged_ready_; }
+    [[nodiscard]] bool prepared() const noexcept { return prepared_; }
+    [[nodiscard]] const lofic_merge::Stats& lastStats() const noexcept { return lastStats_; }
     // Frames averaged per pixel, over the picture: what the noise variance is divided by.
     [[nodiscard]] float meanWeight() const noexcept { return meanWeight_; }
 
-    // One row of the stacked pair, merged as LoficMerge.mergeRow does it: 1.0 = k x 959.
+    // One row of the merged pair (1.0 = k x 959). Reads directly from the prepared buffer when `prepareMerge` ran,
+    // otherwise falls back to direct per-row perceptual blending.
     void mergedRow(uint32_t y, float k, float rampLo, float rampHi, float* out) const {
-        if (!merged_ || y >= rows_) return;
-        const float scale = 1.0f / (k * float(kShortClip)), span = std::max(1.0f, rampHi - rampLo);
+        if (!merged_ready_ || y >= rows_ || !out) return;
         const size_t o = size_t(y) * width_;
+        if (prepared_) {
+            std::memcpy(out, merged_.data() + o, size_t(width_) * sizeof(float));
+            return;
+        }
+        const float scale = 1.0f / (k * float(kShortClip));
+        const float span = std::max(1.0f, rampHi - rampLo);
+        const float k2 = k * k;
+        const uint32_t cw = width_ / 2u;
+        const float* wRow = cellWeight_.data() + size_t(y >> 1u) * cw;
         for (uint32_t x = 0; x < width_; ++x) {
-            const float inv = 1.0f / weight_[o + x];
-            const float lv = sumL_[o + x] * inv, sv = sumS_[o + x] * inv;
-            const float w = std::clamp((lv - rampLo) / span, 0.0f, 1.0f);
+            const float lv = sumL_[o + x], sv = sumS_[o + x];
+            const float invW = 1.0f / std::max(1.0f, wRow[x >> 1u]);
+            const float t = (lv - rampLo) / span;
+            const float varL = lofic_merge::longVar1(lv, gain_) * invW;
+            const float varKS = k2 * lofic_merge::shortVar1(sv) * invW;
+            const float ratio = std::sqrt(std::max(1.0f, varKS / std::max(1.0f, varL)));
+            const float w = lofic_merge::perceptualWeight(t, ratio);
             out[x] = ((1.0f - w) * lv + w * k * sv) * scale;
         }
     }
@@ -131,6 +220,7 @@ class LoficStack {
     // Rawr 17U fork: per-channel blacks (B, G1, G2, R), from a "b,g1,g2,r" debug property or the default.
     static void readBlack(const char* key, int fallback, std::array<int, 4>& out) {
         out.fill(fallback);
+#ifdef __ANDROID__
         char value[PROP_VALUE_MAX] = {};
         if (__system_property_get(key, value) <= 0) return;
         std::array<int, 4> parsed{};
@@ -143,6 +233,9 @@ class LoficStack {
             p = (*end == ',') ? end + 1 : end;
         }
         out = parsed;
+#else
+        (void)key;
+#endif
     }
     std::array<int, 4> longBlack_{}, shortBlack_{};
 
@@ -154,20 +247,39 @@ class LoficStack {
     static void parallelRows(uint32_t rows, Fn&& fn) {
         const uint32_t threads = std::clamp(std::thread::hardware_concurrency(), 1u, 8u);
         const uint32_t step = ((rows / threads) + 2u) & ~1u;
+        if (threads <= 1u || step >= rows) {
+            fn(0u, rows);
+            return;
+        }
         std::vector<std::thread> pool;
-        for (uint32_t y0 = 0; y0 < rows; y0 += step) pool.emplace_back([&fn, y0, y1 = std::min(rows, y0 + step)] { fn(y0, y1); });
+        for (uint32_t y0 = 0; y0 < rows; y0 += step)
+            pool.emplace_back([&fn, y0, y1 = std::min(rows, y0 + step)] { fn(y0, y1); });
         for (auto& t : pool) t.join();
     }
 
-    // The Long summed over each Bayer cell (2x2): what the frames are aligned and compared on.
-    void cellLuma(const Frame& f, std::vector<float>& out) const {
+    // Log-compressed merged luma over each 2x2 Bayer cell: keeps both shadow detail and Long-clipped highlight
+    // texture (from the Short stream) visible to coarse/field/tile alignment.
+    void alignLuma(const Frame& f, float alignK, std::vector<float>& out) const {
         const uint32_t cw = width_ / 2u, ch = rows_ / 2u;
         parallelRows(ch, [&](uint32_t y0, uint32_t y1) {
             for (uint32_t y = y0; y < y1; ++y) {
-                const int16_t* a = f.l.get() + size_t(2u * y) * width_;
-                const int16_t* b = a + width_;
+                const size_t o0 = size_t(2u * y) * width_;
+                const size_t o1 = o0 + width_;
+                const int16_t* la = f.l.get() + o0;
+                const int16_t* lb = f.l.get() + o1;
+                const int16_t* sa = f.s.get() + o0;
+                const int16_t* sb = f.s.get() + o1;
                 float* o = out.data() + size_t(y) * cw;
-                for (uint32_t x = 0; x < cw; ++x) o[x] = float(a[2 * x]) + float(a[2 * x + 1]) + float(b[2 * x]) + float(b[2 * x + 1]);
+                auto pix = [&](int16_t lv, int16_t sv) noexcept -> float {
+                    if (lv < 14000) return float(lv);
+                    return std::max(float(lv), alignK * float(sv));
+                };
+                for (uint32_t x = 0; x < cw; ++x) {
+                    const uint32_t x2 = 2u * x;
+                    const float sum = pix(la[x2], sa[x2]) + pix(la[x2 + 1u], sa[x2 + 1u]) +
+                                      pix(lb[x2], sb[x2]) + pix(lb[x2 + 1u], sb[x2 + 1u]);
+                    o[x] = std::log2(1.0f + std::max(sum, 0.0f) * 0.004f);
+                }
             }
         });
     }
@@ -216,6 +328,7 @@ class LoficStack {
         for (const int factor : {kCoarse, 4, 1}) {
             const int reach = factor == kCoarse ? kCoarseSearch : 3;
             const int w = int(cw) / factor, h = int(ch) / factor;
+            if (w < 8 || h < 8) continue;
             std::vector<float> smallA, smallB;
             if (factor > 1) {
                 smallA = shrink(ref, int(cw), int(ch), factor);
@@ -223,14 +336,14 @@ class LoficStack {
             }
             const float* a = factor > 1 ? smallA.data() : ref.data();
             const float* b = factor > 1 ? smallB.data() : frame.data();
-            const int margin = (kCoarseSearch * kCoarse) / factor + 4;
+            const int margin = std::min((kCoarseSearch * kCoarse) / factor + 4, std::min(w, h) / 4);
+            const int maxReach = std::min(reach, std::max(1, margin - 1));
             const int step = factor == 1 ? 3 : 1;  // the full picture every third sample: plenty for one shift
             const int baseX = fx / factor, baseY = fy / factor;
             int bx = baseX, by = baseY;
             double best = 1e30;
-            for (int dy = -reach; dy <= reach; ++dy)
-                for (int dx = -reach; dx <= reach; ++dx) {
-                    // A small pull towards the level before, so a flat scene does not wander.
+            for (int dy = -maxReach; dy <= maxReach; ++dy)
+                for (int dx = -maxReach; dx <= maxReach; ++dx) {
                     const double d = windowDifference(a, b, w, h, margin, margin, w - margin, h - margin, baseX + dx,
                                                       baseY + dy, step) *
                                      (1.0 + 0.002 * (std::abs(dx) + std::abs(dy)));
@@ -268,15 +381,18 @@ class LoficStack {
         }
     };
 
-    // A hand turns the phone as well as moving it, so the shift is not the same across the picture (16 pixels of
-    // difference from corner to corner between frames 0.3 s apart, measured). The shift of each 256-pixel tile around
-    // the frame's own, found on a picture 4 times smaller; a tile that stands out from its neighbours (nothing to
-    // hold on to, or something moving) takes their median.
-    static Field shiftField(const std::vector<float>& refSmall, const std::vector<float>& luma, uint32_t cw,
+    static Field shiftField(const std::vector<float>& refSmall, const std::vector<float>& align, uint32_t cw,
                             uint32_t ch, int gx, int gy) {
         const int w = int(cw) / kFieldFactor, h = int(ch) / kFieldFactor;
-        const std::vector<float> small = shrink(luma, int(cw), int(ch), kFieldFactor);
         Field field;
+        if (w < kFieldTile || h < kFieldTile) {
+            field.tilesX = 1;
+            field.tilesY = 1;
+            field.x = {float(gx)};
+            field.y = {float(gy)};
+            return field;
+        }
+        const std::vector<float> small = shrink(align, int(cw), int(ch), kFieldFactor);
         field.tilesX = std::max(1, w / kFieldTile);
         field.tilesY = std::max(1, h / kFieldTile);
         const size_t count = size_t(field.tilesX) * field.tilesY;
@@ -323,13 +439,13 @@ class LoficStack {
         return field;
     }
 
-    // Adds one frame to the accumulators; returns the weight it added, summed over the pixels.
-    double mergeFrame(const Frame& ref, const Frame& f, const std::vector<float>& refLuma, const std::vector<float>& luma,
-                      uint32_t cw, uint32_t ch, const Field& field, float gain) {
+    // Adds one frame to the accumulators; returns the weight it added, summed over Bayer cells.
+    double mergeFrame(const Frame& ref, const Frame& f, const std::vector<float>& refAlign,
+                      const std::vector<float>& align, uint32_t cw, uint32_t ch, const Field& field, float gain) {
         const int tilesX = int((cw + kTileCells - 1) / kTileCells), tilesY = int((ch + kTileCells - 1) / kTileCells);
-        // Long noise, in DN^2: 0.43 x gain per DN of signal, and the read noise (0.45 + 0.45 x gain) squared; a cell
-        // is four pixels. Short noise: 1 DN is about 480 electrons, read variance 0.52 (measured 29 Nov 2026).
-        const float shot = 0.43f * gain, readSd = 0.45f + 0.45f * gain, read4 = 4.0f * readSd * readSd;
+        // Long noise, in DN^2: 0.43 x gain per DN of signal, plus read noise (0.45 + 0.45 x gain)^2.
+        // Short noise: 1 DN is ~480 electrons, read + RAW10 quantization variance 0.52 + 1/12 = 0.6033.
+        const float shot = 0.43f * gain, readSd = 0.45f + 0.45f * gain, readVar1 = readSd * readSd;
         std::vector<double> added(size_t(tilesY), 0.0);
         parallelTiles(tilesY, [&](int ty0, int ty1) {
             std::vector<float> ratio(size_t(kTileCells) * kTileCells);
@@ -337,15 +453,14 @@ class LoficStack {
                 for (int tx = 0; tx < tilesX; ++tx) {
                     const int x0 = tx * kTileCells, y0 = ty * kTileCells;
                     const int x1 = std::min(int(cw), x0 + kTileCells), y1 = std::min(int(ch), y0 + kTileCells);
-                    // The tile's own shift, around the field's here.
                     int gx = 0, gy = 0;
                     field.at(0.5f * float(x0 + x1), 0.5f * float(y0 + y1), gx, gy);
                     int sx = gx, sy = gy;
                     double best = 1e30;
                     for (int dy = -kTileSearch; dy <= kTileSearch; ++dy)
                         for (int dx = -kTileSearch; dx <= kTileSearch; ++dx) {
-                            const double d = windowDifference(refLuma.data(), luma.data(), int(cw), int(ch), x0, y0, x1,
-                                                              y1, gx + dx, gy + dy) *
+                            const double d = windowDifference(refAlign.data(), align.data(), int(cw), int(ch), x0, y0,
+                                                              x1, y1, gx + dx, gy + dy) *
                                              (1.0 + 0.01 * (std::abs(dx) + std::abs(dy)));
                             if (d < best) {
                                 best = d;
@@ -353,23 +468,55 @@ class LoficStack {
                                 sy = gy + dy;
                             }
                         }
-                    // How far each cell is from the reference, against the noise two frames have between them.
+                    // Compare each 2x2 cell against the exact noise between two frames, testing unclipped Long
+                    // channels and (when any channel nears clip) Short channels separately so single-channel Green
+                    // clipping does not mask motion or trigger false rejections.
                     const int tw = x1 - x0, th = y1 - y0;
                     for (int y = y0; y < y1; ++y)
                         for (int x = x0; x < x1; ++x) {
                             const int fx = x + sx, fy = y + sy;
                             float r = 1e9f;
                             if (fx >= 0 && fy >= 0 && fx < int(cw) && fy < int(ch)) {
-                                const float a = refLuma[size_t(y) * cw + x], b = luma[size_t(fy) * cw + fx];
-                                if (a < 4.0f * 13000.0f && b < 4.0f * 13000.0f) {
-                                    const float d = b - a;
-                                    r = d * d / (2.0f * (shot * std::max(a, 0.0f) + read4));
-                                } else {
-                                    // The Long is at its clip: compare the Short.
-                                    const float sa = shortCell(ref, x, y), sb = shortCell(f, fx, fy);
-                                    const float d = sb - sa;
-                                    r = d * d / (2.0f * (std::max(sa, 0.0f) / 480.0f + 4.0f * 0.52f));
+                                const size_t o0 = size_t(2 * y) * width_ + size_t(2 * x);
+                                const size_t o1 = o0 + width_;
+                                const size_t p0 = size_t(2 * fy) * width_ + size_t(2 * fx);
+                                const size_t p1 = p0 + width_;
+                                const int16_t rl[4] = {ref.l[o0], ref.l[o0 + 1], ref.l[o1], ref.l[o1 + 1]};
+                                const int16_t fl[4] = {f.l[p0], f.l[p0 + 1], f.l[p1], f.l[p1 + 1]};
+                                const int16_t rs[4] = {ref.s[o0], ref.s[o0 + 1], ref.s[o1], ref.s[o1 + 1]};
+                                const int16_t fs[4] = {f.s[p0], f.s[p0 + 1], f.s[p1], f.s[p1 + 1]};
+
+                                float sumLA = 0.0f, sumLB = 0.0f;
+                                float sumSA = 0.0f, sumSB = 0.0f;
+                                int nLong = 0, nShort = 0;
+                                for (int c = 0; c < 4; ++c) {
+                                    if (rl[c] < 14500 && fl[c] < 14500) {
+                                        sumLA += float(rl[c]);
+                                        sumLB += float(fl[c]);
+                                        ++nLong;
+                                    } else {
+                                        sumSA += float(rs[c]);
+                                        sumSB += float(fs[c]);
+                                        ++nShort;
+                                    }
                                 }
+                                float rSum = 0.0f;
+                                int rParts = 0;
+                                if (nLong > 0) {
+                                    const float d = sumLB - sumLA;
+                                    const float var2 =
+                                        2.0f * (shot * std::max(sumLA, 0.0f) + float(nLong) * readVar1);
+                                    rSum += d * d / var2;
+                                    ++rParts;
+                                }
+                                if (nShort > 0) {
+                                    const float d = sumSB - sumSA;
+                                    const float var2 = 2.0f * (std::max(sumSA, 0.0f) / lofic_merge::kShortElecPerDn +
+                                                               float(nShort) * lofic_merge::kShortReadQuantVar);
+                                    rSum += d * d / var2;
+                                    ++rParts;
+                                }
+                                r = rParts > 0 ? (rSum / float(rParts)) : 0.0f;
                             }
                             ratio[size_t(y - y0) * kTileCells + (x - x0)] = r;
                         }
@@ -387,16 +534,18 @@ class LoficStack {
                             const float w = std::clamp((4.0f - mean) / 2.0f, 0.0f, 1.0f);  // 1 up to 2, 0 from 4
                             if (w <= 0.0f) continue;
                             const int cx = x0 + x, cy = y0 + y, fx = cx + sx, fy = cy + sy;
+                            cellWeight_[size_t(cy) * cw + size_t(cx)] += w;
                             for (int j = 0; j < 2; ++j) {
                                 const size_t o = size_t(2 * cy + j) * width_ + size_t(2 * cx);
                                 const size_t p = size_t(2 * fy + j) * width_ + size_t(2 * fx);
                                 for (int i = 0; i < 2; ++i) {
-                                    sumL_[o + i] += w * float(f.l[p + i]);
+                                    const int16_t lv = f.l[p + i];
+                                    sumL_[o + i] += w * float(lv);
                                     sumS_[o + i] += w * float(f.s[p + i]);
-                                    weight_[o + i] += w;
+                                    if (lv >= kLongClip && w >= 0.5f && clippedL_[o + i] < 255u) ++clippedL_[o + i];
                                 }
                             }
-                            added[size_t(ty)] += 4.0 * w;
+                            added[size_t(ty)] += double(w);
                         }
                 }
         });
@@ -405,24 +554,28 @@ class LoficStack {
         return total;
     }
 
-    float shortCell(const Frame& f, int x, int y) const {
-        const int16_t* a = f.s.get() + size_t(2 * y) * width_ + size_t(2 * x);
-        return float(a[0]) + float(a[1]) + float(a[width_]) + float(a[width_ + 1]);
-    }
-
     template <typename Fn>
     static void parallelTiles(int tilesY, Fn&& fn) {
         const int threads = int(std::clamp(std::thread::hardware_concurrency(), 1u, 8u));
         const int step = std::max(1, (tilesY + threads - 1) / threads);
+        if (threads <= 1 || step >= tilesY) {
+            fn(0, tilesY);
+            return;
+        }
         std::vector<std::thread> pool;
-        for (int y0 = 0; y0 < tilesY; y0 += step) pool.emplace_back([&fn, y0, y1 = std::min(tilesY, y0 + step)] { fn(y0, y1); });
+        for (int y0 = 0; y0 < tilesY; y0 += step)
+            pool.emplace_back([&fn, y0, y1 = std::min(tilesY, y0 + step)] { fn(y0, y1); });
         for (auto& t : pool) t.join();
     }
 
     uint32_t width_, rows_;
     std::vector<Frame> frames_;
-    std::vector<float> sumL_, sumS_, weight_;
+    std::vector<float> sumL_, sumS_, cellWeight_, merged_;
+    std::vector<uint8_t> clippedL_;
+    lofic_merge::Stats lastStats_{};
+    float gain_ = 1.0f;
     float meanWeight_ = 1.0f;
-    bool merged_ = false;
+    bool merged_ready_ = false;
+    bool prepared_ = false;
 };
 }  // namespace rawrcam::imaging
