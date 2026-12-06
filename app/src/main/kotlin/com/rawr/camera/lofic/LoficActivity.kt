@@ -868,6 +868,8 @@ class LoficActivity : Activity() {
                 illuminant2 = c?.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2)?.toInt(),
                 asShotNeutral = neutral,
                 noiseProfile = LoficMerge.noiseProfile(ratio.k, frameIso),
+                pedestal = LoficMerge.pedestal(ratio.k),
+                floatSamples = LoficDngFormat.isFloat(this),
                 shading = shadingMap?.first,
                 shadingCols = shadingMap?.second ?: 0,
                 shadingRows = shadingMap?.third ?: 0

@@ -10,6 +10,14 @@ internal object LoficMerge {
     /** Black-subtracted Long value where Long clips (16383 - 1024 = 15359). */
     const val LONG_CLIP = 15359.0
 
+    /**
+     * Rawr 17U fork: the float DNG's pedestal, in Long DN: values under black (to -64 DN, past the read noise at every
+     * ISO) stay in the file. Normalized for LoficDngWriter: [pedestal].
+     */
+    const val PEDESTAL_DN = 64.0
+
+    fun pedestal(k: Double): Double = PEDESTAL_DN / (k * SHORT_RANGE)
+
     /** Black-subtracted Short value where Short clips (1023 - 64 = 959). */
     const val SHORT_RANGE = 959.0
 

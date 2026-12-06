@@ -134,6 +134,16 @@ internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch)
                     ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
                 SettingDivider()
+                // Rawr 17U fork (Anton, Dec 6): float LOFIC DNGs (the default) or Ed's 16-bit integers.
+                androidx.compose.runtime.LaunchedEffect(Unit) { com.rawr.camera.lofic.LoficDngFormat.load(context) }
+                SettingsSwitchRow(
+                    title = "LOFIC DNG as 16-bit float",
+                    checked = com.rawr.camera.lofic.LoficDngFormat.float,
+                    supportingText = "On: 16-bit float with a whole-number black level, the merge's full range (Anton's request: " +
+                        "no banding in the darkest parts). Off: 16-bit integers, black 1024 (Ed's layout).",
+                    testTag = SettingsTestTags.row("Capture", "lofic_dng_float")
+                ) { com.rawr.camera.lofic.LoficDngFormat.set(context, it) }
+                SettingDivider()
                 // Anton's own LOFIC RAW app (comes with the module); the module's post when it is not installed.
                 SettingsRow(
                     title = "LOFIC RAW app",

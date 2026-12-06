@@ -428,6 +428,8 @@ internal object LoficSaver {
             asShotNeutral = neutral,
             // The stack averages stackFrames frames per pixel: that much less noise variance.
             noiseProfile = LoficMerge.noiseProfile(ratio.k, iso).map { it / stackFrames }.toDoubleArray(),
+            pedestal = LoficMerge.pedestal(ratio.k),
+            floatSamples = LoficDngFormat.isFloat(context),
             shading = shadingValues?.takeIf { it.isNotEmpty() },
             shadingCols = shadingDims?.getOrNull(0) ?: 0,
             shadingRows = shadingDims?.getOrNull(1) ?: 0

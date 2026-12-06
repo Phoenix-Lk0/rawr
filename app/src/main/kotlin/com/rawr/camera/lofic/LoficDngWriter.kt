@@ -42,7 +42,14 @@ internal class LoficDngWriter(
      */
     private val shading: FloatArray? = null,
     private val shadingCols: Int = 0,
-    private val shadingRows: Int = 0
+    private val shadingRows: Int = 0,
+    /**
+     * Rawr 17U fork (Anton, Dec 6: banding in the darkest parts of the integer files): 16-bit float samples with a
+     * whole-number black and white level (the 1 Dec version) instead of Ed's 16-bit integers. [pedestal]: the noise
+     * under black kept, in merged units (LoficMerge.pedestal).
+     */
+    private val floatSamples: Boolean = true,
+    private val pedestal: Double = 0.0
 ) {
     private class Entry(val tag: Int, val type: Int, val count: Int, val data: ByteArray)
 
@@ -58,6 +65,19 @@ internal class LoficDngWriter(
 
     /** One merged unit as a fraction of the white level above black: BaselineExposure and NoiseProfile follow it. */
     private val k = SCALE / (WHITE - PEDESTAL)
+
+    /**
+     * Float samples: the pedestal in whole units, 8, fewer if 1.0 times the largest lens-shading gain would no longer
+     * fit a half float (65504); 0 = no pedestal.
+     */
+    private val blackUnits: Int by lazy {
+        if (pedestal <= 0.0) return@lazy 0
+        val maxGain = gains?.maxOrNull()?.toDouble()?.coerceAtLeast(1.0) ?: 1.0
+        maxOf(1, minOf(8, (60_000.0 / maxGain * pedestal).toInt()))
+    }
+
+    /** Float samples: WhiteLevel, 1.0 of the merge in units where the pedestal is [blackUnits]; 0 = none (1.0). */
+    private val whiteUnits: Long by lazy { if (blackUnits > 0) Math.round(blackUnits / pedestal) else 0L }
 
     private fun le(size: Int): ByteBuffer = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -175,7 +195,7 @@ internal class LoficDngWriter(
         long(279, width.toLong() * height * 2)
         short(284, 1)
         ascii(305, software)
-        short(339, 1)
+        short(339, if (floatSamples) 3 else 1)
         short(33421, 2, 2)
         bytes(33422, 2, 1, 1, 0)
         rational(33434, false, arrayOf(exposureRational()))
@@ -183,19 +203,24 @@ internal class LoficDngWriter(
         bytes(50706, 1, 4, 0, 0)
         bytes(50707, 1, 4, 0, 0)
         ascii(50708, uniqueModel)
-        short(50714, PEDESTAL.toInt())
-        long(50717, WHITE.toLong())
+        if (floatSamples) {
+            short(50714, blackUnits)
+            if (whiteUnits > 0) long(50717, whiteUnits)
+        } else {
+            short(50714, PEDESTAL.toInt())
+            long(50717, WHITE.toLong())
+        }
         colorMatrix1?.let { rational(50721, true, it) }
         colorMatrix2?.let { rational(50722, true, it) }
         calibration1?.let { rational(50723, true, it) }
         calibration2?.let { rational(50724, true, it) }
         asShotNeutral?.let { rational(50728, false, it) }
         noiseProfile?.takeIf { it.size == 2 }?.let { (sv, ov) ->
-            val s = sv * k
-            val o = ov * k * k
+            val s = if (floatSamples) sv else sv * k
+            val o = if (floatSamples) ov else ov * k * k
             doubles(51041, doubleArrayOf(s, o, s, o, s, o))
         }
-        srational(50730, baselineExposure - Math.log(k) / Math.log(2.0))
+        srational(50730, if (floatSamples) baselineExposure else baselineExposure - Math.log(k) / Math.log(2.0))
         illuminant1?.let { short(50778, it) }
         illuminant2?.let { short(50779, it) }
         forwardMatrix1?.let { rational(50964, true, it) }
@@ -251,11 +276,18 @@ internal class LoficDngWriter(
                 rowGains(y, gainRow)
                 for (x in 0 until width) values[x] *= gainRow[x]
             }
+            if (floatSamples && whiteUnits > 0) {
+                val fs = whiteUnits.toFloat()
+                val p = blackUnits.toFloat()
+                for (x in 0 until width) values[x] = maxOf(0f, values[x] * fs + p)
+            }
             val sc = scale.toFloat()
             var o = 0
             for (x in 0 until width) {
-                val v = values[x] * sc + PEDESTAL.toFloat()
-                val h = if (v.isNaN()) PEDESTAL.toInt() else Math.round(v).coerceIn(0, WHITE.toInt())
+                val h = if (floatSamples) android.util.Half.toHalf(values[x]).toInt() else {
+                    val v = values[x] * sc + PEDESTAL.toFloat()
+                    if (v.isNaN()) PEDESTAL.toInt() else Math.round(v).coerceIn(0, WHITE.toInt())
+                }
                 bytes[o] = h.toByte()
                 bytes[o + 1] = (h shr 8).toByte()
                 o += 2
