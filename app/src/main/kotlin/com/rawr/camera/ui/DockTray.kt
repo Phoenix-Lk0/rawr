@@ -41,7 +41,7 @@ internal object DockTray {
 
     fun toggle(next: Spec) {
         spec = if (spec?.id == next.id) null else next
-        if (spec != null) SliderBar.close()
+        if (spec != null) { SliderBar.close(); DockLayout.claim("tray") }
     }
 
     fun close() { spec = null }
@@ -50,7 +50,7 @@ internal object DockTray {
     fun show(next: Spec) {
         val fresh = spec?.id != next.id
         spec = next
-        if (fresh) SliderBar.close()
+        if (fresh) { SliderBar.close(); DockLayout.claim("tray") }
     }
 
     /** Its height on screen, for what sits over the picture's foot (the NIGHT row, a scope). */
@@ -65,8 +65,8 @@ internal fun DockTrayView(modifier: Modifier = Modifier) {
         kotlinx.coroutines.delay(8_000)
         if (DockTray.spec === spec) DockTray.close()
     }
-    val tape = SliderBar.spec
-    LaunchedEffect(tape) { if (tape != null) DockTray.close() }
+    val focus = DockLayout.focus
+    LaunchedEffect(focus) { if (focus != "tray" && focus.isNotEmpty()) DockTray.close() }
     Column(
         modifier
             .fillMaxWidth()

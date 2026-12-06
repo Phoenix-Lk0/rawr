@@ -83,6 +83,13 @@ object DockLayout {
         get() = stabState.value
         set(value) { stabState.value = value }
 
+    // What opens over the picture's foot is one at a time: a tape, a tray (FORMAT, CODEC, variants), the LOOK / FILM
+    // sheet, the VIEW sheet. The one opened last claims the place and the others close (they stacked over one another).
+    // The Fn row is not one of them: VIEW opens from it and sits above it.
+    private val focusState = mutableStateOf("")
+    val focus: String get() = focusState.value
+    fun claim(owner: String) { if (state.value) focusState.value = owner }
+
     // EDIT (in the Fn row): a tap on a cell moves it between the row above the picture and the Fn row.
     private val editState = mutableStateOf(false)
     var editing: Boolean

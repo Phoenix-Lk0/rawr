@@ -108,6 +108,7 @@ internal fun CaptureViewfinder(
         // opened last closes the other (the LOOK button sits below the dismiss scrim and never closed WB).
         val lookSheetOpen = LookSheetState.open
         androidx.compose.runtime.LaunchedEffect(lookSheetOpen) {
+            if (lookSheetOpen) DockLayout.claim("look")
             if (lookSheetOpen && state.whiteBalancePanelOpen) dispatch(ToggleWhiteBalancePanel)
             if (lookSheetOpen) TeleZoomSheetState.open = false
         }
@@ -143,6 +144,15 @@ internal fun CaptureViewfinder(
         val latestZoom by rememberUpdatedState(digitalZoom)
         val latestLens by rememberUpdatedState(state.selectedLensId)
         var quickPanelOpen by remember { mutableStateOf(false) }
+        // Dock layout: one thing at a time over the picture's foot (DockLayout.claim).
+        androidx.compose.runtime.LaunchedEffect(quickPanelOpen) { if (quickPanelOpen) DockLayout.claim("view") }
+        val dockFocus = DockLayout.focus
+        androidx.compose.runtime.LaunchedEffect(dockFocus) {
+            if (DockLayout.on && dockFocus.isNotEmpty()) {
+                if (dockFocus != "view") quickPanelOpen = false
+                if (dockFocus != "look" && DockLayout.active) LookSheetState.open = false
+            }
+        }
         var sheetTab by remember { mutableStateOf(QuickSheetTab.Exposure) }
         var sheetHeightPx by remember { mutableStateOf(0) }
         var bottomStackPx by remember { mutableStateOf(0) }
@@ -483,8 +493,11 @@ internal fun CaptureViewfinder(
                 // Landscape: turned a quarter, along the right edge (the top as the phone is held), from the top.
                 modifier = if (state.orientation == Orientation.Landscape && DockLayout.side)
                     // Dock, panel beside the picture: at the picture's foot as held, as in portrait (by the Fn row).
-                    (if (DeviceLandscapeSide.turnDegrees > 0f) Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 6.dp)
-                    else Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 6.dp))
+                    // Above the Fn row when it is open (it sat over it).
+                    (if (DeviceLandscapeSide.turnDegrees > 0f) Modifier.align(Alignment.TopStart).padding(top = 6.dp,
+                        start = 6.dp + (if (DockLayout.fnOpen) CaptureDimens.TopBarHeight + 4.dp else 0.dp))
+                    else Modifier.align(Alignment.BottomEnd).padding(bottom = 6.dp,
+                        end = 6.dp + (if (DockLayout.fnOpen) CaptureDimens.TopBarHeight + 4.dp else 0.dp)))
                 else if (state.orientation == Orientation.Landscape)
                     Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 6.dp)
                 else if (dockFoot) Modifier.align(Alignment.BottomStart).padding(start = 6.dp, end = 6.dp,

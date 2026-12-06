@@ -74,6 +74,7 @@ internal object SliderBar {
             spec = next
             index = currentIndex.coerceIn(0, (next.labels.size - 1).coerceAtLeast(0))
             touch()
+            DockLayout.claim("tape")
         }
     }
 
@@ -99,6 +100,9 @@ internal object SliderBar {
 internal fun SliderBarView(modifier: Modifier = Modifier, inPlace: Boolean = false) {
     val spec = SliderBar.spec ?: return
     val haptics = LocalCaptureHaptics.current
+    // Dock layout: another of the things that open over the picture's foot was opened: this one gives way.
+    val focus = DockLayout.focus
+    LaunchedEffect(focus) { if (DockLayout.on && focus != "tape" && focus.isNotEmpty()) SliderBar.close() }
     LaunchedEffect(SliderBar.touchSeq, spec.tag) {
         kotlinx.coroutines.delay(4_000)
         if (!SliderBar.dragging && SliderBar.spec?.tag == spec.tag) SliderBar.close()
