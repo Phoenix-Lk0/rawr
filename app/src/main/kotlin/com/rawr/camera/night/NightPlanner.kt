@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 // run state as there). The lens constants are the 14 Ultra's 1x; on the 17 Ultra the 1x is close (about f/1.67, 8.7 mm),
 // so the NPF shutter still lands on 15 s.
 
-/** X14U Night mode plans (Dec 4): Auto picks Low light or Astro from the scene. */
+/** Night mode plans: Auto picks Low light or Astro from the scene. */
 /** Dec 4 (user): tripod only; handheld night stays in Photo / Pro with merge (more frames, DCG). */
 enum class NightPlan(val label: String) { Auto("AUTO"), LowLight("LOW LIGHT"), Astro("ASTRO") }
 

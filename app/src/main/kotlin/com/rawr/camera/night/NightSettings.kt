@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 // Rawr 17U fork: from apos-fandango's rawr-xiaomi14u (Night, Dec 4-5).
 
 /**
- * X14U Night mode settings (Dec 4, kept across launches): the plan (Auto / Low light / Astro) and the TIME (Auto or
+ * Night mode settings (kept across launches): the plan (Auto / Low light / Astro) and the TIME (Auto or
  * 30 s - 6 min). The two buttons right of and left of the shutter cycle them, like Burst's FPS / PRE.
  */
 object NightSettings {
@@ -67,7 +67,7 @@ object NightSettings {
 }
 
 /**
- * X14U Night: the run in progress (Dec 4). The controller arms it at the press with the planned shot; the still
+ * Night: the run in progress. The controller arms it at the press with the planned shot; the still
  * capture takes [takeFrames] once (a merge of that many frames, merge on whatever the setting) and calls [acquired]
  * when the frames are in, and the controller then puts the exposure back.
  */
@@ -108,7 +108,7 @@ object NightRun {
 }
 
 /**
- * X14U Night (Dec 4): the gyro as the Night screen last read it: [steady] (the STEADY tag, or "TRIPOD NEEDED") and
+ * Night: the gyro as the Night screen last read it: [steady] (the STEADY tag, or "TRIPOD NEEDED") and
  * [shakeRadS] (smoothed rotation rate, logged with the plan).
  */
 object NightMotion {
