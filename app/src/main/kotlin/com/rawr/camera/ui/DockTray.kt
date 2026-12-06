@@ -46,6 +46,13 @@ internal object DockTray {
 
     fun close() { spec = null }
 
+    /** Opens [next], or refreshes it in place when it is already open. */
+    fun show(next: Spec) {
+        val fresh = spec?.id != next.id
+        spec = next
+        if (fresh) SliderBar.close()
+    }
+
     /** Its height on screen, for what sits over the picture's foot (the NIGHT row, a scope). */
     val Height = 78.dp
 }

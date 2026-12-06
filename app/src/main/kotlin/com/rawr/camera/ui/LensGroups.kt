@@ -87,7 +87,7 @@ internal fun LensButtonFace(
     Box(
         modifier
             // One width for every lens (labels fit in 60 dp), so Rounded/Pill buttons are all the same capsule.
-            .widthIn(min = if (DockLayout.on && PanelPlace.sideways) 44.dp else (60.dp * scale))
+            .widthIn(min = if (DockLayout.on && PanelPlace.sideways) 45.dp else (60.dp * scale))
             .height(44.dp * scale)
             .then(if (dock) Modifier.dockThumb(selected) else Modifier)
             .then(
@@ -119,7 +119,7 @@ internal fun LensButtonFace(
                     else -> Color.White.copy(alpha = .9f)
                 }.copy(alpha = dim),
                 fontWeight = FontWeight.SemiBold,
-                fontSize = if (DockLayout.on && PanelPlace.sideways) 12.5.sp else 14.sp,
+                fontSize = if (DockLayout.on && PanelPlace.sideways) 12.sp else 14.sp,
                 lineHeight = 16.sp,
                 maxLines = 1,
                 softWrap = false
@@ -160,7 +160,12 @@ internal fun LensButtonFace(
                         }
                     )
                     .size(4.dp)
-                    .background(if (filled && !dock) CaptureColors.OnAccent else Color(0xFF8C8C8C), CircleShape)
+                    // Dock layout: the dot has its lens's text colour (the tone on the lens in use).
+                    .background(
+                        if (dock) (if (selected) DockLayout.AccentText else Color(0xFF9A9DA3)).copy(alpha = dim)
+                        else if (filled) CaptureColors.OnAccent else Color(0xFF8C8C8C),
+                        CircleShape
+                    )
             )
         }
     }
@@ -247,7 +252,7 @@ internal fun LensGroupSelector(
     Row(
         // Scrolls sideways only when the groups don't fit (rare once variants are grouped).
         modifier.then(if (DockLayout.on) Modifier.dockTrack() else Modifier).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(if (DockLayout.on && PanelPlace.sideways) 1.dp else 6.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (DockLayout.on && PanelPlace.sideways) 3.dp else 6.dp)
     ) {
         groups.forEach { (key, members) ->
             val isActive = key == selectedGroup
@@ -326,7 +331,27 @@ internal fun LensGroupSelector(
                             if (!enabled) disabled()
                         }
                 )
-                if (expandedGroup == key) {
+                // Dock layout: a lens's variants open as a tray of keys over the picture's foot, where the tapes, FORMAT
+                // and the rest open (the list hung from the lens button, over the values or mid-picture held sideways).
+                if (DockLayout.active) {
+                    val trayId = "lens_$key"
+                    val open = expandedGroup == key
+                    LaunchedEffect(open, state.selectedLensId) {
+                        if (open) DockTray.show(DockTray.Spec(trayId, "VARIANTS", members.map { variant ->
+                            val (vTop, vBottom) = splitLensName(com.rawr.camera.model.TeleOpticalZoom.displayName(variant, state.teleZoomMm))
+                            DockTray.Item(vTop, vBottom.uppercase(), variant.id == state.selectedLensId,
+                                CaptureTestTags.lens(variant.id) + "_variant") {
+                                expandedGroup = null
+                                if (variant.id != state.selectedLensId) dispatch(SelectLens(variant.id))
+                            }
+                        }))
+                        else if (DockTray.spec?.id == trayId) DockTray.close()
+                    }
+                    // Closed from the tray's side (a pick elsewhere, a tape, the timeout): the button forgets it too.
+                    val trayOpen = DockTray.spec?.id == trayId
+                    LaunchedEffect(trayOpen) { if (!trayOpen && expandedGroup == key) expandedGroup = null }
+                }
+                if (expandedGroup == key && !DockLayout.active) {
                     // Dock layout: the values row is right above the lenses; the list opens above it, over the picture's
                     // foot (it was drawn over the values).
                     val gapPx = with(LocalDensity.current) {
