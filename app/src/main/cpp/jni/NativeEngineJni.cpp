@@ -291,6 +291,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreview
     if (rawrcam::video::apvSelected()) {
         spec.apv = true;
         spec.bitrate = static_cast<int>(rawrcam::video::resolvedApvBitrate(spec.width, spec.height, spec.fps));
+    } else if (rawrcam::video::dolbyVisionSelected()) {
+        // Rawr 17U fork: with DV chosen (it always records an HLG profile), the Dolby Vision encoder is prepared too,
+        // always: built at the shutter, its first frame was lost.
+        spec.hdr = 2;
     }
     rawrcam::video::VideoEncoderPrewarm::instance().warm(spec);
 }

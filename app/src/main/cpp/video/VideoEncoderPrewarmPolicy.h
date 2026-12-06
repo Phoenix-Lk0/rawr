@@ -47,7 +47,7 @@ struct HevcVideoEncoderSpec final {
     std::ostringstream out;
     out << spec.width << 'x' << spec.height << '@' << spec.fps << "f " << spec.bitrate / 1'000'000 << "Mbps"
         << " depth" << spec.bitDepth << " gop" << spec.intraFrames << " rc" << spec.bitrateMode << " b"
-        << spec.maxBFrames << (spec.apv ? " apv" : "");
+        << spec.maxBFrames << (spec.apv ? " apv" : "") << (spec.hdr == 2 ? " dv" : spec.hdr == 1 ? " hdr10" : "");
     return out.str();
 }
 

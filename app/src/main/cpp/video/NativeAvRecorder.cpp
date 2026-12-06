@@ -114,6 +114,15 @@ void NativeAvRecorder::configureVideo() {
     if (spec.hdr == 2) {
         // Rawr 17U fork: Dolby Vision 8.4. Anything refused (no encoder, configure, surface, start) records the same
         // HLG picture as plain HEVC instead.
+        // A Dolby Vision encoder prepared while framing (VideoEncoderPrewarm): the shutter press only starts it.
+        if (AMediaCodec* prepared = VideoEncoderPrewarm::instance().take(spec, &inputWindow_, &videoCodecName_)) {
+            videoCodec_ = prepared;
+            dvActive_ = true;
+            encoderPrewarm_ = "dv-reused";
+            __android_log_print(ANDROID_LOG_INFO, kTag, "VIDEO_DV active codec=%s %dx%d@%d prepared", videoCodecName_.c_str(),
+                                settings_.width, settings_.height, settings_.fps);
+            return;
+        }
         encoderPrewarm_ = "dv";
         HevcEncoderOpening dv = prepareDolbyVisionEncoder(spec);
         ANativeWindow* window = nullptr;
