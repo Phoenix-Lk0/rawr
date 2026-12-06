@@ -34,6 +34,8 @@ struct MonitorFrame {
     // frame): keeps padded bottom/right raw edges (blank 60 fps rows) out of
     // the waveform and vectorscope.
     uint32_t scopeWidth = 0, scopeHeight = 0;
+    // From apos-fandango's rawr-xiaomi14u: the display (tonemapped) image's look scale: rendered at 1/focusDetailScale and upscaled (peaking).
+    float focusDetailScale = 1.0f;
 };
 class MonitorRecorder final {
    public:

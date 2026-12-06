@@ -21,7 +21,8 @@ enum class CaptureMode { Photo, Video }
 
 enum class GridMode { Off, Thirds, FourByFour, Cross }
 
-enum class OverlayMode { Peaking, RawHighlights, TonemapShadows, FalseColor }
+// PeakingAlways: Rawr 17U fork - armed with Peaking, peaking shows all the time (also in AF), not only while focusing.
+enum class OverlayMode { Peaking, RawHighlights, TonemapShadows, FalseColor, PeakingAlways }
 
 enum class ScopeType { Waveform, Vectorscope }
 

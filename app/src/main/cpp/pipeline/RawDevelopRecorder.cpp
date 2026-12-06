@@ -682,6 +682,9 @@ RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& i
                 }
             }
         }
+        // Peaking reads the look image, which ran at 1/lookDivisor and was upscaled: tell it how much
+        // (from apos-fandango's rawr-xiaomi14u 13ca6b92).
+        scopeFrame.focusDetailScale = static_cast<float>(lookDivisor);
         monitor_.recordOverlays(scopeFrame);
     }
 

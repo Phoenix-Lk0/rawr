@@ -185,7 +185,9 @@ object CaptureReducer {
         is ToggleOverlayArmed -> {
             state.copy(
                 armedOverlays =
-                    if (action.overlay in state.armedOverlays) state.armedOverlays - action.overlay
+                    // Rawr 17U fork: peaking off also drops PEAKING ALWAYS.
+                    if (action.overlay in state.armedOverlays) state.armedOverlays - action.overlay -
+                        (if (action.overlay == OverlayMode.Peaking) setOf(OverlayMode.PeakingAlways) else emptySet())
                     else state.armedOverlays + action.overlay
             )
         }

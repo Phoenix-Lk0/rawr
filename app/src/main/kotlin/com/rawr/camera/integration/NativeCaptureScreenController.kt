@@ -79,6 +79,7 @@ class NativeCaptureScreenController(
                     applyNativeSnapshot(snapshot)
                     val focus = state.value.focus
                     overlayTriggers.autofocusStatus(focus.status, focus.mode == FocusMode.Mf)
+                    overlayTriggers.setManualFocus(focus.mode == FocusMode.Mf)
                 }
                 updateFaces(NativeCameraUiSnapshot.parseFaces(coordinator.faceDetectionsSnapshot()))
 

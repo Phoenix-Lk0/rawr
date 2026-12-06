@@ -494,8 +494,27 @@ internal fun ViewfinderQuickPanel(
                     }
                     QuickSheetTab.Monitor -> {
                         // Same actions as Ed's MONITORING panel (MonitorPanel.kt), as chips.
+                        // Rawr 17U fork: PEAKING has three states - OFF, FOCUS (while focusing, as before), ALWAYS.
+                        run {
+                            val peaking = com.rawr.camera.model.OverlayMode.Peaking in state.armedOverlays
+                            val always = peaking && com.rawr.camera.model.OverlayMode.PeakingAlways in state.armedOverlays
+                            val value = if (always) "ALWAYS" else if (peaking) "FOCUS" else "OFF"
+                            RailChip(
+                                value = value,
+                                label = "PEAKING",
+                                active = peaking,
+                                enabled = true,
+                                description = "Peaking $value. Tap for off, while focusing, or always.",
+                                tag = CaptureTestTags.monitorArm("peaking"),
+                                width = chipWidth,
+                                help = HELP_PEAKING
+                            ) {
+                                dispatch(com.rawr.camera.architecture.ToggleOverlayArmed(
+                                    if (peaking && !always) com.rawr.camera.model.OverlayMode.PeakingAlways
+                                    else com.rawr.camera.model.OverlayMode.Peaking))
+                            }
+                        }
                         listOf(
-                            Triple("PEAKING", com.rawr.camera.model.OverlayMode.Peaking, HELP_PEAKING),
                             Triple("RAW HIGHL", com.rawr.camera.model.OverlayMode.RawHighlights, HELP_RAW_HL),
                             Triple("TONEMAP S", com.rawr.camera.model.OverlayMode.TonemapShadows, HELP_TONEMAP_S)
                         ).forEach { (label, overlay, help) ->
@@ -751,7 +770,7 @@ private fun FrameStepper(
 }
 
 private const val HELP_PEAKING =
-    "Peaking: outlines what is in focus. Shown while you focus (overlays arm and show on their own)."
+    "Peaking: outlines what is in focus. FOCUS shows it while you focus; ALWAYS keeps it on, also in auto focus, to see what the camera is focusing on."
 private const val HELP_RAW_HL =
     "Raw highlights: marks the areas clipped in the RAW, before any tone mapping."
 private const val HELP_TONEMAP_S =
