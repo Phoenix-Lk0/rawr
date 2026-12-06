@@ -130,7 +130,12 @@ struct NativeCameraController::Impl final : CameraEventSink {
     CameraControlState control{};
     CameraFocusControls focusControls;
     CameraSpotMeteringControls spotMetering;
-    CameraCadencePolicy cadencePolicy;
+    // From apos-fandango's rawr-xiaomi14u (b40e9105): the video shutter offers 1/50, 1/100... too (50 Hz banding).
+    CameraCadencePolicy cadencePolicy = [] {
+        CameraCadencePolicy policy;
+        policy.setFlickerShutters(true);
+        return policy;
+    }();
     mutable std::mutex mutex;
     std::condition_variable captureChanged;
     FullSizeSequence fullSizeSequence;
