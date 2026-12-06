@@ -166,6 +166,10 @@ class AndroidBurstCoordinator final {
     void setInitialWaitSemaphore(VkSemaphore semaphore) noexcept { initialWait_ = semaphore; }
     // Rexture detail fit (raw_merge_rexture_gpu::Config::detailRestore, "Rexturation") for the next run(); off by default.
     void setRextureDetailRestore(bool on) noexcept { rextureDetailRestore_ = on; }
+    // Rawr 17U fork: long-exposure bursts (NIGHT): hot pixels found in the first and last frame are repaired in every
+    // frame before the Rexture merge (rx_hot_detect / rx_hot_conceal). Sites repaired in the last run: lastHotPixels().
+    void setHotPixelConceal(bool on) noexcept { hotPixelConceal_ = on; }
+    [[nodiscard]] std::uint32_t lastHotPixels() const noexcept { return lastHotPixels_; }
     // Rexture moving-texture restore (raw_merge_rexture_gpu::Config::movingRestore) for the next run(); on by default.
     void setRextureMovingRestore(bool on) noexcept { rextureMovingRestore_ = on; }
     // Captures provide the start of their tagged suffix. Replay can opt in for every brighter companion.
@@ -257,6 +261,9 @@ class AndroidBurstCoordinator final {
     };
     HostBuffer noiseStats_{};
     HostBuffer hotPixels_{};
+    HostBuffer hotList_{};  // Rawr 17U fork: rx_hot_detect's list (count, then sites)
+    bool hotPixelConceal_ = false;
+    std::uint32_t lastHotPixels_ = 0;
     HostBuffer effectiveFrames_{};
     HostBuffer externalFlow_{};  // two flow grids (one per pair slot), host -> GPU
     void ensureHostBuffer(HostBuffer& buffer, VkDeviceSize bytes);

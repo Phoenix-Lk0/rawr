@@ -1,0 +1,51 @@
+#version 450
+// Rawr 17U fork: hot pixels of a long-exposure burst (NIGHT). A site is hot when it stands far above every same-colour
+// neighbour (the 8 at distance 2) in both the first and the last frame of the burst: a sensor defect stays on its site,
+// while a star drifts several pixels between them and a real light spreads over its neighbours. Found sites are appended
+// to the list rx_hot_conceal repairs in every frame before the merge reads them.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(set = 0, binding = 0, r16ui) readonly uniform uimage2D rawA;
+layout(set = 0, binding = 1, r16ui) readonly uniform uimage2D rawB;
+layout(set = 0, binding = 2, std430) buffer HotList {
+    uint count;
+    uint pad0, pad1, pad2;
+    ivec2 sites[];
+} hot;
+layout(push_constant) uniform P {
+    vec4 black;      // per raster phase (y & 1) * 2 + (x & 1)
+    float white;
+    int w, h;
+    int maxCount;
+    float alpha, beta;  // normalised noise model: variance = alpha * x + beta
+    float ratio;        // the site must exceed ratio x the brightest neighbour
+    float sigmas;       // and the brightest neighbour by this many noise sigmas
+}
+p;
+
+float norm(uint v, ivec2 q) {
+    int phase = (q.y & 1) * 2 + (q.x & 1);
+    return (float(v) - p.black[phase]) / max(1.0, p.white - p.black[phase]);
+}
+
+bool impulse(ivec2 q, bool second) {
+    float v = second ? norm(imageLoad(rawB, q).x, q) : norm(imageLoad(rawA, q).x, q);
+    float m = -1.0;
+    for (int dy = -2; dy <= 2; dy += 2)
+        for (int dx = -2; dx <= 2; dx += 2) {
+            if (dx == 0 && dy == 0) continue;
+            ivec2 n = q + ivec2(dx, dy);
+            float u = second ? norm(imageLoad(rawB, n).x, n) : norm(imageLoad(rawA, n).x, n);
+            m = max(m, u);
+        }
+    float floorM = max(m, 0.0);
+    float sigma = sqrt(max(p.alpha * floorM + p.beta, 1e-12));
+    return v > p.ratio * floorM && v - floorM > p.sigmas * sigma && v - floorM > 0.004;
+}
+
+void main() {
+    ivec2 q = ivec2(gl_GlobalInvocationID.xy);
+    if (q.x < 2 || q.y < 2 || q.x >= p.w - 2 || q.y >= p.h - 2) return;
+    if (!impulse(q, false) || !impulse(q, true)) return;
+    uint i = atomicAdd(hot.count, 1u);
+    if (i < uint(p.maxCount)) hot.sites[i] = q;
+}

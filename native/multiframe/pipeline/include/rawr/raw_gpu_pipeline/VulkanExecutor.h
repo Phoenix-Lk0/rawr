@@ -69,6 +69,9 @@ enum class ShaderId : std::uint32_t {
     RxAccumulateFitUniformBlack,
     RxRobustShadow,
     RxAccumulateShadow,
+    // Rawr 17U fork: hot pixels of long-exposure bursts (NIGHT).
+    RxHotDetect,
+    RxHotConceal,
     Count
 };
 struct ImageBinding {

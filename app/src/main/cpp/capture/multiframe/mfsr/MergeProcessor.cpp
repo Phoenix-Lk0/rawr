@@ -65,6 +65,9 @@ rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
     }
     // Strength and tile size are fixed (Config defaults); the journaled tuning slots are reserved.
     coordinator.setRextureDetailRestore(tuning.rextureDetailRestore != 0);
+    // Rawr 17U fork: frames of half a second or longer (NIGHT, long exposures): hot pixels repaired before the merge.
+    const bool longFrames = burst.referenceMetadata.exposureTimeNs >= 500'000'000LL;
+    coordinator.setHotPixelConceal(longFrames);
     std::optional<std::uint32_t> firstLongFrame;
     const auto longCount = tuning.rextureLongFrameCount;
     if (tuning.mergeAlgorithm == kMergeAlgorithmRexture && longCount > 0u && longCount <= kMaxRextureLongFrames &&
@@ -121,6 +124,9 @@ rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
                         : rawr::raw_gpu_pipeline::AndroidBurstCoordinator::FrameLoad{},
         burst.snapshot != nullptr);
 
+    if (longFrames)
+        LOGI("MULTIFRAME_HOT_PIXELS concealed=%u frames=%zu exposureNs=%lld", coordinator.lastHotPixels(),
+             burst.frames.size(), static_cast<long long>(burst.referenceMetadata.exposureTimeNs));
     if (cpuFlow) {
         const auto stats = cpuFlow->stats();
         LOGI("MULTIFRAME_CPU_ALIGN cpuFrames=%u gpuFrames=%u referenceMs=%.1f prepareMs=%.1f alignMs=%.1f waitMs=%.1f",

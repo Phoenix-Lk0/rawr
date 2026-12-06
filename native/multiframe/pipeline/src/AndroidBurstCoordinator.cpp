@@ -81,6 +81,7 @@ void AndroidBurstCoordinator::destroyHostBuffer(HostBuffer& hb) noexcept {
 void AndroidBurstCoordinator::destroyHostBuffers() noexcept {
     destroyHostBuffer(noiseStats_);
     destroyHostBuffer(hotPixels_);
+    destroyHostBuffer(hotList_);
     destroyHostBuffer(effectiveFrames_);
     destroyHostBuffer(externalFlow_);
 }
@@ -456,6 +457,62 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
         rawr::raw_merge_common::Config saved;
         ~RestoreMerge() { target = saved; }
     } restoreMerge{merge_, merge_};
+    // Rawr 17U fork: hot pixels of a long-exposure burst (NIGHT), repaired in place in every RAW frame before anything
+    // reads them. Resident frames only (a journal-backed burst loads one frame at a time).
+    lastHotPixels_ = 0;
+    if (hotPixelConceal_ && !frameLoad && frames.size() >= 2u) {
+        constexpr std::uint32_t kMaxHot = 65536u;
+        ensureHostBuffer(hotList_, 16u + VkDeviceSize(kMaxHot) * 2u * sizeof(std::int32_t));
+        std::memset(hotList_.mapped, 0, 16);
+        struct DetectPc {
+            float black[4];
+            float white;
+            std::int32_t w, h, maxCount;
+            float alpha, beta, ratio, sigmas;
+        } dpc{};
+        const auto& n0 = frames.front().parameters.normalization;
+        for (int i = 0; i < 4; ++i) dpc.black[i] = n0.blackByPhase[std::size_t(i)];
+        dpc.white = n0.whiteLevel;
+        dpc.w = std::int32_t(width_);
+        dpc.h = std::int32_t(height_);
+        dpc.maxCount = std::int32_t(kMaxHot);
+        dpc.alpha = merge_.noiseAlpha;
+        dpc.beta = merge_.noiseBeta;
+        if (merge_.sensorNoiseProfile) {
+            const auto& n = *merge_.sensorNoiseProfile;
+            dpc.alpha = .25f * (n.slopeBySite[0] + n.slopeBySite[1] + n.slopeBySite[2] + n.slopeBySite[3]);
+            dpc.beta = .25f * (n.offsetBySite[0] + n.offsetBySite[1] + n.offsetBySite[2] + n.offsetBySite[3]);
+        }
+        dpc.ratio = 1.5f;
+        dpc.sigmas = 10.0f;
+        struct ConcealPc {
+            std::int32_t w, h, maxCount;
+        } cpc{std::int32_t(width_), std::int32_t(height_), std::int32_t(kMaxHot)};
+        const auto groups = [](std::uint32_t n, std::uint32_t g) { return (n + g - 1u) / g; };
+        const auto computeBarrier = [&](VkAccessFlags dst, VkPipelineStageFlags dstStage) {
+            VkMemoryBarrier b{};
+            b.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+            b.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            b.dstAccessMask = dst;
+            vkCmdPipelineBarrier(command_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, dstStage, 0, 1, &b, 0, nullptr, 0,
+                                 nullptr);
+        };
+        executeChunk(9u, ref, 1u, [&] {
+            executor_.record(command_, ShaderId::RxHotDetect,
+                             {{{0u, frames.front().raw.view, VK_IMAGE_LAYOUT_GENERAL},
+                               {1u, frames.back().raw.view, VK_IMAGE_LAYOUT_GENERAL}},
+                              {BufferBinding{2u, hotList_.buffer}}},
+                             &dpc, sizeof(dpc), groups(width_, 16u), groups(height_, 16u));
+            computeBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+            for (const auto& f : frames)
+                executor_.record(command_, ShaderId::RxHotConceal,
+                                 {{{0u, f.raw.view, VK_IMAGE_LAYOUT_GENERAL}}, {BufferBinding{1u, hotList_.buffer}}},
+                                 &cpc, sizeof(cpc), kMaxHot / 64u, 1u);
+            computeBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_HOST_READ_BIT,
+                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_HOST_BIT);
+        });
+        lastHotPixels_ = std::min(*static_cast<const std::uint32_t*>(hotList_.mapped), kMaxHot);
+    }
     const bool noiseFitted = estimateNoiseFromBurst(frames, ref, frameLoad, timings);
     // Large frames: the next companion (journal read, staging copy, upload and its fence wait, ~100 ms at 50 MP) loads on a
     // worker while the GPU merges the current one, instead of between the chunks. One frame more is resident. The loader
