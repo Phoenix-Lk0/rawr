@@ -51,4 +51,14 @@ class NightPlannerTest {
     @Test fun shortTotalsReadInSeconds() {
         assertEquals("1.7 s", NightPlanner.durationLabel(1.7))
     }
+
+    @Test fun aLensCappedAtOneSecondKeepsTheFramesWithinIt() {
+        // Rawr 17U fork: the 17U's 1x advertises 1 s; 1/16 s at ISO 12750 needs ~800 at 1 s.
+        val shot = NightPlanner.plan(NightPlan.LowLight, 30, 1.67, 0.0607, 12750, maxShutterS = 1.0)
+        assertTrue(shot.frameShutterS <= 1.0)
+        assertTrue(shot.iso in 640..1000)
+        val astro = NightPlanner.plan(NightPlan.Astro, 60, 1.67, 0.2, 6400, maxShutterS = 1.0)
+        assertTrue(astro.frameShutterS <= 1.0)
+        assertTrue(astro.iso <= 6400)
+    }
 }

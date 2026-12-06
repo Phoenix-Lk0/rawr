@@ -39,7 +39,7 @@ object NightPlanner {
     /** Frame shutters offered (seconds). */
     val SHUTTERS = listOf(0.25, 0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 13.0, 15.0, 20.0, 25.0, 30.0)
     /** ISO steps (1/3 stop). */
-    val ISOS = listOf(50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200)
+    val ISOS = listOf(50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400)
     /** TIME choices (seconds); 0 = Auto. */
     val TIMES = listOf(0, 30, 60, 120, 240, 360)
     const val ASTRO_AUTO_TIME_S = 240
@@ -67,8 +67,14 @@ object NightPlanner {
         fNumber: Double,
         meteredShutterS: Double,
         meteredIso: Int,
+        /**
+         * Rawr 17U fork: the longest shutter the lens takes now (the 17U's 1x advertises 1 s unless its profile allows
+         * longer). Frames stay within it; the ISO makes up the rest (Dec 6 test: 8 s planned, 1 s taken, 3 stops dark).
+         */
+        maxShutterS: Double = Double.MAX_VALUE,
     ): NightShot {
         val exposure = meteredShutterS * meteredIso  // shutter x ISO the scene needs
+        val longest = maxShutterS.coerceAtLeast(SHUTTERS.first())
         val plan = when (asked) {
             NightPlan.Auto -> if (ev100(fNumber, meteredShutterS, meteredIso) < ASTRO_BELOW_EV100) NightPlan.Astro
                 else NightPlan.LowLight
@@ -76,16 +82,18 @@ object NightPlanner {
         }
         return when (plan) {
             NightPlan.Astro -> {
-                val shutter = SHUTTERS.last { it <= ASTRO_NPF_S }
-                val iso = nearestIso(exposure / shutter, 800, 3200)
+                val shutter = SHUTTERS.last { it <= minOf(ASTRO_NPF_S, longest) }
+                val iso = nearestIso(exposure / shutter, 800, if (shutter < ASTRO_NPF_S - 3.0) 6400 else 3200)
                 val time = if (timeS > 0) timeS else ASTRO_AUTO_TIME_S
                 NightShot(plan, shutter, iso, (time / shutter).roundToInt().coerceIn(MIN_FRAMES, MAX_FRAMES))
             }
             else -> {
                 // The shortest frame that gets to ISO 100 or below, else the longest allowed with the ISO it needs.
-                val shutter = SHUTTERS.firstOrNull { it <= LOW_LIGHT_MAX_FRAME_S && exposure / it <= 100.0 }
-                    ?: LOW_LIGHT_MAX_FRAME_S
-                val iso = nearestIso(exposure / shutter, 50, 800)
+                val cap = minOf(LOW_LIGHT_MAX_FRAME_S, longest)
+                val shutter = SHUTTERS.firstOrNull { it <= cap && exposure / it <= 100.0 }
+                    ?: SHUTTERS.last { it <= cap }
+                // A lens capped short of the frame Low light wants may need more than ISO 800.
+                val iso = nearestIso(exposure / shutter, 50, if (shutter < LOW_LIGHT_MAX_FRAME_S) 3200 else 800)
                 val frames = if (timeS > 0) (timeS / shutter).roundToInt() else LOW_LIGHT_AUTO_FRAMES
                 NightShot(NightPlan.LowLight, shutter, iso, frames.coerceIn(MIN_FRAMES, MAX_FRAMES))
             }

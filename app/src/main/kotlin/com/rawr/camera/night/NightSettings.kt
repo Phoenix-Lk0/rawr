@@ -18,6 +18,10 @@ object NightSettings {
     /** Rawr 17U fork: NIGHT is the mode on screen (Photo underneath); not kept across launches. */
     val modeOn: StateFlow<Boolean> = modeFlow.asStateFlow()
     fun setMode(on: Boolean) { modeFlow.value = on }
+    private val maxShutterFlow = MutableStateFlow(Double.MAX_VALUE)
+    /** Rawr 17U fork: the longest shutter the lens in use takes (seconds), for the plan (NightPlanner.plan). */
+    val maxShutterS: StateFlow<Double> = maxShutterFlow.asStateFlow()
+    fun setMaxShutter(s: Double) { if (s > 0.0 && maxShutterFlow.value != s) maxShutterFlow.value = s }
     private val planFlow = MutableStateFlow(NightPlan.Auto)
     private val timeFlow = MutableStateFlow(0)
     val plan: StateFlow<NightPlan> = planFlow.asStateFlow()
