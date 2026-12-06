@@ -25,7 +25,8 @@ object DockLayout {
     private const val PREFS = "rawr_dock_layout"
     private const val KEY = "on"
 
-    private val state = mutableStateOf(false)
+    // On by default since Dec 6 (Paulo); off brings back the previous capture screen.
+    private val state = mutableStateOf(true)
     val on: Boolean get() = state.value
 
     // The options row is on screen (CaptureLayout): a value's tape opens in it, and the lens line stays.
@@ -57,7 +58,7 @@ object DockLayout {
 
     fun load(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        state.value = prefs.getBoolean(KEY, false)
+        state.value = prefs.getBoolean(KEY, true)
         reliefState.value = prefs.getBoolean("relief", true)
         fullState.value = prefs.getBoolean("fullscreen", false)
         toneState.value = prefs.getInt("tone", 0).coerceIn(0, Tones.lastIndex)

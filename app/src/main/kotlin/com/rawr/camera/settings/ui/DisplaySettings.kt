@@ -139,9 +139,9 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
             SettingDivider()
             // Rawr 17U fork: the dock capture layout, in testing (ui/DockLayout.kt).
             SettingsSwitchRow(
-                title = "New capture layout (testing)",
+                title = "New capture layout",
                 checked = com.rawr.camera.ui.DockLayout.on,
-                supportingText = "Options in a row above the picture, values and lenses below, Fn for the rest. Style and tone are set in the two rows that appear under this one",
+                supportingText = "Options in a row above the picture, values and lenses below, Fn for the rest; style and tone in the two rows under this one. Off: the previous capture screen",
                 testTag = SettingsTestTags.row("DisplayControls", "dock_layout")
             ) { com.rawr.camera.ui.DockLayout.set(controlsContext, it) }
             SettingDivider()
