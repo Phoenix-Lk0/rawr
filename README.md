@@ -6,7 +6,7 @@
 
 > **Rawr 17U - unofficial modified version of Rawr.**
 > Based on Rawr 0.5.2 by adityawarmanfw (GPL-3.0-only, see `NOTICE` and `LICENSE`), synced with its main
-> branch up to #182 (its Prototype capture layout, #179 and #182, not taken):
+> branch up to #183 (its Prototype capture layout, #179 and #182, not taken):
 > [github.com/adityawarmanfw/rawr](https://github.com/adityawarmanfw/rawr)
 >
 > Modified by Paulo Gonçalves ([@utalpt](https://github.com/utalpt)), November 2026. Not affiliated with
@@ -17,18 +17,18 @@
 
 <table align="center">
   <tr>
-    <td align="center"><img src="docs/assets/screens/capture-photo.jpg" alt="Photo" width="200"><br><sub>Photo: values under the picture</sub></td>
-    <td align="center"><img src="docs/assets/screens/capture-film.jpg" alt="Film looks" width="200"><br><sub>Film looks in the controls' room</sub></td>
-    <td align="center"><img src="docs/assets/screens/capture-video.jpg" alt="Video" width="200"><br><sub>Video</sub></td>
+    <td align="center"><img src="docs/assets/screens/capture-photo.jpg" alt="Photo" width="200"><br><sub>Photo: options above the picture, values and lenses below</sub></td>
+    <td align="center"><img src="docs/assets/screens/capture-film.jpg" alt="Film looks" width="200"><br><sub>Looks over the picture's foot</sub></td>
+    <td align="center"><img src="docs/assets/screens/capture-video.jpg" alt="Video" width="200"><br><sub>Video: Dolby Vision, HLG ODRT</sub></td>
   </tr>
 </table>
 <table align="center">
   <tr>
-    <td align="center"><img src="docs/assets/screens/capture-landscape-photo.jpg" alt="Held sideways: photo" width="400"><br><sub>Held sideways with the side panel (Keep the bottom layout in landscape off)</sub></td>
+    <td align="center"><img src="docs/assets/screens/capture-landscape-photo.jpg" alt="Held sideways: photo" width="400"><br><sub>Held sideways with the side panel: a lens's variants and the Fn row over the picture</sub></td>
     <td align="center"><img src="docs/assets/screens/capture-landscape-video.jpg" alt="Held sideways: Open Gate video" width="400"><br><sub>Open Gate video: time code and time left</sub></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="docs/assets/screens/capture-landscape-look.jpg" alt="Held sideways: look sheet" width="400"><br><sub>Looks over the picture</sub></td>
+    <td align="center" colspan="2"><img src="docs/assets/screens/capture-landscape-look.jpg" alt="Held sideways: VIEW sheet" width="400"><br><sub>VIEW over the picture</sub></td>
   </tr>
 </table>
 
@@ -87,7 +87,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - **Digital zoom:** pinch the viewfinder for up to 16x on the lens in use (Settings > Viewfinder & controls > Pinch to
   zoom), each lens with its own zoom. The JPEG is the zoomed area; the DNG stays the whole frame with the zoom in its
   EXIF. In HEVC and APV video the zoom set before recording is recorded (not in RAW video, not with gyro
-  stabilisation). Focus, spot metering and face boxes follow the zoomed picture. No automatic lens change on a
+  stabilisation); with **Pinch while recording** (Settings > Display & Control, in testing) the recording follows
+  the pinch too, without gyro stabilisation (at 4K60 a few frames can drop when the zoom leaves 1x: 27 of 660 in our
+  test). Focus, spot metering and face boxes follow the zoomed picture. No automatic lens change on a
   pinch (the grip's and the ring's stock-camera zoom do change lens, below).
 - **Padded raw edges** dropped per lens (`image.cropEdges`), for stills and the viewfinder. *(Already in
   Rawr: Ed's #150.)*
@@ -103,9 +105,14 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   is four consecutive pairs stacked onto the steadiest one, the Long and the Short with the same alignment, averaged
   only where they agree within the noise (less noise in smooth areas, no ghosts, detail untouched). The viewfinder shows the Long and the Short merged, so highlights above
   the Long's clip keep their colour. Noise model, merge gain and merge band from measurements on the 17U. The DNG
-  is 16-bit float by default (finer steps in the shadows, at Anton's request: he saw banding there with integers);
+  is 16-bit float by default in Anton's layout (black 8, white 64000, finer steps in the shadows than integers);
   with Settings "LOFIC DNG as 16-bit float" off it follows the layout Ed specified, 16-bit integers with black 1024
-  and white 65535. Both keep the noise under black and have lens shading corrected in their values.
+  and white 65535. Both keep the noise under black and have lens shading corrected in their values. **Second
+  phase** by Anton Tretiakov (@designation-zero, PR #17, in testing): where a colour clips in the Long, it is rebuilt
+  from the colours still clean in the Long instead of the noisier Short, with a merge ramp that follows the noise;
+  the stack and the merge run in native code, frames are also aligned on the highlights, and the Renderer's denoise
+  counts the frames stacked. In Anton's measurements on the 17U at ISO 797, the green's noise in the band where
+  the Long clips went from 546-1061 to 248-263 Long DN.
 - **Long exposure up to 120 s** (Settings > Lenses > a lens > Advanced; 25 s before; asked for by dvrn.drmz): the 17U takes 30, 60 and 120 s
   in full. The countdown ends with the photo (the 17U reports a frame's start when it ends, so the countdown ran
   about 25 s past a 30 s photo), and the notification reads "Taking photos" while the exposure runs.
@@ -206,12 +213,25 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - Themes (Leica, Mono, Steel, Sage, Custom), button shapes, and a layout that stays upright in landscape.
 
 **Viewfinder and settings**
-- **Clean viewfinder:** no look chips over the picture. A **LOOK button** left of the shutter (the gallery
+- **New capture screen** (on by default; Settings > Display & Control > New capture layout off brings back the
+  previous one, described in the next two items): the options chosen before the shot (format, flash, look, film,
+  multiframe, peaking in Photo; resolution, fps, LOG, codec, torch, look in Video) in a row of keys above the
+  picture; under it the exposure values, the lenses, the gallery, the shutter and **Fn**, which opens the other
+  options in a row over the picture's foot. EDIT, at the end of the Fn row, chooses which options stay above the
+  picture: with it on, a tap on an option moves it between the two rows; Photo and Video each keep their own choice,
+  also after Rawr is reopened. What a key
+  opens appears over the picture's foot, one at a time: the value tapes, the lists (FORMAT, CODEC, a lens's
+  variants) as a row of keys, the LOOK / FILM sheet and VIEW. Keys in relief (or flat, Settings > Display & Control
+  > New layout: button style) and a tone for what is in use: White, Grey, Amber, Red, Green or Blue, also in the
+  settings' icons and titles. Held sideways, the bottom layout kept or a panel beside the picture. The gallery
+  button shows the newest photo or video, also in Video. **STAB** (Video, in Fn) sets the gyro stabilisation.
+- **Full screen** (Settings > Display & Control, off by default): the status bar hidden on the capture screen.
+- **Clean viewfinder** (previous capture screen): no look chips over the picture. A **LOOK button** left of the shutter (the gallery
   further out) shows the look in use, with a dot when its parameters were changed; a long press opens the Look
   settings. It opens a **look sheet** in the film sheet's format: the looks as swipeable cards, the parameters
   as tabs (TONE, COLOUR, OUTPUT; AgX RANGE, CURVE, LOOK and ADV) with RESET/UNDO; with Film on it opens the
   film sheet. PHOTO / VIDEO is a capsule.
-- **Capture screen, values under the picture and a panel beside it held sideways:** in portrait the exposure
+- **Previous capture screen, values under the picture and a panel beside it held sideways:** in portrait the exposure
   values are labelled tiles under the picture, each opening its value tape in place of the lens row, and FILM, LOOK
   and WB open in the room of those tiles and the lens row; held sideways the controls stay under the picture
   with their labels turned (Settings > Viewfinder & controls > Keep the bottom layout in landscape, on by default;
@@ -293,6 +313,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   The bitrate is set in bits per pixel per frame (3.7 by default: about 1.84 Gb/s at 4K60), at most 2.1 Gb/s;
   LOG is signalled as in HEVC. The encoder is prepared while framing: 4K60 LOG at 59.94 fps over a minute on
   the 17U.
+- **Recording start at 30 fps and below:** the viewfinder runs at the recording's frame rate, so the 17U no longer
+  stops the camera for about a quarter of a second at the press, which cost the first frames; the Dolby Vision
+  encoder is prepared while framing, as HEVC's and APV's are.
 - **60 fps sensor modes:** the blank rows they pad are left out of the viewfinder, metering and recording
   (`image.cropEdgesHighFps`), on the rear lenses and the front camera. *(Already in Rawr: Ed's #150.)*
 - **Open Gate** at 60 fps records 3408x2560 (4:3), the same box as the viewfinder; 4096x3072 at 30 fps.
