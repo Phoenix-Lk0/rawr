@@ -515,7 +515,7 @@ internal fun ModeSelectorStrip(
         modifier
             .testTag(CaptureTestTags.MODE_SELECTOR)
             // Dock layout: the modes are plain text, the one in use white with a dot under it.
-            .then(if (DockLayout.on) Modifier else Modifier.flatPanel(CaptureFlat.fill(Color(0xFF1A1A1A)), RoundedCornerShape(50)))
+            .then(if (DockLayout.on) Modifier.dockTrack() else Modifier.flatPanel(CaptureFlat.fill(Color(0xFF1A1A1A)), RoundedCornerShape(50)))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
@@ -529,6 +529,7 @@ internal fun ModeSelectorStrip(
                 Modifier
                     .height(28.dp)
                     .dockDotInside(isSelected && DockLayout.on)
+                    .then(if (DockLayout.on) Modifier.dockThumb(isSelected, dot = true) else Modifier)
                     .then(
                         if (isSelected && !DockLayout.on) {
                             Modifier.background(
@@ -567,7 +568,7 @@ internal fun ModeSelectorStrip(
                     label,
                     // On the accent fill: black on a light accent (MONO), white on a dark one.
                     color = if (DockLayout.on) {
-                        if (isSelected) Color.White.copy(alpha = if (enabled) 1f else .6f)
+                        if (isSelected) (if (DockLayout.relief) Color.White else DockLayout.AccentText).copy(alpha = if (enabled) 1f else .6f)
                         else Color(0xFF6F7278).copy(alpha = if (enabled) 1f else .5f)
                     } else if (isSelected) {
                         CaptureColors.OnAccent.copy(alpha = if (enabled) 1f else .6f)
@@ -631,7 +632,11 @@ internal fun Shutter(
                 scaleY = pressScale
                 alpha = pressAlpha
             }
-            .border(2.dp, Color.White.copy(alpha = .86f), CircleShape)
+            // Dock layout, relief: the button sits in a dark recessed ring (was a white outline).
+            .then(
+                if (DockLayout.relief) Modifier.background(Color(0xFF050505), CircleShape).border(1.dp, Color.White.copy(alpha = .10f), CircleShape)
+                else Modifier.border(2.dp, Color.White.copy(alpha = .86f), CircleShape)
+            )
             .semantics {
                 role = Role.Button
                 contentDescription = if (countingDown) "Cancel self timer" else "Shutter"
@@ -658,7 +663,12 @@ internal fun Shutter(
             Box(Modifier.size(28.dp).background(CaptureColors.Danger, RoundedCornerShape(6.dp)))
         } else Box(
             Modifier.size(CaptureDimens.ShutterInner)
-                .background(Color(0xFFF5F5F5).copy(alpha = if (exposing) .35f else 1f), CircleShape)
+                .then(
+                    if (DockLayout.relief) Modifier.background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6F6F6), Color(0xFFBDBDBD))),
+                        CircleShape, alpha = if (exposing) .35f else 1f
+                    ) else Modifier.background(Color(0xFFF5F5F5).copy(alpha = if (exposing) .35f else 1f), CircleShape)
+                )
         )
         if (exposing) {
             // Pending sensor start and very short waits (full-size switch at the
@@ -770,7 +780,7 @@ internal fun Thumbnail(
     )
 
     Box(
-        modifier.size(size),
+        modifier.size(size).then(if (DockLayout.relief) Modifier.dockFrame(12.dp) else Modifier),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -956,20 +966,61 @@ private fun Modifier.uprightMeter(): Modifier = this.then(
 internal fun DockFnButton(modifier: Modifier = Modifier) {
     val haptics = LocalCaptureHaptics.current
     val open = DockLayout.fnOpen
+    val tap: () -> Unit = {
+        haptics.selection()
+        DockLayout.fnOpen = !open
+        if (open) DockLayout.editing = false
+    }
+    if (DockLayout.relief) {
+        // Relief: a capsule - a disc in the tone and the look in use beside it (the disc alone when the phone is
+        // turned with the bottom layout kept: the capsule would not fit across the row).
+        val wide = !PanelPlace.keptLandscape
+        Row(
+            modifier
+                .height(46.dp)
+                .drawBehind {
+                    val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f, size.height / 2f)
+                    drawRoundRect(Color(0xFF050505), androidx.compose.ui.geometry.Offset(-3.dp.toPx(), -3.dp.toPx()),
+                        androidx.compose.ui.geometry.Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
+                        androidx.compose.ui.geometry.CornerRadius(size.height / 2f + 3.dp.toPx(), size.height / 2f + 3.dp.toPx()))
+                    drawRoundRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            if (open) listOf(Color(0xFF111113), Color(0xFF1B1B1E)) else listOf(Color(0xFF28292D), Color(0xFF1A1A1D))
+                        ), cornerRadius = r
+                    )
+                    drawRoundRect(Color.White.copy(alpha = .09f), cornerRadius = r,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                }
+                .testTag("dock_fn")
+                .captureClickable(shape = CapturePillRippleShape, onClick = tap)
+                .semantics { contentDescription = if (open) "Fn: close the options" else "Fn: more options" }
+                .padding(horizontal = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(36.dp).background(DockLayout.Accent, CircleShape), contentAlignment = Alignment.Center) {
+                Text("Fn", color = DockLayout.OnAccent, fontFamily = CaptureMono, fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp, modifier = Modifier.uprightWhenKept())
+            }
+            if (wide) Column(Modifier.padding(start = 7.dp, end = 8.dp).widthIn(max = 62.dp)) {
+                Text("LOOK", color = DockLayout.Label, fontFamily = CaptureMono, fontWeight = FontWeight.SemiBold,
+                    fontSize = 7.5.sp, lineHeight = 9.sp, letterSpacing = .8.sp, maxLines = 1)
+                val look = LookSheetState.label.uppercase()
+                Text(look, color = Color(0xFFD5D7DB), fontFamily = CaptureMono, fontWeight = FontWeight.SemiBold,
+                    fontSize = if (look.length > 8) 8.5.sp else 10.5.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
+            }
+        }
+        return
+    }
     Box(
         modifier
             .size(52.dp)
             .border(1.dp, Color.White.copy(alpha = if (open) .6f else .22f), RoundedCornerShape(12.dp))
             .testTag("dock_fn")
-            .captureClickable(shape = CapturePillRippleShape) {
-                haptics.selection()
-                DockLayout.fnOpen = !open
-                if (open) DockLayout.editing = false
-            }
+            .captureClickable(shape = CapturePillRippleShape, onClick = tap)
             .semantics { contentDescription = if (open) "Fn: close the options" else "Fn: more options" },
         contentAlignment = Alignment.Center
     ) {
-        Text("Fn", color = if (open) Color.White else DockLayout.Idle, fontFamily = CaptureMono,
+        Text("Fn", color = if (open) DockLayout.AccentText else DockLayout.Idle, fontFamily = CaptureMono,
             fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.uprightWhenKept())
     }
 }

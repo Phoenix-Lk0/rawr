@@ -850,7 +850,7 @@ private fun DockFace(
             value,
             color = when {
                 !enabled -> androidx.compose.ui.graphics.Color(0xFF5A5C61)
-                active -> androidx.compose.ui.graphics.Color.White
+                active -> DockLayout.AccentText
                 else -> DockLayout.Idle
             },
             fontFamily = CaptureMono,

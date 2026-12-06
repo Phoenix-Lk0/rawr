@@ -4,8 +4,14 @@ import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 /**
@@ -31,6 +37,8 @@ object DockLayout {
     fun load(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         state.value = prefs.getBoolean(KEY, false)
+        reliefState.value = prefs.getBoolean("relief", true)
+        toneState.value = prefs.getInt("tone", 0).coerceIn(0, Tones.lastIndex)
         prefs.getStringSet("pins_photo", null)?.let { photoPins.value = it.toSet() }
         prefs.getStringSet("pins_video", null)?.let { videoPins.value = it.toSet() }
     }
@@ -67,34 +75,125 @@ object DockLayout {
             .putStringSet(if (video) "pins_video" else "pins_photo", pins.value).apply()
     }
 
+    // The look of the dock's controls (mock-ups E1-E3, Dec 6). Relief: every option is a separate matte key, what is
+    // set sinks and lights up, the lenses and the modes sit in a recessed track, Fn is a capsule. Flat: hairlines and
+    // dots, as the dock first was. The tone colours only what is in use.
+    private val reliefState = mutableStateOf(true)
+    val relief: Boolean get() = state.value && reliefState.value
+    val reliefChosen: Boolean get() = reliefState.value
+
+    fun setRelief(context: Context, value: Boolean) {
+        reliefState.value = value
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("relief", value).apply()
+    }
+
+    val Tones = listOf(
+        "White" to Color.White,
+        "Grey" to Color(0xFF9AA0A8),
+        "Amber" to Color(0xFFF2A33A),
+        "Red" to Color(0xFFE5483F),
+        "Green" to Color(0xFF7FD38B),
+        "Blue" to Color(0xFF6FB1FF)
+    )
+    private val toneState = mutableStateOf(0)
+    val toneName: String get() = Tones[toneState.value].first
+
+    fun nextTone(context: Context) {
+        toneState.value = (toneState.value + 1) % Tones.size
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("tone", toneState.value).apply()
+    }
+
+    /** The tone: marks, dots, the Fn disc. */
+    val Accent: Color get() = Tones[toneState.value].second
+    /** Text of what is in use. Grey is darker than the idle text, so its text stays white and only the marks are grey. */
+    val AccentText: Color get() = if (toneState.value == 1) Color.White else Accent
+    val OnAccent: Color get() = if (Accent.luminance() > .45f) Color(0xFF111111) else Color.White
+
     val Hair = Color.White.copy(alpha = .10f)
     val Idle = Color(0xFFB9BCC2)
     val Label = Color(0xFF7D8087)
 }
 
-/** A dock cell: a hairline on its left edge, a white dot at its foot while it is selected or being set. */
-internal fun Modifier.dockCell(selected: Boolean): Modifier = drawBehind {
-    drawLine(DockLayout.Hair, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
-    if (selected) drawCircle(Color.White, 1.8.dp.toPx(), Offset(size.width / 2f, size.height - 3.dp.toPx()))
+private val KeyTop = Color(0xFF28292D)
+private val KeyBottom = Color(0xFF1A1A1D)
+
+/** A raised matte key (or a sunk one) filling the box less the given inset. */
+private fun DrawScope.dockKey(sunk: Boolean, insetX: Float, insetY: Float, radius: Float) {
+    val topLeft = Offset(insetX, insetY)
+    val keySize = Size(size.width - 2 * insetX, size.height - 2 * insetY)
+    val r = CornerRadius(radius, radius)
+    if (!sunk) drawRoundRect(Color.Black.copy(alpha = .55f), topLeft + Offset(0f, 1.5.dp.toPx()), keySize, r)
+    drawRoundRect(
+        Brush.verticalGradient(
+            if (sunk) listOf(Color(0xFF111113), Color(0xFF1B1B1E)) else listOf(KeyTop, KeyBottom),
+            startY = insetY, endY = insetY + keySize.height
+        ),
+        topLeft, keySize, r
+    )
+    drawRoundRect(Color.White.copy(alpha = if (sunk) .05f else .09f), topLeft, keySize, r, style = Stroke(1.dp.toPx()))
 }
 
-/** The dock's row: hairlines above and below it. */
+/** The tone's short bar: what is set or in use. */
+private fun DrawScope.dockMark(y: Float) {
+    val w = 12.dp.toPx()
+    drawRoundRect(DockLayout.Accent, Offset((size.width - w) / 2f, y), Size(w, 2.dp.toPx()), CornerRadius(1.dp.toPx(), 1.dp.toPx()))
+}
+
+/** A dock cell. Relief: a key, sunk with the tone's bar while selected. Flat: a hairline on its left, a dot at its foot. */
+internal fun Modifier.dockCell(selected: Boolean): Modifier = drawBehind {
+    if (DockLayout.relief) {
+        dockKey(selected, 2.dp.toPx(), 2.5.dp.toPx(), 9.dp.toPx())
+        if (selected) dockMark(5.dp.toPx())
+    } else {
+        drawLine(DockLayout.Hair, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
+        if (selected) drawCircle(DockLayout.Accent, 1.8.dp.toPx(), Offset(size.width / 2f, size.height - 3.dp.toPx()))
+    }
+}
+
+/** The dock's row: hairlines above and below it (flat only; the keys of the relief need none). */
 internal fun Modifier.dockRow(): Modifier = drawBehind {
+    if (DockLayout.relief) return@drawBehind
     drawLine(DockLayout.Hair, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
     drawLine(DockLayout.Hair, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
 }
 
-/** Selected text in the dock's lens line: a thin white rule under it. */
+/** Relief: the recessed track the lenses and the modes sit in. */
+internal fun Modifier.dockTrack(): Modifier = drawBehind {
+    if (!DockLayout.relief) return@drawBehind
+    val r = CornerRadius(13.dp.toPx(), 13.dp.toPx())
+    drawRoundRect(Color(0xFF0C0C0E), Offset.Zero, size, r)
+    drawRoundRect(Color.White.copy(alpha = .06f), Offset.Zero, size, r, style = Stroke(1.dp.toPx()))
+}
+
+/** Relief: the raised key of the lens or mode in use, inside its track; a mode also gets the tone's dot on its left. */
+internal fun Modifier.dockThumb(selected: Boolean, dot: Boolean = false): Modifier = drawBehind {
+    if (!DockLayout.relief || !selected) return@drawBehind
+    dockKey(false, 2.dp.toPx(), 3.dp.toPx(), 10.dp.toPx())
+    if (dot) drawCircle(DockLayout.Accent, 2.dp.toPx(), Offset(9.dp.toPx(), size.height / 2f))
+}
+
+/** Flat: a thin rule under the selected text of the lens line. */
 internal fun Modifier.dockUnderline(selected: Boolean): Modifier = drawBehind {
-    if (selected) drawLine(Color.White, Offset(0f, size.height + 1.dp.toPx()), Offset(size.width, size.height + 1.dp.toPx()), 1.5.dp.toPx())
+    if (selected && !DockLayout.relief) drawLine(DockLayout.Accent, Offset(0f, size.height + 1.dp.toPx()), Offset(size.width, size.height + 1.dp.toPx()), 1.5.dp.toPx())
 }
 
-/** A white dot at the foot of the box (the mode in use). */
+/** Flat: a dot at the foot of the box (the mode in use). */
 internal fun Modifier.dockDotInside(on: Boolean): Modifier = drawBehind {
-    if (on) drawCircle(Color.White, 1.8.dp.toPx(), Offset(size.width / 2f, size.height - 2.5.dp.toPx()))
+    if (on && !DockLayout.relief) drawCircle(DockLayout.Accent, 1.8.dp.toPx(), Offset(size.width / 2f, size.height - 2.5.dp.toPx()))
 }
 
-/** A white dot just under a dock option that is on. */
+/** A dock option that is on: the tone's bar over it (relief) or a dot just under it (flat). */
 internal fun Modifier.dockDot(on: Boolean): Modifier = drawBehind {
-    if (on) drawCircle(Color.White, 1.8.dp.toPx(), Offset(size.width / 2f, size.height + 4.dp.toPx()))
+    if (!on) return@drawBehind
+    if (DockLayout.relief) dockMark(-4.dp.toPx())
+    else drawCircle(DockLayout.Accent, 1.8.dp.toPx(), Offset(size.width / 2f, size.height + 4.dp.toPx()))
+}
+
+/** Relief: a dark frame around the gallery's picture. */
+internal fun Modifier.dockFrame(radius: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
+    if (!DockLayout.relief) return@drawBehind
+    val g = 3.dp.toPx()
+    val r = CornerRadius(radius.toPx() + g, radius.toPx() + g)
+    drawRoundRect(Color(0xFF1C1D20), Offset(-g, -g), Size(size.width + 2 * g, size.height + 2 * g), r)
+    drawRoundRect(Color.White.copy(alpha = .10f), Offset(-g, -g), Size(size.width + 2 * g, size.height + 2 * g), r, style = Stroke(1.dp.toPx()))
 }

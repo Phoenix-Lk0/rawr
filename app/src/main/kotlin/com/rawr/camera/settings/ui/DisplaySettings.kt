@@ -134,10 +134,26 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
             SettingsSwitchRow(
                 title = "New capture layout (testing)",
                 checked = com.rawr.camera.ui.DockLayout.on,
-                supportingText = "Phase 1: the lenses as a line of text and the values as cells with hairlines; what is set or in use is white, the rest grey",
+                supportingText = "Options in a row above the picture, values and lenses below, Fn for the rest. Style and tone are set in the two rows that appear under this one",
                 testTag = SettingsTestTags.row("DisplayControls", "dock_layout")
             ) { com.rawr.camera.ui.DockLayout.set(controlsContext, it) }
             SettingDivider()
+            if (com.rawr.camera.ui.DockLayout.on) {
+                SettingsRow(
+                    title = "New layout: button style",
+                    value = if (com.rawr.camera.ui.DockLayout.reliefChosen) "Relief" else "Flat",
+                    testTag = SettingsTestTags.row("DisplayControls", "dock_style"),
+                    onClick = { com.rawr.camera.ui.DockLayout.setRelief(controlsContext, !com.rawr.camera.ui.DockLayout.reliefChosen) }
+                )
+                SettingDivider()
+                SettingsRow(
+                    title = "New layout: tone",
+                    value = com.rawr.camera.ui.DockLayout.toneName,
+                    testTag = SettingsTestTags.row("DisplayControls", "dock_tone"),
+                    onClick = { com.rawr.camera.ui.DockLayout.nextTone(controlsContext) }
+                )
+                SettingDivider()
+            }
             val pinchRecording by com.rawr.camera.settings.model.DigitalZoomSettings.whileRecording.collectAsState()
             SettingsSwitchRow(
                 title = "Pinch while recording",

@@ -89,6 +89,7 @@ internal fun LensButtonFace(
             // One width for every lens (labels fit in 60 dp), so Rounded/Pill buttons are all the same capsule.
             .widthIn(min = (60.dp * scale))
             .height(44.dp * scale)
+            .then(if (dock) Modifier.dockThumb(selected) else Modifier)
             .then(
                 if (!boxed) Modifier else Modifier
                     .flatPanel(if (filled) CaptureColors.Accent.copy(alpha = dim) else CaptureFlat.fill(Color(0xFF141414)), shape)
@@ -112,7 +113,7 @@ internal fun LensButtonFace(
                 top,
                 modifier = if (dock) Modifier.dockUnderline(selected) else Modifier,
                 color = when {
-                    dock -> if (selected) Color.White else Color(0xFF9A9DA3)
+                    dock -> if (selected) DockLayout.AccentText else Color(0xFF9A9DA3)
                     filled -> CaptureColors.OnAccent
                     selected -> CaptureColors.Accent
                     else -> Color.White.copy(alpha = .9f)
@@ -244,7 +245,7 @@ internal fun LensGroupSelector(
 
     Row(
         // Scrolls sideways only when the groups don't fit (rare once variants are grouped).
-        modifier.horizontalScroll(rememberScrollState()),
+        modifier.then(if (DockLayout.on) Modifier.dockTrack() else Modifier).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         groups.forEach { (key, members) ->

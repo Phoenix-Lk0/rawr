@@ -251,7 +251,7 @@ private fun FocalRail(mm: Int, onSelect: (Int) -> Unit, modifier: Modifier = Mod
     var dragging by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(mm) { if (!dragging && !pos.isRunning) pos.snapTo(mm.toFloat()) }
     val measurer = rememberTextMeasurer()
-    val accent = if (DockLayout.on) androidx.compose.ui.graphics.Color.White else CaptureColors.Accent
+    val accent = if (DockLayout.on) DockLayout.Accent else CaptureColors.Accent
     val numberStyle = TextStyle(color = Color.White.copy(alpha = .5f), fontSize = 8.sp, fontFamily = CaptureMono)
     val valueStyle = TextStyle(color = Color.White.copy(alpha = .98f), fontSize = 10.sp, fontFamily = CaptureMono,
         fontWeight = FontWeight.SemiBold)

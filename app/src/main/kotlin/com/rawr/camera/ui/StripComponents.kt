@@ -448,7 +448,7 @@ internal fun CompactParamShell(
                     if (kept) valueText.replaceFirst(' ', '\n') else valueText,
                     color = when {
                         // Dock layout: a value you set is white, one the camera sets is grey.
-                        DockLayout.on -> if (lit || locked) Color.White else DockLayout.Idle
+                        DockLayout.on -> if (lit || locked) DockLayout.AccentText else DockLayout.Idle
                         lit -> CaptureColors.OnAccent
                         locked -> CaptureColors.AccentSoft
                         else -> CaptureFlat.text
@@ -566,7 +566,7 @@ internal fun CompactSidePill(
     // Dock layout: a thin outline, no fill; white when on, grey when off.
     val dock = DockLayout.on
     val contentColor = when {
-        dock -> if (active) Color.White else DockLayout.Idle
+        dock -> if (active) DockLayout.AccentText else DockLayout.Idle
         active -> CaptureColors.OnAccent
         else -> Color.White.copy(alpha = .7f)
     }

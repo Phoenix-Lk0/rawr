@@ -92,7 +92,7 @@ internal fun LookSheetButton(modifier: Modifier = Modifier) {
     val (top, bottom) = lookButtonLines(LookSheetState.label)
     // Dock layout: a thin outline, no fill; white while open.
     val dock = DockLayout.on
-    val contentColor = if (dock) (if (open) Color.White else DockLayout.Idle)
+    val contentColor = if (dock) (if (open) DockLayout.AccentText else DockLayout.Idle)
         else if (open) CaptureColors.OnAccent else Color.White.copy(alpha = .7f)
     // Same box as the multiframe and FILM buttons (CompactSidePill), at a fixed size so a long name never widens it.
     val shape = CapturePalette.shape()
