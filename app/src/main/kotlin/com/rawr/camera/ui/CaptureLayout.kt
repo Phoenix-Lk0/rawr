@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -472,7 +473,7 @@ internal fun PhysicalCaptureLayout(
                                 Box(
                                     Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight).dockRow()
                                         .pointerInput(Unit) {
-                                            androidx.compose.foundation.gestures.detectTapGestures { }
+                                            detectTapGestures { }
                                         }
                                 ) {
                                     if (dockTeleTape) TeleZoomSheet(state, dispatch, Modifier.fillMaxSize(), inPlace = true)
