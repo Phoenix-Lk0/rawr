@@ -326,7 +326,11 @@ internal fun LensGroupSelector(
                         }
                 )
                 if (expandedGroup == key) {
-                    val gapPx = with(LocalDensity.current) { 10.dp.roundToPx() }
+                    // Dock layout: the values row is right above the lenses; the list opens above it, over the picture's
+                    // foot (it was drawn over the values).
+                    val gapPx = with(LocalDensity.current) {
+                        (if (DockLayout.rowActive && !PanelPlace.keptLandscape) CaptureDimens.QuickRowHeight + 16.dp else 10.dp).roundToPx()
+                    }
                     Popup(
                         popupPositionProvider = remember(gapPx) { AbovePositionProvider(gapPx) },
                         onDismissRequest = {
@@ -350,8 +354,10 @@ internal fun LensGroupSelector(
                         LaunchedEffect(scroll.isScrollInProgress) { if (scroll.isScrollInProgress) popupTouch++ }
                         Row(
                             Modifier
+                                // In the panel beside the picture the list is turned with it, to read as the phone is held.
+                                .then(if (PanelPlace.sideways) Modifier.uprightPanelInLandscape(com.rawr.camera.model.Orientation.Landscape) else Modifier)
                                 .widthIn(max = maxPanel)
-                                .background(Color.Black.copy(alpha = .78f), panel)
+                                .background(if (DockLayout.on) Color(0xF00E0E10) else Color.Black.copy(alpha = .78f), panel)
                                 .border(1.dp, CaptureColors.Outline, panel)
                                 .clip(panel)
                                 .onSizeChanged { viewport = it.width }

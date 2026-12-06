@@ -172,7 +172,7 @@ private fun DrawScope.dockMark(y: Float) {
 internal fun Modifier.dockCell(selected: Boolean): Modifier = drawBehind {
     if (DockLayout.relief) {
         dockKey(selected, 2.dp.toPx(), 2.5.dp.toPx(), 9.dp.toPx())
-        if (selected) dockMark(5.dp.toPx())
+        if (selected) dockMark(3.5.dp.toPx())
     } else {
         drawLine(DockLayout.Hair, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
         if (selected) drawCircle(DockLayout.Accent, 1.8.dp.toPx(), Offset(size.width / 2f, size.height - 3.dp.toPx()))

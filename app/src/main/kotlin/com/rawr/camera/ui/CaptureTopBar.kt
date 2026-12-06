@@ -98,6 +98,14 @@ internal fun CaptureTopBar(
             dispatch(com.rawr.camera.architecture.ToggleScope(com.rawr.camera.model.ScopeType.Waveform))
         }
     }
+    // Dock layout, held sideways: the row runs along the picture's edge; with the phone's top to the left it read from
+    // the bottom up (FORMAT last). Laid out the other way round there, so the first option is at the top as held.
+    val dockReversed = DockLayout.on && dockPart != 0 && state.orientation == com.rawr.camera.model.Orientation.Landscape &&
+        DeviceLandscapeSide.turnDegrees == 90f
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides
+            if (dockReversed) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.platform.LocalLayoutDirection.current
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -359,6 +367,7 @@ internal fun CaptureTopBar(
                 DockLayout.editing = !DockLayout.editing
             }
         }
+    }
     }
 }
 
