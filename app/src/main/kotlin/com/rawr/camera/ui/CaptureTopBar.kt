@@ -198,7 +198,9 @@ internal fun CaptureTopBar(
                     orientation = o
                 )
             }
-            TopBarSlot { FlashTopBarButton(state, o) }
+            // NIGHT has no flash: no empty slot for it.
+            val nightTab by com.rawr.camera.night.NightSettings.modeOn.collectAsState()
+            if (!nightTab) TopBarSlot { FlashTopBarButton(state, o) }
             // Rawr 17U fork: the S/I priority switch, when Settings > Photo > Capture > S/I Toggle puts it here.
             if (PriorityToggleState.style == com.rawr.camera.model.PriorityToggleStyle.TOP_BAR && state.priorityToggleAvailable()) {
                 TopBarSlot { PriorityToggleTopBarButton(if (turned) state.copy(orientation = o) else state, dispatch) }

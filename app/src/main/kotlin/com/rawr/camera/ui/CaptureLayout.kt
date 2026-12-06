@@ -168,6 +168,7 @@ internal fun PhysicalCaptureLayout(
         // values row, in the room the bar had (the picture keeps its size). Not in the panel beside the picture yet.
         val dockTop = DockLayout.on && valuesBelow && !landscapePanel
         val dockRowHeight = if (dockTop) CaptureDimens.TopBarHeight else 0.dp
+        androidx.compose.runtime.SideEffect { DockLayout.rowActive = dockTop }
         val valuesReserve = if (valuesBelow) CaptureDimens.QuickRowHeight + 4.dp + dockRowHeight else 0.dp
         val monitorRows = if (valuesBelow) 1 else 2
         val viewfinderMaxHeight = (maxHeight - (CaptureDimens.TopBarHeight - dockRowHeight) -
@@ -463,7 +464,21 @@ internal fun PhysicalCaptureLayout(
                                 quick = viewfinderQuick,
                                 onQuickEvent = onQuickEvent
                             )
-                            if (dockOptions) {
+                            // The tape of the value in hand (or the tele's focal tape) opens in the options row.
+                            val dockTeleTape = SliderBar.spec == null && !TeleZoomSheetState.alwaysOn &&
+                                TeleZoomSheetState.barShown && TeleZoomSheetState.shownStyle.aboveRow &&
+                                state.teleZoomAvailable() && !state.whiteBalancePanelOpen && !LookSheetState.open
+                            if (dockOptions && !cleanRecording && (SliderBar.spec != null || dockTeleTape)) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight).dockRow()
+                                        .pointerInput(Unit) {
+                                            androidx.compose.foundation.gestures.detectTapGestures { }
+                                        }
+                                ) {
+                                    if (dockTeleTape) TeleZoomSheet(state, dispatch, Modifier.fillMaxSize(), inPlace = true)
+                                    else SliderBarView(Modifier.fillMaxSize(), inPlace = true)
+                                }
+                            } else if (dockOptions) {
                                 Box(Modifier.graphicsLayer { alpha = cleanAlpha }) {
                                     CaptureTopBar(state, dispatch, onOpenSettings, videoLocked = videoLocked,
                                         vfControlsHidden = quick.anyVfControlHidden, background = Color.Transparent)

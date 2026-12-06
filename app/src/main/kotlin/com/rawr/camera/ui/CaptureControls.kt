@@ -128,7 +128,13 @@ internal fun CaptureControls(
         // below. No thumbnail, MERGED, or FILM in video mode.
         Column(
             modifier
-                .background(if (overlay) Color.Transparent else CaptureColors.Surface)
+                // Dock layout: over a 16:9 picture the lens line and the shutter row get the dock's translucent backing
+                // (gone with the controls in a clean recording).
+                .background(
+                    if (!overlay) CaptureColors.Surface
+                    else if (DockLayout.rowActive) Color.Black.copy(alpha = .55f * selectorsAlpha)
+                    else Color.Transparent
+                )
                 // U6: the panel beside the picture is narrow; its rows keep 4 dp from its sides.
                 .padding(horizontal = if (PanelPlace.sideways) 4.dp else 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -139,7 +145,8 @@ internal fun CaptureControls(
             val teleTape = tight && SliderBar.spec == null && !TeleZoomSheetState.alwaysOnNow && TeleZoomSheetState.barShown &&
                 TeleZoomSheetState.shownStyle.aboveRow && state.teleZoomAvailable() && !state.whiteBalancePanelOpen &&
                 !LookSheetState.open
-            val tape = ((tight && SliderBar.spec != null) || teleTape) && !panelOpen
+            // Dock layout: the tape opens in the options row instead (CaptureLayout), so the lenses stay on screen.
+            val tape = ((tight && SliderBar.spec != null) || teleTape) && !panelOpen && !DockLayout.rowActive
             Box(
                 Modifier.fillMaxWidth()
                     .onGloballyPositioned { if (tight) PanelPlace.lensRowPx = it.size.height }
@@ -516,6 +523,7 @@ internal fun ModeSelectorStrip(
             Box(
                 Modifier
                     .height(28.dp)
+                    .dockDotInside(isSelected && DockLayout.on)
                     .then(
                         if (isSelected && !DockLayout.on) {
                             Modifier.background(
@@ -552,7 +560,6 @@ internal fun ModeSelectorStrip(
             ) {
                 Text(
                     label,
-                    modifier = Modifier.dockDot(isSelected && DockLayout.on),
                     // On the accent fill: black on a light accent (MONO), white on a dark one.
                     color = if (DockLayout.on) {
                         if (isSelected) Color.White.copy(alpha = if (enabled) 1f else .6f)

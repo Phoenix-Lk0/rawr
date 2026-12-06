@@ -22,6 +22,12 @@ object DockLayout {
     private val state = mutableStateOf(false)
     val on: Boolean get() = state.value
 
+    // The options row is on screen (CaptureLayout): a value's tape opens in it, and the lens line stays.
+    private val rowState = mutableStateOf(false)
+    var rowActive: Boolean
+        get() = rowState.value
+        set(value) { rowState.value = value }
+
     fun load(context: Context) {
         state.value = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
     }
@@ -51,6 +57,11 @@ internal fun Modifier.dockRow(): Modifier = drawBehind {
 /** Selected text in the dock's lens line: a thin white rule under it. */
 internal fun Modifier.dockUnderline(selected: Boolean): Modifier = drawBehind {
     if (selected) drawLine(Color.White, Offset(0f, size.height + 1.dp.toPx()), Offset(size.width, size.height + 1.dp.toPx()), 1.5.dp.toPx())
+}
+
+/** A white dot at the foot of the box (the mode in use). */
+internal fun Modifier.dockDotInside(on: Boolean): Modifier = drawBehind {
+    if (on) drawCircle(Color.White, 1.8.dp.toPx(), Offset(size.width / 2f, size.height - 2.5.dp.toPx()))
 }
 
 /** A white dot just under a dock option that is on. */
