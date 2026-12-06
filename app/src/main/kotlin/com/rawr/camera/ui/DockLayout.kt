@@ -1,0 +1,53 @@
+package com.rawr.camera.ui
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/**
+ * Rawr 17U fork: the "dock" capture layout (Settings > Viewfinder & controls > New capture layout, in testing; mock-ups
+ * of Dec 6). Every control is the same cell: a small label over a value, hairlines between cells, no fills; what is
+ * selected or being set is white with a dot, the rest grey; the theme colour is left to recording and warnings.
+ * Phase 1: the look of the lens line and the value cells. Off: the layout as before.
+ */
+object DockLayout {
+    private const val PREFS = "rawr_dock_layout"
+    private const val KEY = "on"
+
+    private val state = mutableStateOf(false)
+    val on: Boolean get() = state.value
+
+    fun load(context: Context) {
+        state.value = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+    }
+
+    fun set(context: Context, value: Boolean) {
+        state.value = value
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, value).apply()
+    }
+
+    val Hair = Color.White.copy(alpha = .10f)
+    val Idle = Color(0xFFB9BCC2)
+    val Label = Color(0xFF7D8087)
+}
+
+/** A dock cell: a hairline on its left edge, a white dot at its foot while it is selected or being set. */
+internal fun Modifier.dockCell(selected: Boolean): Modifier = drawBehind {
+    drawLine(DockLayout.Hair, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
+    if (selected) drawCircle(Color.White, 1.8.dp.toPx(), Offset(size.width / 2f, size.height - 3.dp.toPx()))
+}
+
+/** The dock's row: hairlines above and below it. */
+internal fun Modifier.dockRow(): Modifier = drawBehind {
+    drawLine(DockLayout.Hair, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+    drawLine(DockLayout.Hair, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+}
+
+/** Selected text in the dock's lens line: a thin white rule under it. */
+internal fun Modifier.dockUnderline(selected: Boolean): Modifier = drawBehind {
+    if (selected) drawLine(Color.White, Offset(0f, size.height + 1.dp.toPx()), Offset(size.width, size.height + 1.dp.toPx()), 1.5.dp.toPx())
+}

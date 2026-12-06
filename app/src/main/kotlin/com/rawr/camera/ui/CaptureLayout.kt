@@ -222,11 +222,14 @@ internal fun PhysicalCaptureLayout(
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!swiping && (change.position - down.position).getDistance() > slop) {
-                                swiping = true
-                                revealTick++
+                            // Rawr 17U fork: two fingers are a pinch (Pinch while recording): left to the viewfinder.
+                            if (event.changes.count { it.pressed } < 2) {
+                                if (!swiping && (change.position - down.position).getDistance() > slop) {
+                                    swiping = true
+                                    revealTick++
+                                }
+                                if (swiping) event.changes.forEach { it.consume() }
                             }
-                            if (swiping) event.changes.forEach { it.consume() }
                             if (!change.pressed) break
                         }
                     }

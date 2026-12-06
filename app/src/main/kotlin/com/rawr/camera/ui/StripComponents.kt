@@ -405,7 +405,10 @@ internal fun CompactParamShell(
             .observeScrub(testTag)
             .then(if (tile) Modifier.onSizeChanged { tileWidthPx = it.width } else Modifier)
             .then(
-                if (tile) {
+                if (tile && DockLayout.on) {
+                    // Dock layout: no fill, a hairline between cells, a dot while it is being set.
+                    Modifier.dockCell(lit)
+                } else if (tile) {
                     Modifier.flatPanel(
                         if (lit) CaptureColors.Accent else CaptureFlat.Fill,
                         CapturePalette.shape(12.dp),
@@ -427,6 +430,7 @@ internal fun CompactParamShell(
                 Text(
                     tr(if (title == "SS") "SHUTTER" else title).uppercase(),
                     color = when {
+                        DockLayout.on -> if (lit) Color.White.copy(alpha = .8f) else DockLayout.Label
                         lit -> CaptureColors.OnAccentSoft
                         locked -> CaptureColors.Accent
                         else -> Color.White.copy(alpha = .5f)
@@ -443,6 +447,8 @@ internal fun CompactParamShell(
                 Text(
                     if (kept) valueText.replaceFirst(' ', '\n') else valueText,
                     color = when {
+                        // Dock layout: a value you set is white, one the camera sets is grey.
+                        DockLayout.on -> if (lit || locked) Color.White else DockLayout.Idle
                         lit -> CaptureColors.OnAccent
                         locked -> CaptureColors.AccentSoft
                         else -> CaptureFlat.text

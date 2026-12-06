@@ -77,7 +77,9 @@ internal fun LensButtonFace(
 ) {
     val shape = CapturePalette.shape()
     val filled = selected && !outlined
-    val boxed = CapturePalette.valueBackgrounds || filled || selected
+    // Dock layout: the lenses are a line of text, the one in use white with a rule under it.
+    val dock = DockLayout.on
+    val boxed = !dock && (CapturePalette.valueBackgrounds || filled || selected)
     val (top, bottom) = splitLensName(displayName)
     val dim = if (enabled) 1f else .5f
     // Scales the capsule itself, so the tap target grows with the label rather than just around it.
@@ -108,7 +110,9 @@ internal fun LensButtonFace(
         ) {
             Text(
                 top,
+                modifier = if (dock) Modifier.dockUnderline(selected) else Modifier,
                 color = when {
+                    dock -> if (selected) Color.White else Color(0xFF9A9DA3)
                     filled -> CaptureColors.OnAccent
                     selected -> CaptureColors.Accent
                     else -> Color.White.copy(alpha = .9f)
@@ -122,6 +126,7 @@ internal fun LensButtonFace(
                 Text(
                     bottom,
                     color = when {
+                        dock -> if (selected) Color(0xFFC9CCD1) else Color(0xFF6F7278)
                         filled -> CaptureColors.OnAccentSoft
                         // Rawr 17U fork: the theme's soft accent (was a fixed red, also in the Mono theme).
                         selected -> CaptureColors.AccentSoft
@@ -153,7 +158,7 @@ internal fun LensButtonFace(
                         }
                     )
                     .size(4.dp)
-                    .background(if (filled) CaptureColors.OnAccent else Color(0xFF8C8C8C), CircleShape)
+                    .background(if (filled && !dock) CaptureColors.OnAccent else Color(0xFF8C8C8C), CircleShape)
             )
         }
     }

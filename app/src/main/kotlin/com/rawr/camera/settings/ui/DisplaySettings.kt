@@ -130,6 +130,23 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 testTag = SettingsTestTags.row("DisplayControls", "pinch_zoom")
             ) { com.rawr.camera.settings.model.DigitalZoomSettings.setEnabled(it) }
             SettingDivider()
+            // Rawr 17U fork: the dock capture layout, in testing (ui/DockLayout.kt).
+            SettingsSwitchRow(
+                title = "New capture layout (testing)",
+                checked = com.rawr.camera.ui.DockLayout.on,
+                supportingText = "Phase 1: the lenses as a line of text and the values as cells with hairlines; what is set or in use is white, the rest grey",
+                testTag = SettingsTestTags.row("DisplayControls", "dock_layout")
+            ) { com.rawr.camera.ui.DockLayout.set(controlsContext, it) }
+            SettingDivider()
+            val pinchRecording by com.rawr.camera.settings.model.DigitalZoomSettings.whileRecording.collectAsState()
+            SettingsSwitchRow(
+                title = "Pinch while recording",
+                checked = pinchRecording,
+                enabled = pinchZoom,
+                supportingText = "HEVC / APV recordings follow the pinch zoom. No gyro stabilisation with this on, and at 4K60 a few frames can drop when the zoom leaves 1x",
+                testTag = SettingsTestTags.row("DisplayControls", "pinch_zoom_recording")
+            ) { com.rawr.camera.settings.model.DigitalZoomSettings.setWhileRecording(it) }
+            SettingDivider()
             // Rawr 17U fork: the tele optical zoom control's look (bar above the exposure row, or a vertical
             // wheel / dial / rocker on the viewfinder's edge, ported from the Telezoom module).
             val teleStyle = com.rawr.camera.model.TeleZoomStyle.fromId(state.values.teleZoomStyle)

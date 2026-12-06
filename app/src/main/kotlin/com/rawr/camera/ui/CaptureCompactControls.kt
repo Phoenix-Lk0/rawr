@@ -278,9 +278,10 @@ internal fun CompactParamRow(
         modifier
             .fillMaxWidth()
             .height(if (oneLine) 36.dp else CaptureDimens.CompactParamTwoLineHeight)
-            .padding(horizontal = CaptureDimens.CompactParamRowEdgeInset)
+            // Dock layout: the cells touch, edge to edge, with hairlines between them and above and below the row.
+            .then(if (DockLayout.on && oneLine) Modifier.dockRow() else Modifier.padding(horizontal = CaptureDimens.CompactParamRowEdgeInset))
             .testTag(CaptureTestTags.COMPACT_PARAM_ROW),
-        horizontalArrangement = Arrangement.spacedBy(CaptureDimens.ControlGap)
+        horizontalArrangement = Arrangement.spacedBy(if (DockLayout.on && oneLine) 0.dp else CaptureDimens.ControlGap)
     ) {
         // Rawr 17U fork: the S/I priority switch's tab sits on the fixed cell (Settings > Photo > Capture > S/I Toggle).
         Box(Modifier.weight(weights[0]).fillMaxHeight()) {

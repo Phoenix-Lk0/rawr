@@ -136,7 +136,9 @@ internal fun CaptureViewfinder(
             com.rawr.camera.video.VideoCodecSettings.codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw
         val zoomApplies = pinchOn && !rawVideo
         val recordingNow = state.captureMode == CaptureMode.Video && quick.locked
-        val pinchActive = zoomApplies && !recordingNow
+        // Rawr 17U fork: with "Pinch while recording" the recording follows the zoom, so the pinch stays.
+        val pinchRecording by com.rawr.camera.settings.model.DigitalZoomSettings.whileRecording.collectAsState()
+        val pinchActive = zoomApplies && (!recordingNow || pinchRecording)
         val digitalZoom = if (zoomApplies) zooms[state.selectedLensId] ?: 1f else 1f
         val latestZoom by rememberUpdatedState(digitalZoom)
         val latestLens by rememberUpdatedState(state.selectedLensId)

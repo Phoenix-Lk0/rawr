@@ -21,6 +21,11 @@ object DigitalZoomSettings {
     private val enabledFlow = MutableStateFlow(true)
     val enabled: StateFlow<Boolean> = enabledFlow.asStateFlow()
 
+    // Pinch while a HEVC / APV video records (Paulo, Dec 6): the recording is then built to follow the zoom, as with the
+    // grip's "Zoom while recording" (no gyro stabilisation; the 4K60 fast path only at 1x). Off by default.
+    private val whileRecordingFlow = MutableStateFlow(false)
+    val whileRecording: StateFlow<Boolean> = whileRecordingFlow.asStateFlow()
+
     private val zoomsFlow = MutableStateFlow<Map<String, Float>>(emptyMap())
     /** Zoom per lens id; a lens that is not in the map is at 1x. */
     val zooms: StateFlow<Map<String, Float>> = zoomsFlow.asStateFlow()
@@ -30,6 +35,12 @@ object DigitalZoomSettings {
         val p = context.applicationContext.getSharedPreferences("rawr_digital_zoom", Context.MODE_PRIVATE)
         prefs = p
         enabledFlow.value = p.getBoolean("pinch", true)
+        whileRecordingFlow.value = p.getBoolean("pinch_recording", false)
+    }
+
+    fun setWhileRecording(on: Boolean) {
+        whileRecordingFlow.value = on
+        prefs?.edit()?.putBoolean("pinch_recording", on)?.apply()
     }
 
     fun setEnabled(on: Boolean) {

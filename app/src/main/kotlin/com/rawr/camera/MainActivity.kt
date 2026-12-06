@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
         com.rawr.camera.video.VideoCodecSettings.load(this)  // Rawr 17U fork: HEVC or APV
         com.rawr.camera.lofic.LoficLensSwitch.load(this)  // Rawr 17U fork: the "1x LOFIC" lens is opt-in
         com.rawr.camera.lofic.LoficDngFormat.load(this)
+        com.rawr.camera.ui.DockLayout.load(this)
         // Rawr 17U fork: the "1x LOFIC" lens says when the X17U LOFIC RAW module is not active.
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
@@ -751,7 +752,8 @@ class MainActivity : ComponentActivity() {
         val recording = captureViewModel.recording.state.value.recording
         // While recording only a recording built to follow the zoom (Zoom while recording) takes it.
         return com.rawr.camera.settings.model.DigitalZoomSettings.enabled.value && !rawVideo &&
-            (!recording || com.rawr.camera.integration.GripSettings.liveVideoZoom)
+            (!recording || com.rawr.camera.integration.GripSettings.liveVideoZoom ||
+                com.rawr.camera.settings.model.DigitalZoomSettings.whileRecording.value)
     }
 
     private fun gripStockZoom(factor: Double) {

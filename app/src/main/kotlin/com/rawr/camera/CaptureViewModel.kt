@@ -381,8 +381,10 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             // Rawr 17U fork: the grip's stock-camera zoom while recording - recordings built to follow the zoom.
             kotlinx.coroutines.flow.combine(
                 androidx.compose.runtime.snapshotFlow { com.rawr.camera.integration.GripSettings.liveVideoZoom },
-                com.rawr.camera.settings.model.DigitalZoomSettings.enabled
-            ) { grip, pinch -> grip && pinch }.distinctUntilChanged().collect { previewCoordinator.setVideoLiveZoom(it) }
+                com.rawr.camera.settings.model.DigitalZoomSettings.enabled,
+                com.rawr.camera.settings.model.DigitalZoomSettings.whileRecording
+            ) { grip, pinch, pinchRecording -> (grip || pinchRecording) && pinch }
+                .distinctUntilChanged().collect { previewCoordinator.setVideoLiveZoom(it) }
         }
         viewModelScope.launch {
             // Rawr 17U fork: the tele's optical zoom (75 to 100 mm) to the camera. The native side keeps it across lens
