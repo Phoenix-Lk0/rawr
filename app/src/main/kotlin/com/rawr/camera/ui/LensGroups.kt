@@ -87,7 +87,7 @@ internal fun LensButtonFace(
     Box(
         modifier
             // One width for every lens (labels fit in 60 dp), so Rounded/Pill buttons are all the same capsule.
-            .widthIn(min = if (DockLayout.on && PanelPlace.sideways) 45.dp else (60.dp * scale))
+            .widthIn(min = if (DockLayout.on && PanelPlace.sideways) 42.dp else (60.dp * scale))
             .height(44.dp * scale)
             .then(if (dock) Modifier.dockThumb(selected) else Modifier)
             .then(
@@ -107,7 +107,7 @@ internal fun LensButtonFace(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = if (DockLayout.on && PanelPlace.sideways) 2.dp else 8.dp).uprightInLandscape(state.orientation)
+            modifier = Modifier.padding(horizontal = if (DockLayout.on && PanelPlace.sideways) 1.dp else 8.dp).uprightInLandscape(state.orientation)
         ) {
             Text(
                 top,
@@ -119,7 +119,7 @@ internal fun LensButtonFace(
                     else -> Color.White.copy(alpha = .9f)
                 }.copy(alpha = dim),
                 fontWeight = FontWeight.SemiBold,
-                fontSize = if (DockLayout.on && PanelPlace.sideways) 12.sp else 14.sp,
+                fontSize = if (DockLayout.on && PanelPlace.sideways) 11.5.sp else 14.sp,
                 lineHeight = 16.sp,
                 maxLines = 1,
                 softWrap = false
@@ -252,7 +252,7 @@ internal fun LensGroupSelector(
     Row(
         // Scrolls sideways only when the groups don't fit (rare once variants are grouped).
         modifier.then(if (DockLayout.on) Modifier.dockTrack() else Modifier).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(if (DockLayout.on && PanelPlace.sideways) 3.dp else 6.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (DockLayout.on && PanelPlace.sideways) 2.dp else 6.dp)
     ) {
         groups.forEach { (key, members) ->
             val isActive = key == selectedGroup
