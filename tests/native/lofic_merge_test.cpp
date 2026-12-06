@@ -371,11 +371,13 @@ int testHighlightOnlyAlignment() {
     const float gain = 15.94f;
     const float k = 3327.0f;
     // Non-periodic bright highlight window-frame cross (both levels 100% clipped in Long, 24 vs 120 in Short!).
+    // The third bar is diagonal (Anton Tretiakov, Dec 6): three axis-aligned edges all missed globalShift's every-3rd-cell
+    // sampling phase, so 6,-4 and 8,-4 tied at zero error and the result depended on the standard library's normal_distribution.
     std::vector<float> truth(size_t(W) * H);
     for (uint32_t y = 0; y < H; ++y)
         for (uint32_t x = 0; x < W; ++x) {
             const bool frameBar = (x >= 108u && x < 140u) || (y >= 96u && y < 124u) ||
-                                  (x >= 170u && x < 206u && y >= 150u && y < 200u);
+                                  (x + y >= 256u && x + y < 288u);
             truth[size_t(y) * W + x] = frameBar ? 80000.0f : 400000.0f;
         }
     std::mt19937 rng(777u);
