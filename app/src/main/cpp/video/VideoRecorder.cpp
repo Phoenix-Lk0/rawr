@@ -1,4 +1,5 @@
 #include "video/VideoRecorder.h"
+#include "video/VideoPathState.h"
 
 #include <android/log.h>
 #include <android/native_window_jni.h>
@@ -296,6 +297,7 @@ void VideoRecorder::record(VkCommandBuffer command, uint32_t frameSlot, uint32_t
         fastReason = "geometry";
     else if (resources_.demosaic_->liveZoom() && !resources_.demosaic_->liveAtBase())
         fastReason = "zoom";  // Rawr 17U fork: zoomed in a recording that follows the zoom; back at 1x it returns.
+    videoPathState().store(fastReason ? fastReason : "fast", std::memory_order_relaxed);
     if (!resources_.fastLogged_) {
         resources_.fastLogged_ = true;
         __android_log_print(ANDROID_LOG_INFO, "RawrNativeVideo", "VIDEO_FAST_PATH active=%d reason=%s live=%d",

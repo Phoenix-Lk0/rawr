@@ -289,6 +289,24 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 }
         }
         viewModelScope.launch {
+            // Rawr 17U fork: the DV codec means Dolby Vision, which the encoder makes only on an HLG picture. Picking
+            // DV (codec button or Settings) turns LOG on with an HLG profile (the HLG one in use, else HLG ODRT);
+            // turning LOG off or picking a non-HLG profile while on DV goes back to HEVC, so the codec shown is
+            // always what is recorded.
+            var lastCodec: com.rawr.camera.video.VideoCodecSettings.Codec? = null
+            kotlinx.coroutines.flow.combine(settingsEditor.values,
+                androidx.compose.runtime.snapshotFlow { com.rawr.camera.video.VideoCodecSettings.codec }) { s, c -> s to c }
+                .collect { (settings, codec) ->
+                    val dv = com.rawr.camera.video.VideoCodecSettings.Codec.DolbyVision
+                    if (codec == dv && !settings.dolbyVisionReady() && !videoSelectionLocked()) {
+                        if (lastCodec != dv) useDolbyVisionProfile()
+                        else com.rawr.camera.video.VideoCodecSettings.setCodec(getApplication(),
+                            com.rawr.camera.video.VideoCodecSettings.Codec.Hevc)
+                    }
+                    lastCodec = codec
+                }
+        }
+        viewModelScope.launch {
             settingsEditor.values.map { it.capturePreferences(DeviceLensDefaults.lenses) }.distinctUntilChanged().collect { preferences ->
                 controller.dispatch(preferences)
                 settingsSync.updatePreviewCrop(controller.state.value.captureMode, controller.state.value.videoResolution)
@@ -395,6 +413,25 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun videoSelectionLocked(): Boolean = recording.state.value.let { it.busy || it.recording }
+
+    private fun SettingsValues.dolbyVisionReady(): Boolean = videoLogEnabled &&
+        (videoLogProfile == com.rawr.camera.settings.model.VideoLogProfile.Hlg ||
+            videoLogProfile == com.rawr.camera.settings.model.VideoLogProfile.HlgOpenDrt)
+
+    /** Rawr 17U fork: LOG on with an HLG profile, for the DV codec (the HLG profile in use, else HLG ODRT). */
+    private fun useDolbyVisionProfile() {
+        val next = settingsEditor.update {
+            it.copy(videoLogEnabled = true,
+                videoLogProfile = when (it.videoLogProfile) {
+                    com.rawr.camera.settings.model.VideoLogProfile.Hlg,
+                    com.rawr.camera.settings.model.VideoLogProfile.HlgOpenDrt -> it.videoLogProfile
+                    else -> com.rawr.camera.settings.model.VideoLogProfile.HlgOpenDrt
+                })
+        }
+        mutableRenderProfiles.value = next.toRenderProfileQuickState()
+        previewCoordinator.setColorRenderProfile(next.effectiveRenderProfileId(), next.regularLutProfileId())
+        controller.dispatch(SyncToneControls.fromImageTone(next.activeImageTone()))
+    }
 
     fun selectRenderProfileFromCapture(selection: com.rawr.camera.model.RenderProfileSelection) {
         if (latestSettings.isVideo && videoSelectionLocked()) return
