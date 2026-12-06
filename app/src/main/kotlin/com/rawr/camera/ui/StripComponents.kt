@@ -397,7 +397,8 @@ internal fun CompactParamShell(
     // Six tiles (TELE in the row) leave no room for "7300K +26" at the full size: a narrow tile sets long values smaller.
     var tileWidthPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val narrowTile = with(LocalDensity.current) { tileWidthPx > 0 && tileWidthPx.toDp() < 68.dp }
-    val lit = scrubbing || (tile && SliderBar.inControls && SliderBar.spec?.tag == testTag)
+    // Dock layout: the tape opens over the picture's foot (not in the controls); its value is the one lit.
+    val lit = scrubbing || (tile && (SliderBar.inControls || DockLayout.rowActive) && SliderBar.spec?.tag == testTag)
     Box(
         modifier
             .testTag(testTag)
@@ -428,7 +429,8 @@ internal fun CompactParamShell(
                 modifier = Modifier.padding(horizontal = 3.dp).uprightWhenKept()
             ) {
                 Text(
-                    tr(if (title == "SS") "SHUTTER" else title).uppercase(),
+                    // Turned in a kept bottom layout "SHUTTER" is wider than the tile is tall.
+                    tr(if (title == "SS" && !PanelPlace.keptLandscape) "SHUTTER" else title).uppercase(),
                     color = when {
                         DockLayout.on -> if (lit) Color.White.copy(alpha = .8f) else DockLayout.Label
                         lit -> CaptureColors.OnAccentSoft
@@ -455,7 +457,7 @@ internal fun CompactParamShell(
                     },
                     fontFamily = CaptureMono,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = if (!kept && narrowTile && valueText.length > 7) 9.5.sp else 12.sp,
+                    fontSize = if (!kept && narrowTile && valueText.length > 7) 9.5.sp else if (PanelPlace.keptLandscape && DockLayout.on) 10.5.sp else 12.sp,
                     lineHeight = 14.sp,
                     letterSpacing = if (!kept && narrowTile && valueText.length > 7) (-.2).sp else 0.sp,
                     textAlign = if (kept) androidx.compose.ui.text.style.TextAlign.Center else null,

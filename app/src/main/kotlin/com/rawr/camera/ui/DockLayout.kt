@@ -54,6 +54,13 @@ object DockLayout {
         get() = fnState.value
         set(value) { fnState.value = value }
 
+    // STAB cell: the gyro stabilisation mode it last set (-1: not touched, the saved one stands), so the capture
+    // screen follows it at once (CaptureLayout's StabilizerEffect otherwise reads the saved mode on resume only).
+    private val stabState = mutableStateOf(-1)
+    var stabMode: Int
+        get() = stabState.value
+        set(value) { stabState.value = value }
+
     // EDIT (in the Fn row): a tap on a cell moves it between the row above the picture and the Fn row.
     private val editState = mutableStateOf(false)
     var editing: Boolean

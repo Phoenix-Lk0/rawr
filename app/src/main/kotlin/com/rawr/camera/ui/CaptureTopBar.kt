@@ -186,6 +186,29 @@ internal fun CaptureTopBar(
                     frontMain = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }?.isFrontLens() == true
                 )
             }
+            // Gyro stabilisation (Settings > Video > Stabilisation): Off, Standard, Strong; not while recording.
+            if (dockSplit && part("stab")) TopBarSlot(editOf("stab")) {
+                var saved by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(com.rawr.camera.video.StabilizerSensor.mode(dockContext)) }
+                androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+                    saved = com.rawr.camera.video.StabilizerSensor.mode(dockContext)
+                    DockLayout.stabMode = -1
+                    onPauseOrDispose { }
+                }
+                val stab = if (DockLayout.stabMode >= 0) DockLayout.stabMode else saved
+                DockToggleCell(
+                    "STAB", listOf("OFF", "STD", "STRONG")[stab], stab > 0, o,
+                    onLongClick = {
+                        dockContext.startActivity(com.rawr.camera.settings.SettingsActivity.openIntent(
+                            dockContext, com.rawr.camera.settings.model.SettingsSection.VideoEncoder))
+                    }
+                ) {
+                    if (!videoLocked) {
+                        val next = (stab + 1) % 3
+                        com.rawr.camera.video.StabilizerSensor.setMode(dockContext, next)
+                        DockLayout.stabMode = next
+                    }
+                }
+            }
         } else {
             if (part("file")) TopBarSlot(editOf("file")) {
                 // A DNG-only (200 MP) lens pins the button to DNG; the saved choice returns on other lenses.
@@ -831,6 +854,7 @@ private fun DockFace(
     enabled: Boolean,
     orientation: com.rawr.camera.model.Orientation
 ) {
+    val turned = orientation == com.rawr.camera.model.Orientation.Landscape
     Column(
         Modifier.uprightInLandscape(orientation).dockDot(active),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -847,17 +871,20 @@ private fun DockFace(
             softWrap = false
         )
         Text(
-            value,
+            // Turned (landscape) the text runs along the cell's height: two words go on two lines, long ones get smaller.
+            if (turned) value.replace(' ', '\n') else value,
             color = when {
                 !enabled -> androidx.compose.ui.graphics.Color(0xFF5A5C61)
                 active -> DockLayout.AccentText
                 else -> DockLayout.Idle
             },
             fontFamily = CaptureMono,
-            fontSize = if (value.length > 8) 9.sp else if (value.length > 6) 10.sp else 11.5.sp,
-            lineHeight = 14.sp,
+            fontSize = if (turned) (if (value.split(' ').maxOf { it.length } > 5) 8.5.sp else 10.5.sp)
+                else if (value.length > 8) 9.sp else if (value.length > 5) 10.sp else 11.5.sp,
+            lineHeight = if (turned) 11.sp else 14.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = if (turned) 2 else 1,
             softWrap = false
         )
     }

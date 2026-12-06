@@ -540,6 +540,9 @@ private fun StabilizerEffect(isVideo: Boolean) {
         levelHorizon = com.rawr.camera.video.StabilizerSensor.levelHorizon(context)
         onPauseOrDispose { }
     }
+    // Dock layout: the STAB cell changes the mode on the capture screen.
+    val cellMode = DockLayout.stabMode
+    androidx.compose.runtime.LaunchedEffect(cellMode) { if (cellMode >= 0) mode = cellMode }
     val sensor = androidx.compose.runtime.remember { com.rawr.camera.video.StabilizerSensor(context) }
     androidx.compose.runtime.DisposableEffect(isVideo, mode, levelHorizon) {
         sensor.configure(isVideo && mode > 0, com.rawr.camera.video.StabilizerSensor.smoothingSeconds(mode), levelHorizon)
