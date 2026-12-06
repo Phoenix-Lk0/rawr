@@ -239,7 +239,8 @@ internal fun SettingsRow(
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Rawr 17U fork: the icons in the accent (the new layout's tone when it is on); the text stays neutral.
+                tint = com.rawr.camera.ui.CaptureColors.Accent,
                 modifier = Modifier.padding(end = SettingsRowHorizontalPadding)
             )
         }
