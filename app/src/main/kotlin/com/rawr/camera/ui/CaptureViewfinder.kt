@@ -496,7 +496,10 @@ internal fun CaptureViewfinder(
             ) {
                 // Portrait: full width; the compact scopes move down below it (scopeTopInset).
                 val frameWidth = slotFrame?.width ?: with(density) { viewfinderSize.width.toDp() }
-                val sheetWidth = if (state.orientation == Orientation.Landscape) 320.dp
+                // Dock, panel beside the picture: the picture's whole width as held (it was 320 dp, half of it).
+                val sheetWidth = if (state.orientation == Orientation.Landscape && DockLayout.side)
+                    ((slotFrame?.height ?: with(density) { viewfinderSize.height.toDp() }) - 12.dp).coerceAtLeast(320.dp)
+                else if (state.orientation == Orientation.Landscape) 320.dp
                 else (frameWidth - 12.dp).coerceAtLeast(200.dp)
                 ViewfinderQuickPanel(
                     quick = quick,

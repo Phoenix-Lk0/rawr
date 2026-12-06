@@ -87,7 +87,7 @@ internal fun LensButtonFace(
     Box(
         modifier
             // One width for every lens (labels fit in 60 dp), so Rounded/Pill buttons are all the same capsule.
-            .widthIn(min = (60.dp * scale))
+            .widthIn(min = if (DockLayout.on && PanelPlace.sideways) 44.dp else (60.dp * scale))
             .height(44.dp * scale)
             .then(if (dock) Modifier.dockThumb(selected) else Modifier)
             .then(
@@ -107,7 +107,7 @@ internal fun LensButtonFace(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 8.dp).uprightInLandscape(state.orientation)
+            modifier = Modifier.padding(horizontal = if (DockLayout.on && PanelPlace.sideways) 2.dp else 8.dp).uprightInLandscape(state.orientation)
         ) {
             Text(
                 top,
@@ -119,9 +119,10 @@ internal fun LensButtonFace(
                     else -> Color.White.copy(alpha = .9f)
                 }.copy(alpha = dim),
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
+                fontSize = if (DockLayout.on && PanelPlace.sideways) 12.5.sp else 14.sp,
                 lineHeight = 16.sp,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
             if (bottom.isNotEmpty()) {
                 Text(
@@ -246,7 +247,7 @@ internal fun LensGroupSelector(
     Row(
         // Scrolls sideways only when the groups don't fit (rare once variants are grouped).
         modifier.then(if (DockLayout.on) Modifier.dockTrack() else Modifier).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (DockLayout.on && PanelPlace.sideways) 1.dp else 6.dp)
     ) {
         groups.forEach { (key, members) ->
             val isActive = key == selectedGroup
@@ -442,7 +443,8 @@ internal fun LensCapability.isFrontLens(): Boolean =
 /** Rawr 17U fork, U6: held sideways the lens row splits by side when the phone has lenses on both. */
 internal fun lensSideSplit(state: CaptureUiState): Boolean {
     val all = com.rawr.camera.model.TeleOpticalZoom.visibleLenses(state.capabilities.lenses)
-    return PanelPlace.sideways && all.any { it.isFrontLens() } && all.any { !it.isFrontLens() }
+    // Dock layout: the lens row is the same as upright (Front and MULTI in it), narrower keys instead of a switch.
+    return PanelPlace.sideways && !DockLayout.on && all.any { it.isFrontLens() } && all.any { !it.isFrontLens() }
 }
 
 internal fun lensesOnRow(state: CaptureUiState): List<LensCapability> {
