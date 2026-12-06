@@ -21,9 +21,11 @@ internal object CaptureColors {
         get() = CapturePalette.color(ThemeColor.Background).let { if (CaptureFlat.on && it == Color.Black) CaptureFlat.Ground else it }
     val Surface: Color get() = if (CaptureFlat.on) CaptureFlat.Ground else Color(0xFF080808)
     val Panel: Color get() = CapturePalette.color(ThemeColor.Panel)
-    val Accent: Color get() = CapturePalette.color(ThemeColor.Accent)
+    // Rawr 17U fork, dock layout: its tone (DockLayout) is the accent of everything on the capture screen - the
+    // sheets, the chips, the tapes - so nothing keeps the theme's colour beside it. Recording stays Danger.
+    val Accent: Color get() = if (DockLayout.on) DockLayout.AccentText else CapturePalette.color(ThemeColor.Accent)
     // Values changed from default / selected: a lighter Leica red that stays readable as small text on black.
-    val AccentSoft: Color get() = CapturePalette.color(ThemeColor.AccentSoft)
+    val AccentSoft: Color get() = if (DockLayout.on) DockLayout.AccentText else CapturePalette.color(ThemeColor.AccentSoft)
     val Chip: Color get() = CapturePalette.color(ThemeColor.Chip)
     val Outline = Color(0xFF2A2A2A)
     val TextSecondary: Color get() = CapturePalette.color(ThemeColor.TextSecondary)

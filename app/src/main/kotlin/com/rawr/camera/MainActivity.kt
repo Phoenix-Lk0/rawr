@@ -488,7 +488,9 @@ class MainActivity : ComponentActivity() {
     private fun openGalleryImage(uri: Uri) {
         val intent =
             Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "image/jpeg")
+                // Rawr 17U fork: the newest capture can be a video (GalleryMediaStore.findLatestRawrMedia).
+                val type = runCatching { contentResolver.getType(uri) }.getOrNull()
+                setDataAndType(uri, if (type?.startsWith("video/") == true) type else "image/jpeg")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         try {

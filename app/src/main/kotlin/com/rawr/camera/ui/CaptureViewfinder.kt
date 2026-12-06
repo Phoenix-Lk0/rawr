@@ -257,7 +257,7 @@ internal fun CaptureViewfinder(
         )
 
         val scopeTopInset =
-            if (quickPanelOpen && !popupOpen && state.orientation != Orientation.Landscape && sheetHeightPx > 0)
+            if (quickPanelOpen && !popupOpen && state.orientation != Orientation.Landscape && sheetHeightPx > 0 && !DockLayout.rowActive)
                 with(density) { sheetHeightPx.toDp() } + 6.dp
             else 0.dp
         // Landscape: the compact scope slides up its edge to stay above the bottom controls and an open sheet.
@@ -271,12 +271,16 @@ internal fun CaptureViewfinder(
             // scope) moves up by their height.
             else if (PanelPlace.below) (viewfinderSize.height.toDp() - frameHeight).coerceAtLeast(0.dp) + 10.dp +
                 (if (DockLayout.rowActive && DockLayout.fnOpen) CaptureDimens.TopBarHeight else 0.dp) +
-                (if (DockLayout.rowActive && SliderBar.spec != null) 48.dp else 0.dp)
+                (if (DockLayout.rowActive && SliderBar.spec != null) 48.dp else 0.dp) +
+                (if (DockLayout.rowActive && DockTray.spec != null) DockTray.Height else 0.dp)
             else (viewfinderSize.height.toDp() - frameHeight).coerceAtLeast(0.dp) + bottomStackPx.toDp() + 6.dp
         }
         ScopeLayer(state, dispatch, preview, scopeTopInset, scopeBottomInset)
         // Rawr 17U fork: NIGHT's plan, TIME and run (from apos-fandango's rawr-xiaomi14u).
-        NightPanel(state, dispatch, Modifier.align(Alignment.BottomCenter).padding(bottom = scopeBottomInset))
+        // Dock layout: the VIEW sheet opens over the picture's foot too (above the Fn row); NIGHT's row sits above it.
+        val dockSheetLift = if (DockLayout.rowActive && quickPanelOpen && !popupOpen && state.orientation != Orientation.Landscape)
+            with(density) { sheetHeightPx.toDp() } + 6.dp else 0.dp
+        NightPanel(state, dispatch, Modifier.align(Alignment.BottomCenter).padding(bottom = scopeBottomInset + dockSheetLift))
         if (state.whiteBalancePickArmed) {
             androidx.compose.material3.Text(
                 text = "Tap something truly white or grey (not a cream wall)",
@@ -459,13 +463,20 @@ internal fun CaptureViewfinder(
             }
         }
         Box(controlFrameModifier.zIndex(3f)) {
+            // Dock layout, portrait: the sheet opens over the picture's foot, by the Fn row its cell is in.
+            val dockFoot = DockLayout.rowActive && state.orientation != Orientation.Landscape
             androidx.compose.animation.AnimatedVisibility(
                 visible = quickPanelOpen && !popupOpen,
-                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it / 3 },
-                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it / 3 },
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { if (dockFoot) it / 3 else -it / 3 },
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { if (dockFoot) it / 3 else -it / 3 },
                 // Landscape: turned a quarter, along the right edge (the top as the phone is held), from the top.
                 modifier = if (state.orientation == Orientation.Landscape)
                     Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 6.dp)
+                else if (dockFoot) Modifier.align(Alignment.BottomStart).padding(start = 6.dp, end = 6.dp,
+                    // scopeBottomInset counts from the viewfinder's end; this box is the picture's frame.
+                    bottom = (scopeBottomInset - with(density) {
+                        (viewfinderSize.height.toDp() - (slotFrame?.height ?: viewfinderSize.height.toDp())).coerceAtLeast(0.dp)
+                    }).coerceAtLeast(6.dp))
                 else Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 6.dp, end = 6.dp)
             ) {
                 // Portrait: full width; the compact scopes move down below it (scopeTopInset).

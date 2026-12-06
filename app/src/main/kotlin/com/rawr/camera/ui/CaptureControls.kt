@@ -234,13 +234,14 @@ internal fun CaptureControls(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (!isVideo) {
+                        // Dock layout: the gallery in VIDEO too (the newest capture, photo or video).
+                        if (!isVideo || DockLayout.rowActive) {
                             Thumbnail(
                                 state = state,
                                 imageUri = latestImageUri,
                                 onClick = onOpenLatestImage,
                                 onLongClick = onOpenRenderer,
-                                modifier = Modifier,
+                                modifier = Modifier.graphicsLayer { alpha = if (isVideo) selectorsAlpha else 1f },
                                 size = 52.dp
                             )
                         }

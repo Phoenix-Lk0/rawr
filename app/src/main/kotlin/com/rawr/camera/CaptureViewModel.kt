@@ -286,6 +286,9 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 val on = latestSettings.shutterSound
                 if (last == com.rawr.camera.video.RecordingPhase.Recording && phase != com.rawr.camera.video.RecordingPhase.Recording)
                     com.rawr.camera.integration.CameraSounds.videoStop(on)
+                // Rawr 17U fork: the gallery button shows the recording once it is saved.
+                if (phase == com.rawr.camera.video.RecordingPhase.Idle && last != com.rawr.camera.video.RecordingPhase.Idle)
+                    refreshLatestGalleryImage()
                 last = phase
             }
         }
@@ -431,7 +434,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     fun refreshLatestGalleryImage() {
         val generation = galleryRefreshGeneration.incrementAndGet()
         viewModelScope.launch {
-            val latest = withContext(Dispatchers.IO) { galleryMediaStore.findLatestRawrImage() }
+            val latest = withContext(Dispatchers.IO) { galleryMediaStore.findLatestRawrMedia() }
             if (galleryRefreshGeneration.get() == generation) mutableLatestGalleryImage.value = latest
         }
     }

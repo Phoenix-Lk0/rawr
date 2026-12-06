@@ -444,6 +444,9 @@ internal fun PhysicalCaptureLayout(
                                     else Modifier
                                 )
                             ) {
+                            // Dock layout: the tray of an option with a list (FORMAT, CODEC), over the picture's foot.
+                            if (dockTop && !cleanRecording && !panelOpen) DockTrayView()
+                            androidx.compose.runtime.LaunchedEffect(state.captureMode, dockTop, panelOpen, cleanRecording) { DockTray.close() }
                             if (dockTop && DockLayout.fnOpen && !cleanRecording && !panelOpen) {
                                 CaptureTopBar(state, dispatch, onOpenSettings, videoLocked = videoLocked,
                                     vfControlsHidden = quick.anyVfControlHidden,

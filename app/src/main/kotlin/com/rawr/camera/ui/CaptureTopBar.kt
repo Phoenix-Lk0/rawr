@@ -447,7 +447,13 @@ private fun AspectTopBarChoice(
             labelTurnsLayout = true,
             onClick = {
                 haptics.selection()
-                open = true
+                // Dock layout: the choices as a row of keys over the picture's foot (DockTray), not a drop-down.
+                if (DockLayout.rowActive) DockTray.toggle(DockTray.Spec("format_$testPrefix", "FORMAT", options.map { option ->
+                    val rest = option.label.removePrefix(option.shortLabel).trim().removeSurrounding("(", ")")
+                    DockTray.Item(option.shortLabel, if (rest.length in 1..7) rest.uppercase() else "",
+                        option.id == aspect.id, "${testPrefix}_${option.id}") { onSelect(option.id) }
+                }))
+                else open = true
             }
         )
         if (state.orientation == com.rawr.camera.model.Orientation.Landscape) {
@@ -728,7 +734,12 @@ private fun VideoFormatChoice(
                     }
                 ) {
                     haptics.selection()
-                    open = true
+                    // Dock layout: a row of keys over the picture's foot (DockTray), not a drop-down.
+                    if (DockLayout.rowActive) DockTray.toggle(DockTray.Spec("codec", "CODEC",
+                        com.rawr.camera.video.VideoCodecSettings.availableFormats().map { option ->
+                            DockTray.Item(option.label, "", option == format, "topbar_video_format_${option.name}") { pick(option) }
+                        }))
+                    else open = true
                 } else Modifier
             )
             .semantics { contentDescription = "Video format ${format.label}. Tap to choose, long press for settings." },

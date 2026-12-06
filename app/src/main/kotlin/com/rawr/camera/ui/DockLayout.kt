@@ -196,6 +196,12 @@ internal fun Modifier.dockDot(on: Boolean): Modifier = drawBehind {
     else drawCircle(DockLayout.Accent, 1.8.dp.toPx(), Offset(size.width / 2f, size.height + 4.dp.toPx()))
 }
 
+/** Relief: a chip of a sheet as a key - raised, or sunk with the tone's bar while it is the one in use. */
+internal fun Modifier.dockChip(active: Boolean): Modifier = drawBehind {
+    dockKey(active, 0f, 0f, 8.dp.toPx())
+    if (active) dockMark(2.dp.toPx())
+}
+
 /** Relief: a dark frame around the gallery's picture. */
 internal fun Modifier.dockFrame(radius: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
     if (!DockLayout.relief) return@drawBehind
