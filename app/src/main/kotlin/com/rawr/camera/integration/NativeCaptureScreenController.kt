@@ -84,6 +84,7 @@ class NativeCaptureScreenController(
                         onRawCpuIngress()
                     }
                     applyNativeSnapshot(snapshot)
+                    applySlowShutterPending()
                     // NIGHT plans within the lens's longest shutter.
                     snapshotPresentation.exposureProjectionFor(state.value)?.shutterValuesNs?.values?.maxOrNull()
                         ?.let { com.rawr.camera.night.NightSettings.setMaxShutter(it / 1e9) }
@@ -411,6 +412,17 @@ class NativeCaptureScreenController(
             }
 
             ExposureParameter.Shutter -> {
+                // Rawr 17U fork: 1/50 or 1/30 past 30 fps: the recording goes to 30 fps, then that shutter is set.
+                if (action.candidateId.startsWith(SLOW_SHUTTER_PREFIX)) {
+                    val d = action.candidateId.removePrefix(SLOW_SHUTTER_PREFIX).toIntOrNull() ?: return
+                    slowShutterPending = d
+                    val before = state.value
+                    update { it.copy(videoFps = 30) }
+                    coordinator.setVideoMode(true, 30)
+                    onCapturePreferencesChanged(before, state.value)
+                    android.util.Log.i("RawrCamVideo", "VIDEO_SLOW_SHUTTER 1/$d -> 30 fps")
+                    return
+                }
                 p.shutterAnglesDeg[action.candidateId]?.let(coordinator::setShutterAngleDegrees)
                     ?: p.shutterValuesNs[action.candidateId]?.let(coordinator::setManualExposureTimeNs)
             }
@@ -421,6 +433,28 @@ class NativeCaptureScreenController(
         } ?: return
         update { CaptureTransitions.requestExposureCandidate(it, action.parameter, action.candidateId) }
         overlayTriggers.pulseRawHighlight()
+    }
+
+    /** Rawr 17U fork: the slow shutter picked past 30 fps, set once the camera runs 30 fps (its angle exists then). */
+    private var slowShutterPending: Int? = null
+
+    private fun applySlowShutterPending() {
+        val d = slowShutterPending ?: return
+        val current = state.value
+        if (current.captureMode != CaptureMode.Video || current.videoFps > 30) {
+            if (current.captureMode != CaptureMode.Video) slowShutterPending = null
+            return
+        }
+        val p = snapshotPresentation.exposureProjectionFor(current) ?: return
+        val angle = 360.0 * current.videoFps / d
+        val match = p.shutterAnglesDeg.entries.firstOrNull { kotlin.math.abs(it.value - angle) < 0.01 } ?: run {
+            slowShutterPending = null
+            android.util.Log.w("RawrCamVideo", "VIDEO_SLOW_SHUTTER no angle for 1/$d at ${current.videoFps} fps")
+            return
+        }
+        slowShutterPending = null
+        coordinator.setShutterAngleDegrees(match.value)
+        update { CaptureTransitions.requestExposureCandidate(it, ExposureParameter.Shutter, match.key) }
     }
 
     private fun selectLens(lensId: String) {

@@ -74,8 +74,14 @@ internal object NativeCapabilityProjection {
         } else if (videoAngles != null) {
             val nsForAngle = videoChoices!!.associate { it.degrees to it.exposureTimeNs }
             fun angleId(angle: Double): String = "ssa:${angleLabel(angle)}"
-            ssCandidates = videoAngles.map { ExposureCandidate(angleId(it), ExposureFormat.formatShutterDegree(it)) }
-            shutterValues = videoAngles.map { nsForAngle.getValue(it) }
+            // Rawr 17U fork (Paulo): past 30 fps the dial goes on to 1/50 and 1/30, as the 17U's camera app does; such a
+            // shutter can't fit in a frame, so picking one records at 30 fps (NativeCaptureScreenController).
+            val fpsNow = videoFps ?: 0
+            val slow = if (fpsNow > 30) SLOW_VIDEO_SHUTTERS.filter { 1_000_000_000L / it > (nsForAngle.values.maxOrNull() ?: 0L) }
+                else emptyList()
+            ssCandidates = videoAngles.map { ExposureCandidate(angleId(it), ExposureFormat.formatShutterDegree(it)) } +
+                slow.map { ExposureCandidate("$SLOW_SHUTTER_PREFIX$it", ExposureFormat.formatShutterDegree(360.0 * fpsNow / it)) }
+            shutterValues = videoAngles.map { nsForAngle.getValue(it) } + slow.map { 1_000_000_000L / it }
             val targetNs =
                 s.requestedExposureTimeNs.takeIf { it > 0 } ?: s.appliedExposureTimeNs
                     ?: nsForAngle[180.0] ?: shutterValues.first()
@@ -249,3 +255,7 @@ internal object NativeCapabilityProjection {
     private fun angleLabel(angle: Double): String =
         if (angle == kotlin.math.floor(angle)) angle.toInt().toString() else angle.toString()
 }
+
+/** Rawr 17U fork: shutters past a 60 fps frame offered on the video dial (1/50, 1/30); they record at 30 fps. */
+internal val SLOW_VIDEO_SHUTTERS = listOf(50, 30)
+internal const val SLOW_SHUTTER_PREFIX = "ssslow:"

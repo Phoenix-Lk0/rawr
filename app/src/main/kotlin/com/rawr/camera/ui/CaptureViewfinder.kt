@@ -270,7 +270,7 @@ internal fun CaptureViewfinder(
         }
         ScopeLayer(state, dispatch, preview, scopeTopInset, scopeBottomInset)
         // Rawr 17U fork: NIGHT's plan, TIME and run (from apos-fandango's rawr-xiaomi14u).
-        NightPanel(state, dispatch, Modifier.align(Alignment.TopCenter))
+        NightPanel(state, dispatch, Modifier.align(Alignment.BottomCenter).padding(bottom = scopeBottomInset))
         if (state.whiteBalancePickArmed) {
             androidx.compose.material3.Text(
                 text = "Tap something truly white or grey (not a cream wall)",

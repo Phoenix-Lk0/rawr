@@ -7,7 +7,9 @@ import android.hardware.SensorManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,9 +49,9 @@ private const val STEADY_HOLD_MS = 1500L
 /**
  * Rawr 17U fork: the NIGHT panel at the top of the picture. Night mode, its planner and run are from apos-fandango's
  * rawr-xiaomi14u (Dec 4-5); this panel is this fork's own layout of it:
- * - PLAN (AUTO / LOW LIGHT / ASTRO) and TIME (AUTO, 30 s - 6 min) as chips, then what the press will take (frames x
- *   frame shutter, ISO, total) and STEADY / TRIPOD NEEDED from the gyro.
- * - During a run: the frame being taken and the time left; the screen at its lowest brightness. The shutter is a stop
+ * - A row of chips at the foot of the picture: PLAN (AUTO / LOW LIGHT / ASTRO), TIME (AUTO, 30 s - 6 min), what the
+ *   press will take (frames x frame shutter, ISO, total) and STEADY / TRIPOD from the gyro.
+ * - During a run: the frame being taken, the time left and the shot; the screen at its lowest brightness. The shutter is a stop
  *   square (the frames in are merged).
  * - ASTRO moves to the 1x and sets focus to infinity; AF comes back when Astro (or NIGHT) goes.
  */
@@ -83,63 +85,101 @@ internal fun NightPanel(state: CaptureUiState, dispatch: CaptureDispatch, modifi
         }
     }
 
-    Column(
+    // Paulo (Dec 6): a row of chips at the foot of the picture, just above the values, in the VIEW sheet's style (value
+    // over name); held sideways each chip's text turns, as the values row's do.
+    val o = state.orientation
+    Row(
         modifier
-            .padding(top = 8.dp)
-            .uprightPanelInLandscape(state.orientation)
             .flatSheet(androidx.compose.foundation.shape.RoundedCornerShape(14.dp), Color.Black.copy(alpha = .66f))
             .testTag("night_panel")
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         val r = run
         if (r == null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                SheetTabChip("PLAN ${plan.label}", active = plan != NightPlan.Auto, tag = "night_plan") {
-                    NightSettings.cyclePlan()
-                }
-                SheetTabChip("TIME ${NightSettings.timeLabel(timeS)}", active = timeS > 0, tag = "night_time") {
-                    NightSettings.cycleTime()
-                }
+            NightChip(plan.label.replace("LOW LIGHT", "LOW LT"), "PLAN", plan != NightPlan.Auto, o, "night_plan") {
+                NightSettings.cyclePlan()
             }
-            val planLine = shot?.let {
-                "${it.plan.label} · ${NightPlanner.shotLabel(it)} · ISO ${it.iso} · ${NightPlanner.durationLabel(it.totalS)}"
-            } ?: "Waiting for the exposure"
-            NightLine(planLine, Color.White)
-            NightLine(
-                if (motion.steady) "STEADY" else "TRIPOD NEEDED",
-                if (motion.steady) Color(0xFF7BD88F) else Color(0xFFFFB347)
+            NightChip(NightSettings.timeLabel(timeS), "TIME", timeS > 0, o, "night_time") { NightSettings.cycleTime() }
+            NightChip(
+                shot?.let { NightPlanner.shotLabel(it) } ?: "—",
+                shot?.let { "ISO ${it.iso} · ${NightPlanner.durationLabel(it.totalS)}" } ?: "METERING",
+                false, o, "night_shot", width = 92.dp
+            )
+            NightChip(
+                if (motion.steady) "STEADY" else "TRIPOD",
+                if (motion.steady) "OK" else "NEEDED",
+                false, o, "night_steady",
+                valueColor = if (motion.steady) Color(0xFF7BD88F) else Color(0xFFFFB347)
             )
         } else {
             val s = r.shot
             val elapsedS = ((nowMs - r.startedAtMs) / 1000.0).coerceAtLeast(0.0)
             val frame = (elapsedS / s.frameShutterS).toInt().coerceIn(0, s.frames - 1) + 1
             val leftS = (s.totalS - elapsedS).coerceAtLeast(0.0)
-            NightLine(
+            NightChip(
                 when {
-                    r.stopping -> "STOPPING · merging the frames in"
-                    r.acquired -> "MERGING"
-                    else -> "NIGHT · frame $frame of ${s.frames} · ${NightPlanner.durationLabel(leftS)} left"
+                    r.stopping -> "STOP"
+                    r.acquired -> "MERGE"
+                    else -> "$frame/${s.frames}"
                 },
-                Color.White
+                "FRAME", true, o, "night_frame"
             )
-            NightLine("${NightPlanner.shotLabel(s)} · ISO ${s.iso} · tap the shutter to stop", Color.White.copy(alpha = .7f))
+            NightChip(NightPlanner.durationLabel(leftS), "LEFT", false, o, "night_left")
+            NightChip(NightPlanner.shotLabel(s), "ISO ${s.iso}", false, o, "night_shot", width = 92.dp)
         }
     }
 }
 
+/** A NIGHT chip: value over name, as the VIEW sheet's chips; null [onClick] for a readout. */
 @Composable
-private fun NightLine(text: String, color: Color) {
-    Text(
-        text,
-        color = color,
-        fontFamily = CaptureMono,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 10.sp,
-        maxLines = 1,
-        style = ViewfinderTextStyle
-    )
+private fun NightChip(
+    value: String,
+    label: String,
+    active: Boolean,
+    o: com.rawr.camera.model.Orientation,
+    tag: String,
+    width: androidx.compose.ui.unit.Dp = 64.dp,
+    valueColor: Color? = null,
+    onClick: (() -> Unit)? = null
+) {
+    val haptics = LocalCaptureHaptics.current
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .width(width)
+            .height(48.dp)
+            .viewfinderChip(active = active)
+            .testTag(tag)
+            .then(
+                if (onClick != null) Modifier.captureClickable(shape = CaptureTextRippleShape) {
+                    haptics.selection()
+                    onClick()
+                } else Modifier
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(Modifier.uprightInLandscape(o), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                value,
+                color = valueColor ?: if (active) CaptureColors.AccentSoft else Color.White.copy(alpha = .95f),
+                fontFamily = CaptureMono,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                maxLines = 1,
+                style = ViewfinderTextStyle
+            )
+            Text(
+                label,
+                color = Color.White.copy(alpha = .6f),
+                fontFamily = CaptureMono,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 8.sp,
+                maxLines = 1,
+                style = ViewfinderTextStyle
+            )
+        }
+    }
 }
 
 /** The gyro as NIGHT reads it: STEADY after [STEADY_HOLD_MS] under [STEADY_RAD_S] (NightMotion). */

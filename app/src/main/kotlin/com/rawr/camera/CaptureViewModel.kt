@@ -187,9 +187,18 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         com.rawr.camera.integration.CaptureSettingsSync(
             viewModelScope,
             // Rawr 17U fork, NIGHT (from apos-fandango's rawr-xiaomi14u): Night always merges, so its frame ring runs
-            // whatever the merge setting.
+            // whatever the merge setting; and every lens takes shutters up to 30 s there (Paulo: without touching the
+            // lens profiles; the 17U's 1x advertises 1 s), so Low light's 8 s and Astro's 15 s frames are honoured.
             kotlinx.coroutines.flow.combine(settingsEditor.values, com.rawr.camera.night.NightSettings.modeOn) { values, night ->
-                if (night && !values.isVideo) values.copy(experimentalMultiframeEnabled = true) else values
+                if (night && !values.isVideo) values.copy(
+                    experimentalMultiframeEnabled = true,
+                    lensProfiles = values.effectiveLensProfiles(com.rawr.camera.integration.DeviceLensDefaults.lenses).map { lens ->
+                        lens.image {
+                            copy(exposure = exposure.copy(extended = true,
+                                shutterMaxNs = maxOf(exposure.shutterMaxNs, NIGHT_SHUTTER_MAX_NS)))
+                        }
+                    }
+                ) else values
             },
             { latestSettings }, previewCoordinator, controller,
             sensedFlicker = auxSensors.flickerFrequency,
@@ -642,3 +651,6 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 }
+
+/** Rawr 17U fork: the longest frame NIGHT asks every lens for (Low light uses up to 8 s, Astro 15 s). */
+private const val NIGHT_SHUTTER_MAX_NS = 30_000_000_000L
