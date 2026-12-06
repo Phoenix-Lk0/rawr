@@ -246,8 +246,26 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // Rawr 17U fork: the gallery button follows every new picture or video in the media store - the LOFIC lens, the
+    // multi-lens camera and the Renderer's JPEGs save outside the capture path and never showed there (Paulo, Dec 6).
+    private var galleryRefreshJob: kotlinx.coroutines.Job? = null
+    private val galleryObserver = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            galleryRefreshJob?.cancel()
+            galleryRefreshJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(400)
+                refreshLatestGalleryImage()
+            }
+        }
+    }
+
     init {
         refreshLatestGalleryImage()
+        runCatching {
+            val resolver = getApplication<Application>().contentResolver
+            resolver.registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, galleryObserver)
+            resolver.registerContentObserver(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, galleryObserver)
+        }
         // Rawr 17U fork: the camera sounds (CameraSounds.kt): loaded once the setting is on, and the stop tone when a
         // recording ends. The start tone plays in NativeVideoRecorder.start, before the microphone opens.
         viewModelScope.launch {
@@ -646,6 +664,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
+        runCatching { getApplication<Application>().contentResolver.unregisterContentObserver(galleryObserver) }
         levelSensor.setActive(false)
         auxSensors.setActive(false)
         recording.closeWhenIdle {
