@@ -72,8 +72,14 @@ object NightPlanner {
          * longer). Frames stay within it; the ISO makes up the rest (Dec 6 test: 8 s planned, 1 s taken, 3 stops dark).
          */
         maxShutterS: Double = Double.MAX_VALUE,
+        /** Rawr 17U fork: the viewfinder's AE sat at its limit (highest ISO at its longest shutter): darker than metered. */
+        meterAtLimit: Boolean = false,
     ): NightShot {
-        val exposure = meteredShutterS * meteredIso  // shutter x ISO the scene needs
+        // Rawr 17U fork (Paulo, Dec 6): brighter than the viewfinder's own exposure. Rawr AE keeps dim scenes dark
+        // (Night Look Natural); NIGHT takes them as Bright would (half that darkening back), and a meter at its limit
+        // gets 2 EV more.
+        val lift = brightenEv(ev100(fNumber, meteredShutterS, meteredIso), meterAtLimit)
+        val exposure = meteredShutterS * meteredIso * Math.pow(2.0, lift)  // shutter x ISO the shot is given
         val longest = maxShutterS.coerceAtLeast(SHUTTERS.first())
         val plan = when (asked) {
             NightPlan.Auto -> if (ev100(fNumber, meteredShutterS, meteredIso) < ASTRO_BELOW_EV100) NightPlan.Astro
@@ -99,6 +105,18 @@ object NightPlanner {
             }
         }
     }
+
+    /** Rawr AE's Natural night key (RawrAutoExposure.h nightKeyOffsetEv: day EV100 7, night 0, -1.7 EV), <= 0. */
+    fun naturalNightKeyEv(ev100: Double): Double {
+        val x = ((7.0 - ev100) / 7.0).coerceIn(0.0, 1.0)
+        return x * x * (3.0 - 2.0 * x) * -1.7
+    }
+
+    /** EV NIGHT adds over the metered exposure: half the Natural darkening back, +2 EV when the meter was at its limit. */
+    fun brightenEv(ev100: Double, meterAtLimit: Boolean): Double =
+        -0.5 * naturalNightKeyEv(ev100) + if (meterAtLimit) METER_LIMIT_LIFT_EV else 0.0
+
+    const val METER_LIMIT_LIFT_EV = 2.0
 
     private fun nearestIso(want: Double, min: Int, max: Int): Int =
         ISOS.filter { it in min..max }.minBy { abs(ln(it / want.coerceAtLeast(1.0))) }

@@ -66,6 +66,7 @@ internal fun NightPanel(state: CaptureUiState, dispatch: CaptureDispatch, modifi
     val run by NightRun.run.collectAsState()
     val motion by NightMotion.reading.collectAsState()
     val maxShutterS by NightSettings.maxShutterS.collectAsState()
+    val maxIso by NightSettings.maxIso.collectAsState()
 
     NightSteadyEffect(night)
     NightAstroEffect(night && plan == NightPlan.Astro, state, dispatch)
@@ -75,7 +76,8 @@ internal fun NightPanel(state: CaptureUiState, dispatch: CaptureDispatch, modifi
     val meterS = NightPlanner.parseShutterLabel(state.exposureApplied.shutter?.displayLabel)
     val meterIso = state.exposureApplied.iso?.displayLabel?.filter { it.isDigit() }?.toIntOrNull()
     val shot = run?.shot ?: if (meterS != null && meterIso != null && meterIso > 0)
-        NightPlanner.plan(plan, timeS, 1.67, meterS, meterIso, maxShutterS) else null
+        NightPlanner.plan(plan, timeS, 1.67, meterS, meterIso, maxShutterS,
+            NightSettings.meterAtLimit(meterS, meterIso, maxIso)) else null
 
     var nowMs by remember { mutableLongStateOf(android.os.SystemClock.uptimeMillis()) }
     if (run != null) LaunchedEffect(run?.startedAtMs) {

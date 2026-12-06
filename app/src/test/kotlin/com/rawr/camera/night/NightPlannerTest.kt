@@ -23,7 +23,8 @@ class NightPlannerTest {
         val shot = NightPlanner.plan(NightPlan.Auto, 0, 1.63, 0.1, 800)
         assertEquals(NightPlan.LowLight, shot.plan)
         assertTrue(shot.iso <= 100)
-        assertEquals(1.0, shot.frameShutterS, 0.0)  // 80 / 1 s → ISO 80
+        // Rawr 17U fork: NIGHT adds ~0.7 EV here (half the Natural night key): 132 / 2 s → ISO 64.
+        assertEquals(2.0, shot.frameShutterS, 0.0)
         assertEquals(NightPlanner.LOW_LIGHT_AUTO_FRAMES, shot.frames)
     }
 
@@ -53,12 +54,18 @@ class NightPlannerTest {
     }
 
     @Test fun aLensCappedAtOneSecondKeepsTheFramesWithinIt() {
-        // Rawr 17U fork: the 17U's 1x advertises 1 s; 1/16 s at ISO 12750 needs ~800 at 1 s.
+        // Rawr 17U fork: the 17U's 1x advertises 1 s; 1/16 s at ISO 12750 (~800 at 1 s) plus NIGHT's 0.85 EV.
         val shot = NightPlanner.plan(NightPlan.LowLight, 30, 1.67, 0.0607, 12750, maxShutterS = 1.0)
         assertTrue(shot.frameShutterS <= 1.0)
-        assertTrue(shot.iso in 640..1000)
+        assertTrue(shot.iso in 1000..1600)
         val astro = NightPlanner.plan(NightPlan.Astro, 60, 1.67, 0.2, 6400, maxShutterS = 1.0)
         assertTrue(astro.frameShutterS <= 1.0)
         assertTrue(astro.iso <= 6400)
+    }
+
+    @Test fun brightenFollowsTheSceneAndTheMeterLimit() {
+        assertEquals(0.0, NightPlanner.brightenEv(8.0, false), 1e-9)  // day: nothing added
+        assertEquals(0.85, NightPlanner.brightenEv(-1.0, false), 1e-9)  // night: half of -1.7 back
+        assertEquals(2.85, NightPlanner.brightenEv(-1.0, true), 1e-9)  // the meter at its limit: +2 EV
     }
 }

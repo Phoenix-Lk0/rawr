@@ -86,8 +86,10 @@ class NativeCaptureScreenController(
                     applyNativeSnapshot(snapshot)
                     applySlowShutterPending()
                     // NIGHT plans within the lens's longest shutter.
-                    snapshotPresentation.exposureProjectionFor(state.value)?.shutterValuesNs?.values?.maxOrNull()
-                        ?.let { com.rawr.camera.night.NightSettings.setMaxShutter(it / 1e9) }
+                    snapshotPresentation.exposureProjectionFor(state.value)?.let { p ->
+                        p.shutterValuesNs.values.maxOrNull()?.let { com.rawr.camera.night.NightSettings.setMaxShutter(it / 1e9) }
+                        p.isoValues.values.maxOrNull()?.let { com.rawr.camera.night.NightSettings.setMaxIso(it) }
+                    }
                     val focus = state.value.focus
                     overlayTriggers.autofocusStatus(focus.status, focus.mode == FocusMode.Mf)
                     overlayTriggers.setManualFocus(focus.mode == FocusMode.Mf)
@@ -577,10 +579,12 @@ class NativeCaptureScreenController(
         }
         val motion = com.rawr.camera.night.NightMotion.reading.value
         val maxShutterS = p.shutterValuesNs.values.maxOrNull()?.let { it / 1e9 } ?: Double.MAX_VALUE
+        // The viewfinder's AE at its limit: within 1/3 stop of the highest ISO, at 1/20 s or longer.
+        val atLimit = com.rawr.camera.night.NightSettings.meterAtLimit(shutterNs / 1e9, iso, p.isoValues.values.maxOrNull())
         val shot = com.rawr.camera.night.NightPlanner.plan(action.plan, action.timeS, NIGHT_F_NUMBER, shutterNs / 1e9, iso,
-            maxShutterS)
+            maxShutterS, atLimit)
         android.util.Log.i("RawrNight", "NIGHT_PLAN asked=${action.plan} time=${action.timeS} meter=${shutterNs / 1e9}s/iso$iso " +
-            "max=${maxShutterS}s -> ${shot.plan} ${shot.frames} x ${shot.frameShutterS}s iso${shot.iso} steady=${motion.steady} shake=${motion.shakeRadS}")
+            "max=${maxShutterS}s atLimit=$atLimit lift=${"%.2f".format(java.util.Locale.ROOT, com.rawr.camera.night.NightPlanner.brightenEv(com.rawr.camera.night.NightPlanner.ev100(NIGHT_F_NUMBER, shutterNs / 1e9, iso), atLimit))} -> ${shot.plan} ${shot.frames} x ${shot.frameShutterS}s iso${shot.iso} steady=${motion.steady} shake=${motion.shakeRadS}")
         val priorMode = current.exposureControl.mode
         // What Photo had set (M / S / I), put back after the shot.
         val priorShutterNs = p.shutterValuesNs[current.exposureControl.requestedShutterId]

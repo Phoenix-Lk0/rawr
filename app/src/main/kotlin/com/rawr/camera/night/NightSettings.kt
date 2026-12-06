@@ -22,6 +22,14 @@ object NightSettings {
     /** Rawr 17U fork: the longest shutter the lens in use takes (seconds), for the plan (NightPlanner.plan). */
     val maxShutterS: StateFlow<Double> = maxShutterFlow.asStateFlow()
     fun setMaxShutter(s: Double) { if (s > 0.0 && maxShutterFlow.value != s) maxShutterFlow.value = s }
+    private val maxIsoFlow = MutableStateFlow(0)
+    /** Rawr 17U fork: the lens's highest ISO now (for [meterAtLimit] in the panel's plan). */
+    val maxIso: StateFlow<Int> = maxIsoFlow.asStateFlow()
+    fun setMaxIso(iso: Int) { if (iso > 0 && maxIsoFlow.value != iso) maxIsoFlow.value = iso }
+
+    /** The viewfinder's AE at its limit: within 1/3 stop of the highest ISO, at 1/20 s or longer. */
+    fun meterAtLimit(shutterS: Double, iso: Int, maxIso: Int?): Boolean =
+        maxIso != null && maxIso > 0 && iso >= maxIso * 0.79 && shutterS >= 0.05
     private val planFlow = MutableStateFlow(NightPlan.Auto)
     private val timeFlow = MutableStateFlow(0)
     val plan: StateFlow<NightPlan> = planFlow.asStateFlow()
