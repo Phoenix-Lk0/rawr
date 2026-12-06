@@ -950,18 +950,27 @@ class MultiLensActivity : Activity() {
      * Auto exposure, LOW ISO: the phone's program picks short times and a high ISO (1/100 s ISO 300 indoors, where the
      * main camera took 1/27 s ISO 67). The request takes [lens]'s own metered exposure instead, moved to the lowest
      * ISO a handheld time allows (1/30 s; 1/50 s on the tele).
+     *
+     * Rawr 17U fork (Paulo, Dec 6): the ISO stops at the lens's analog limit (SENSOR_MAX_ANALOG_SENSITIVITY). Past it
+     * the gain is digital: it adds no detail and only clips highlights sooner (dark room, multi12: 0.6x ISO 3600, 1x
+     * 983, 3.2x 2560). The frame comes out darker and the Renderer, which meters every multi-lens DNG to the camera's
+     * key (up to 64x), brings it up with the same noise and the highlights kept.
      */
     private fun lowIsoExposure(builder: CaptureRequest.Builder, lens: Lens) {
         val isoRange = lens.characteristics?.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) ?: return
+        val analogMax = lens.characteristics?.get(CameraCharacteristics.SENSOR_MAX_ANALOG_SENSITIVITY)
+            ?.takeIf { it >= isoRange.lower } ?: isoRange.upper
         val product = lens.autoIso.toDouble() * lens.autoExposureNs
         val longest = if (lens.id == TELE) HANDHELD_TELE_NS else HANDHELD_NS
         val time = (product / isoRange.lower).toLong().coerceIn(100_000L, longest)
-        val iso = (product / time).roundToInt().coerceIn(isoRange.lower, isoRange.upper)
+        val metered = (product / time).roundToInt().coerceIn(isoRange.lower, isoRange.upper)
+        val iso = metered.coerceAtMost(analogMax)
         builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
         builder.set(CaptureRequest.SENSOR_SENSITIVITY, iso)
         builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, time)
         builder.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(time, 33_333_333L))
-        Log.i(TAG, "MULTI_LOW_ISO lens=${lens.id} auto=${lens.autoIso}/${lens.autoExposureNs} used=$iso/$time")
+        Log.i(TAG, "MULTI_LOW_ISO lens=${lens.id} auto=${lens.autoIso}/${lens.autoExposureNs} used=$iso/$time " +
+            "metered=$metered analogMax=$analogMax range=${isoRange.lower}-${isoRange.upper}")
     }
 
     /** The RAW images arrive on their own readers, about when the result does: wait up to 2 s for all of them. */
