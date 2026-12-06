@@ -40,6 +40,7 @@
 #include "imaging/RawFrameLease.h"
 #include "metadata/MetadataDiagnostics.h"
 #include "session/SessionEngine.h"
+#include "video/VideoPathState.h"
 #include "video/VideoResamplePolicy.h"
 #include "video/ContextKeptArea.h"
 #include "video_pipeline/VideoCrop.h"
@@ -493,6 +494,8 @@ std::string SessionEngine::videoStats() {
            ",\"previewDropped\":" + std::to_string(timing.dropped) +
            ",\"previewSkippedDuringVideo\":" + std::to_string(realtime_.coordinator().previewSkippedDuringVideo()) +
            ",\"gpuMs\":" + std::to_string(timing.avgTotalGpuMs) +
+           // Rawr 17U fork: "fast" or why the frame took the full path (highlight, denoise, fcc_defringe, dcp, ...).
+           ",\"videoPath\":\"" + std::string(rawrcam::video::videoPathState().load(std::memory_order_relaxed)) + "\"" +
            ",\"videoProcessMs\":" + std::to_string(timing.avgVideoProcessMs) +
            ",\"videoDemosaicMs\":" + std::to_string(timing.avgVideoDemosaicMs) +
            ",\"videoPostMs\":" + std::to_string(timing.avgVideoPostMs) +

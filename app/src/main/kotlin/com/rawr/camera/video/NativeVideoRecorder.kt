@@ -299,8 +299,26 @@ class NativeVideoRecorder(private val context: Context, private val preview: Raw
     @Synchronized override fun journalSnapshot() {
         if (isRecording) append(JSONObject().put("event", "sample")
             .put("bootNs", SystemClock.elapsedRealtimeNanos()).put("stats", stats())
+            // Rawr 17U fork: heat for the diagnostics bundle (dropped frames under load).
+            .put("thermal", thermalSnapshot())
             .put("camera", preview.cameraControlSnapshot())
             .put("processing", preview.videoImageSettingsSnapshot()?.toJson()))
+    }
+
+    /** Rawr 17U fork: the phone's thermal status (0 none .. 6 shutdown) and battery temperature (°C) for the journal. */
+    private fun thermalSnapshot(): JSONObject {
+        val out = JSONObject()
+        runCatching {
+            val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+            out.put("status", pm.currentThermalStatus)
+            out.put("headroom10s", pm.getThermalHeadroom(10).toDouble())
+        }
+        runCatching {
+            val battery = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            battery?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+                ?.takeIf { it != Int.MIN_VALUE }?.let { out.put("batteryC", it / 10.0) }
+        }
+        return out
     }
 
     @Synchronized override fun close() {
