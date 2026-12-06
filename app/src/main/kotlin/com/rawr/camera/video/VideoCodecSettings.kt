@@ -42,6 +42,51 @@ object VideoCodecSettings {
         apvBppState.value = p.getFloat("apv_bpp", DEFAULT_BPP).coerceIn(MIN_BPP, MAX_BPP)
     }
 
+    /**
+     * Rawr 17U fork: the formats the codec button's list offers. HDR10 and DV are HEVC with a picture: HDR10 is HEVC
+     * with LOG on and a PQ profile, DV the DV codec with an HLG profile (CaptureViewModel sets the profile).
+     */
+    enum class Format(val label: String) { Hevc("HEVC"), Hdr10("HDR10"), DolbyVision("DV"), Apv("APV"), Raw("RAW") }
+
+    /** A format picked in the list, with the one it replaced; CaptureViewModel applies the picture side. */
+    data class FormatRequest(val format: Format, val from: Format, val nonce: Long)
+
+    private val formatRequestState = mutableStateOf<FormatRequest?>(null)
+    private val hdr10ActiveState = mutableStateOf(false)
+    val formatRequest: FormatRequest? get() = formatRequestState.value
+    /** HEVC with LOG on and a PQ profile (kept up to date by CaptureViewModel): shown as HDR10. */
+    var hdr10Active: Boolean
+        get() = hdr10ActiveState.value
+        set(value) { hdr10ActiveState.value = value }
+
+    /** The format in use, as the codec button shows it. */
+    val format: Format get() = when (codec) {
+        Codec.Hevc -> if (hdr10Active) Format.Hdr10 else Format.Hevc
+        Codec.Apv -> Format.Apv
+        Codec.DolbyVision -> Format.DolbyVision
+        Codec.Raw -> Format.Raw
+    }
+
+    fun availableFormats(): List<Format> = Format.entries.filter {
+        (it != Format.Apv || hasHardwareApvEncoder()) && (it != Format.DolbyVision || hasHardwareDolbyVisionEncoder())
+    }
+
+    /** Marks a request applied, so a later reader (a new CaptureViewModel) does not apply it again. */
+    fun consumeFormatRequest(request: FormatRequest) {
+        if (formatRequestState.value?.nonce == request.nonce) formatRequestState.value = null
+    }
+
+    fun requestFormat(context: Context, value: Format) {
+        val from = format
+        setCodec(context, when (value) {
+            Format.Hevc, Format.Hdr10 -> Codec.Hevc
+            Format.Apv -> Codec.Apv
+            Format.DolbyVision -> Codec.DolbyVision
+            Format.Raw -> Codec.Raw
+        })
+        formatRequestState.value = FormatRequest(value, from, System.nanoTime())
+    }
+
     fun setCodec(context: Context, value: Codec) {
         codecState.value = value
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("codec", value.name).apply()

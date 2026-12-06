@@ -128,40 +128,9 @@ internal fun CaptureTopBar(
                 }
             }
             TopBarSlot {
-                // Rawr 17U fork (Paulo): the video codec at a tap - HEVC, APV (with a hardware encoder), RAW in turn;
-                // a long press opens Settings > Video Encoder.
-                val context = androidx.compose.ui.platform.LocalContext.current
-                val codec = com.rawr.camera.video.VideoCodecSettings.codec
-                val shape = CapturePalette.shape()
-                Box(
-                    Modifier.size(48.dp).testTag("topbar_video_codec")
-                        .then(
-                            if (!videoLocked) Modifier.captureCombinedClickable(
-                                shape = shape,
-                                onLongClickLabel = "Video encoder settings",
-                                onLongClick = {
-                                    haptics.selection()
-                                    context.startActivity(com.rawr.camera.settings.SettingsActivity.openIntent(
-                                        context, com.rawr.camera.settings.model.SettingsSection.VideoEncoder))
-                                }
-                            ) {
-                                haptics.selection()
-                                val codecs = com.rawr.camera.video.VideoCodecSettings.available()
-                                val next = codecs[(codecs.indexOf(codec) + 1).mod(codecs.size)]
-                                com.rawr.camera.video.VideoCodecSettings.setCodec(context, next)
-                            } else Modifier
-                        )
-                        .semantics { contentDescription = "Video codec ${codec.label}. Tap to change, long press for settings." },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(codec.label, fontFamily = CaptureMono, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        color = when {
-                            videoLocked -> CaptureColors.Muted
-                            codec == com.rawr.camera.video.VideoCodecSettings.Codec.Hevc -> CaptureColors.Muted
-                            else -> CaptureColors.Accent
-                        },
-                        modifier = Modifier.uprightInLandscape(o))
-                }
+                // Rawr 17U fork (Paulo): the video format from a list at a tap - HEVC, HDR10 (HEVC + PQ), DV (Dolby
+                // Vision, HLG), APV (with a hardware encoder), RAW; a long press opens Settings > Video Encoder.
+                VideoFormatChoice(videoLocked, o)
             }
             TopBarSlot {
                 SelfTimerTopBarChoice(
@@ -584,5 +553,109 @@ private fun TopBarGlyph(
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
+    }
+}
+
+
+/**
+ * Rawr 17U fork: the codec button. A tap opens the list of formats (VideoCodecSettings.Format); picking HDR10 or DV
+ * also sets the picture (LOG with a PQ or HLG profile, CaptureViewModel), and HEVC or APV from those turns LOG off.
+ * Held sideways the list opens in the app's own turned panel, as the aspect list does.
+ */
+@Composable
+private fun VideoFormatChoice(
+    videoLocked: Boolean,
+    o: com.rawr.camera.model.Orientation
+) {
+    val haptics = LocalCaptureHaptics.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val format = com.rawr.camera.video.VideoCodecSettings.format
+    val shape = CapturePalette.shape()
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val pick: (com.rawr.camera.video.VideoCodecSettings.Format) -> Unit = {
+        haptics.selection()
+        open = false
+        if (it != format) com.rawr.camera.video.VideoCodecSettings.requestFormat(context, it)
+    }
+    Box(
+        Modifier.size(48.dp).testTag("topbar_video_codec")
+            .then(
+                if (!videoLocked) Modifier.captureCombinedClickable(
+                    shape = shape,
+                    onLongClickLabel = "Video encoder settings",
+                    onLongClick = {
+                        haptics.selection()
+                        context.startActivity(com.rawr.camera.settings.SettingsActivity.openIntent(
+                            context, com.rawr.camera.settings.model.SettingsSection.VideoEncoder))
+                    }
+                ) {
+                    haptics.selection()
+                    open = true
+                } else Modifier
+            )
+            .semantics { contentDescription = "Video format ${format.label}. Tap to choose, long press for settings." },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(format.label, fontFamily = CaptureMono, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            color = when {
+                videoLocked -> CaptureColors.Muted
+                format == com.rawr.camera.video.VideoCodecSettings.Format.Hevc -> CaptureColors.Muted
+                else -> CaptureColors.Accent
+            },
+            maxLines = 1, softWrap = false,
+            modifier = Modifier.uprightInLandscape(o))
+        val formats = com.rawr.camera.video.VideoCodecSettings.availableFormats()
+        if (o == com.rawr.camera.model.Orientation.Landscape) {
+            if (open && !videoLocked) {
+                val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.roundToPx() }
+                androidx.compose.ui.window.Popup(
+                    alignment = Alignment.TopStart,
+                    offset = androidx.compose.ui.unit.IntOffset(0, gap),
+                    onDismissRequest = { open = false },
+                    properties = androidx.compose.ui.window.PopupProperties(focusable = true)
+                ) {
+                    val panel = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                    Column(
+                        Modifier
+                            .uprightPanelInLandscape(o)
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .85f), panel)
+                            .border(1.dp, CaptureColors.Outline, panel)
+                            .width(IntrinsicSize.Max)
+                            .padding(vertical = 4.dp)
+                    ) {
+                        formats.forEach { option ->
+                            val selected = option == format
+                            Text(
+                                option.label,
+                                color = if (selected) CaptureColors.Accent else androidx.compose.ui.graphics.Color.White,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { pick(option) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .testTag("topbar_video_format_${option.name}")
+                            )
+                        }
+                    }
+                }
+            }
+        } else DropdownMenu(expanded = open && !videoLocked, onDismissRequest = { open = false }) {
+            formats.forEach { option ->
+                val selected = option == format
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            option.label,
+                            color = if (selected) CaptureColors.Accent else androidx.compose.ui.graphics.Color.Unspecified,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    onClick = { pick(option) },
+                    modifier = Modifier.testTag("topbar_video_format_${option.name}")
+                )
+            }
+        }
     }
 }
