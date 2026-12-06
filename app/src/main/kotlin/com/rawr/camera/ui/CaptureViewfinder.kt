@@ -527,8 +527,10 @@ internal fun CaptureViewfinder(
                     modifier = Modifier.onSizeChanged { sheetHeightPx = it.height }
                         .uprightPanelInLandscape(state.orientation)
                         // Dock, held sideways: the picture's width as held is more than the frame's width on screen,
-                        // which capped the sheet there (it took about half the picture).
-                        .then(if (DockLayout.side && state.orientation == Orientation.Landscape) Modifier.requiredWidth(sheetWidth) else Modifier.width(sheetWidth))
+                        // which capped the sheet there (it took about half the picture); it starts at the picture's edge
+                        // as held and runs past that width (centred, it spilled over the options column).
+                        .then(if (DockLayout.side && state.orientation == Orientation.Landscape) Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(sheetWidth)
+                            else Modifier.width(sheetWidth))
                 )
             }
             if (quick.lightMeterEnabled && !(quickPanelOpen && !popupOpen)) {
