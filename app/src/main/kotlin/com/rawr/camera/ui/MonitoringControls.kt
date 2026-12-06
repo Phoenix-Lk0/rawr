@@ -45,7 +45,7 @@ internal fun ScopeLayer(
             maxWidth, maxHeight, state.orientation == Orientation.Landscape,
             activeScopes.size, index, expanded, preview.deviceRotationDegrees, topInset, bottomInset,
             // U6: with the controls beside the picture nothing covers its end: the scope goes into the corner.
-            bottomReserve = if (PanelPlace.below) 0.dp else 80.dp,
+            bottomReserve = if (PanelPlace.below || PanelPlace.cleanRecording) 0.dp else 80.dp,
             topCorner = PanelPlace.sideways
         )
         val geometries = activeScopes.mapIndexed { index, scope -> geometry(index, state.expandedScope == scope) }

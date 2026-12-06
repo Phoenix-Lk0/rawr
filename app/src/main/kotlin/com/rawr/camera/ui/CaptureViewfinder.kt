@@ -263,7 +263,9 @@ internal fun CaptureViewfinder(
             val frameHeight = slotFrame?.height ?: viewfinderSize.height.toDp()
             // bottomStackPx already includes the slot's bottom padding.
             // U6: the controls are beside the picture (PanelPlace): only the corner's margin.
-            if (PanelPlace.below) (viewfinderSize.height.toDp() - frameHeight).coerceAtLeast(0.dp) + 10.dp
+            // Recording with the controls hidden: nothing covers the picture's end, the scopes go into its corner.
+            if (PanelPlace.cleanRecording) 10.dp
+            else if (PanelPlace.below) (viewfinderSize.height.toDp() - frameHeight).coerceAtLeast(0.dp) + 10.dp
             else (viewfinderSize.height.toDp() - frameHeight).coerceAtLeast(0.dp) + bottomStackPx.toDp() + 6.dp
         }
         ScopeLayer(state, dispatch, preview, scopeTopInset, scopeBottomInset)

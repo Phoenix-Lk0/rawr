@@ -114,6 +114,7 @@ internal fun PhysicalCaptureLayout(
     // aspects end where the controls start: hiding them only left the record button in an empty black area.
     val cleanRecording = recordingNow && !revealed && bleedRatio != null
     val cleanNow = androidx.compose.runtime.rememberUpdatedState(cleanRecording)
+    androidx.compose.runtime.SideEffect { PanelPlace.cleanRecording = cleanRecording }
     val cleanAlpha by animateFloatAsState(if (cleanRecording) 0f else 1f, tween(150), label = "recordingClean")
     BoxWithConstraints(modifier) {
         // Reserve the shutter/record area and both monitors before sizing the

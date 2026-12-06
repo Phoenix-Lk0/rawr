@@ -52,6 +52,8 @@ internal object PanelPlace {
     var sideways by mutableStateOf(false)
     /** Rawr 17U fork: held sideways with "Keep the bottom layout in landscape": the controls stay below, labels turn. */
     var keptLandscape by mutableStateOf(false)
+    /** Rawr 17U fork: recording with the controls hidden (CaptureLayout): the scopes drop to the picture's corner. */
+    var cleanRecording by mutableStateOf(false)
 }
 
 /** Rawr 17U fork: turns a control's content upright when the bottom layout is kept held sideways (PanelPlace). */
