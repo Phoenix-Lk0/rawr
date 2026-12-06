@@ -70,7 +70,9 @@ internal fun CaptureTopBar(
         Modifier
             .fillMaxWidth()
             .background(background, if (turned) androidx.compose.foundation.shape.RoundedCornerShape(12.dp) else androidx.compose.ui.graphics.RectangleShape)
-            .height(CaptureDimens.TopBarHeight),
+            .height(CaptureDimens.TopBarHeight)
+            // Dock layout: this bar is the options row under the values, cells with hairlines (DockFace).
+            .then(if (DockLayout.on) Modifier.dockRow() else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (state.captureMode == CaptureMode.Video) {
@@ -83,6 +85,7 @@ internal fun CaptureTopBar(
                     icon = shownResolution.topBarIcon(),
                     label = shownResolution.topBarLabel(),
                     testTag = CaptureTestTags.TOPBAR_VIDEO_RESOLUTION,
+                    dockLabel = "RES",
                     description = if (rawCodec) "RAW video records Open Gate."
                     else "Video resolution ${state.videoResolution.label}. Tap to change.",
                     enabled = !videoLocked && !rawCodec,
@@ -102,6 +105,7 @@ internal fun CaptureTopBar(
                     icon = Icons.Outlined.SlowMotionVideo,
                     label = "${state.effectiveVideoFps()}",
                     testTag = CaptureTestTags.TOPBAR_VIDEO_FPS,
+                    dockLabel = "FPS",
                     description = "Video frame rate ${state.effectiveVideoFps()} fps. Tap to change.",
                     enabled = !videoLocked,
                     orientation = o,
@@ -123,7 +127,8 @@ internal fun CaptureTopBar(
                         },
                     contentPadding = PaddingValues(0.dp)
                 ) {
-                    Text("LOG", fontFamily = CaptureMono, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    if (DockLayout.on) DockFace("LOG", if (state.videoLogEnabled) "On" else "Off", state.videoLogEnabled, !videoLocked, o)
+                    else Text("LOG", fontFamily = CaptureMono, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                         color = if (state.videoLogEnabled) CaptureColors.Accent else CaptureColors.Muted,
                         modifier = Modifier.uprightInLandscape(o))
                 }
@@ -159,7 +164,15 @@ internal fun CaptureTopBar(
                         },
                     contentPadding = PaddingValues(0.dp)
                 ) {
-                    Text(
+                    if (DockLayout.on) DockFace(
+                        "FILE",
+                        when (format) {
+                            com.rawr.camera.model.CaptureOutputFormat.Dng -> "DNG"
+                            com.rawr.camera.model.CaptureOutputFormat.DngAndJpeg -> "DNG+JPG"
+                            com.rawr.camera.model.CaptureOutputFormat.Jpeg -> "JPEG"
+                        },
+                        false, !dngOnly, o
+                    ) else Text(
                         when (format) {
                             com.rawr.camera.model.CaptureOutputFormat.Dng -> "DNG"
                             com.rawr.camera.model.CaptureOutputFormat.DngAndJpeg -> "DNG +\nJPEG"
@@ -191,7 +204,8 @@ internal fun CaptureTopBar(
                 TopBarSlot { PriorityToggleTopBarButton(if (turned) state.copy(orientation = o) else state, dispatch) }
             }
         }
-        TopBarSlot {
+        // Dock layout: white balance is a cell of the values row.
+        if (!DockLayout.on) TopBarSlot {
             IconToggleButton(
                 checked =
                     state.whiteBalancePanelOpen ||
@@ -324,6 +338,7 @@ private fun AspectTopBarChoice(
             icon = icon,
             label = aspect.shortLabel,
             testTag = testPrefix,
+            dockLabel = "FORMAT",
             description = "$kind aspect ratio ${aspect.label}. Tap to choose.",
             enabled = enabled,
             orientation = if (turned) com.rawr.camera.model.Orientation.Portrait else state.orientation,
@@ -434,6 +449,8 @@ private fun VideoTopBarChoice(
     rotateLabel: Boolean = true,
     /** Turn the label's measured box too (uprightPanelInLandscape), so a longer label is not clipped. */
     labelTurnsLayout: Boolean = false,
+    /** Dock layout: the cell's name over [label]. */
+    dockLabel: String = "",
     onClick: () -> Unit
 ) {
     TextButton(
@@ -444,7 +461,8 @@ private fun VideoTopBarChoice(
         contentPadding = PaddingValues(0.dp)
     ) {
         // Held sideways the icon and its name turn together, so the name stays under the icon.
-        Column(Modifier.uprightInLandscape(orientation), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (DockLayout.on) DockFace(dockLabel, label, false, enabled, orientation)
+        else Column(Modifier.uprightInLandscape(orientation), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
                 icon,
                 contentDescription = null,
@@ -500,7 +518,8 @@ private fun SelfTimerTopBarChoice(
         contentPadding = PaddingValues(0.dp)
     ) {
         // Held sideways the icon and its name turn together, so the name stays under the icon.
-        Column(Modifier.uprightInLandscape(orientation), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (DockLayout.on) DockFace("TIMER", label, armed, true, orientation)
+        else Column(Modifier.uprightInLandscape(orientation), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
                 if (armed) Icons.Outlined.Timer else Icons.Outlined.TimerOff,
                 contentDescription = null,
@@ -522,7 +541,7 @@ private fun SelfTimerTopBarChoice(
 
 @Composable
 private fun RowScope.TopBarSlot(content: @Composable () -> Unit) {    Box(
-        Modifier.weight(1f).fillMaxHeight(),
+        Modifier.weight(1f).fillMaxHeight().then(if (DockLayout.on) Modifier.dockCell(false) else Modifier),
         contentAlignment = Alignment.Center
     ) {
         content()
@@ -540,10 +559,17 @@ private fun TopBarGlyph(
     size: androidx.compose.ui.unit.Dp,
     orientation: com.rawr.camera.model.Orientation
 ) {
+    if (DockLayout.on) {
+        // Dock layout: a cell like the others; lit when its toggle is (the toggle's checked colour is the accent).
+        DockFace(label, "\u00B7\u00B7\u00B7", androidx.compose.material3.LocalContentColor.current == CaptureColors.Accent, true, orientation)
+        return
+    }
     if (!CaptureFlat.on) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(size).uprightInLandscape(orientation))
         return
     }
+
+
     // Held sideways the icon and its name turn together, so the name stays under the icon.
         Column(Modifier.uprightInLandscape(orientation), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -599,7 +625,9 @@ private fun VideoFormatChoice(
             .semantics { contentDescription = "Video format ${format.label}. Tap to choose, long press for settings." },
         contentAlignment = Alignment.Center
     ) {
-        Text(format.label, fontFamily = CaptureMono, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        if (DockLayout.on) DockFace("CODEC", format.label,
+            format != com.rawr.camera.video.VideoCodecSettings.Format.Hevc, !videoLocked, o)
+        else Text(format.label, fontFamily = CaptureMono, fontSize = 11.sp, fontWeight = FontWeight.Bold,
             color = when {
                 videoLocked -> CaptureColors.Muted
                 format == com.rawr.camera.video.VideoCodecSettings.Format.Hevc -> CaptureColors.Muted
@@ -700,6 +728,51 @@ private fun FlashTopBarButton(state: CaptureUiState, o: com.rawr.camera.model.Or
             checkedContentColor = CaptureColors.Accent
         )
     ) {
-        TopBarGlyph(icon, label, 22.dp, o)
+        if (DockLayout.on) DockFace(if (video) "TORCH" else "FLASH", label, active, true, o)
+        else TopBarGlyph(icon, label, 22.dp, o)
+    }
+}
+
+/**
+ * Rawr 17U fork, dock layout: an option's face - its name over its value, white with a dot when it is on, grey
+ * otherwise (no icons, no theme colour).
+ */
+@Composable
+private fun DockFace(
+    label: String,
+    value: String,
+    active: Boolean,
+    enabled: Boolean,
+    orientation: com.rawr.camera.model.Orientation
+) {
+    Column(
+        Modifier.uprightInLandscape(orientation).dockDot(active),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            label,
+            color = if (active) androidx.compose.ui.graphics.Color(0xFFC9CCD1) else DockLayout.Label,
+            fontFamily = CaptureMono,
+            fontSize = 7.5.sp,
+            lineHeight = 9.sp,
+            letterSpacing = .8.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            value,
+            color = when {
+                !enabled -> androidx.compose.ui.graphics.Color(0xFF5A5C61)
+                active -> androidx.compose.ui.graphics.Color.White
+                else -> DockLayout.Idle
+            },
+            fontFamily = CaptureMono,
+            fontSize = 11.5.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }

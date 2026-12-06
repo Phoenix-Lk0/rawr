@@ -12,7 +12,8 @@ import androidx.compose.ui.unit.dp
  * Rawr 17U fork: the "dock" capture layout (Settings > Viewfinder & controls > New capture layout, in testing; mock-ups
  * of Dec 6). Every control is the same cell: a small label over a value, hairlines between cells, no fills; what is
  * selected or being set is white with a dot, the rest grey; the theme colour is left to recording and warnings.
- * Phase 1: the look of the lens line and the value cells. Off: the layout as before.
+ * Phase 1: the look of the lens line and the value cells, and the top bar as a row of option cells under the values
+ * (no bar above the picture; the time code over the picture while recording). Off: the layout as before.
  */
 object DockLayout {
     private const val PREFS = "rawr_dock_layout"
@@ -50,4 +51,9 @@ internal fun Modifier.dockRow(): Modifier = drawBehind {
 /** Selected text in the dock's lens line: a thin white rule under it. */
 internal fun Modifier.dockUnderline(selected: Boolean): Modifier = drawBehind {
     if (selected) drawLine(Color.White, Offset(0f, size.height + 1.dp.toPx()), Offset(size.width, size.height + 1.dp.toPx()), 1.5.dp.toPx())
+}
+
+/** A white dot just under a dock option that is on. */
+internal fun Modifier.dockDot(on: Boolean): Modifier = drawBehind {
+    if (on) drawCircle(Color.White, 1.8.dp.toPx(), Offset(size.width / 2f, size.height + 4.dp.toPx()))
 }
