@@ -280,7 +280,18 @@ internal fun CaptureViewfinder(
         // Dock layout: the VIEW sheet opens over the picture's foot too (above the Fn row); NIGHT's row sits above it.
         val dockSheetLift = if (DockLayout.rowActive && quickPanelOpen && !popupOpen && state.orientation != Orientation.Landscape)
             with(density) { sheetHeightPx.toDp() } + 6.dp else 0.dp
-        NightPanel(state, dispatch, Modifier.align(Alignment.BottomCenter).padding(bottom = scopeBottomInset + dockSheetLift))
+        if (DockLayout.side && state.orientation == Orientation.Landscape) {
+            // Dock, panel beside the picture: the NIGHT row along the picture's foot as held, laid out upright (its cells
+            // stood one above the other on the picture's side); above what opens there (Fn row, tape, tray).
+            val sideLift = (if (DockLayout.fnOpen) CaptureDimens.TopBarHeight else 0.dp) +
+                (if (SliderBar.spec != null) 60.dp else 0.dp) + (if (DockTray.spec != null) DockTray.Height else 0.dp)
+            Box(Modifier.align(Alignment.TopCenter).then(if (slotFrame != null) Modifier.size(slotFrame) else Modifier.matchParentSize())) {
+                Box(Modifier.fillMaxSize().turnedPanel()) {
+                    NightPanel(state.copy(orientation = Orientation.Portrait), dispatch,
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp + sideLift))
+                }
+            }
+        } else NightPanel(state, dispatch, Modifier.align(Alignment.BottomCenter).padding(bottom = scopeBottomInset + dockSheetLift))
         if (state.whiteBalancePickArmed) {
             androidx.compose.material3.Text(
                 text = "Tap something truly white or grey (not a cream wall)",
@@ -470,7 +481,11 @@ internal fun CaptureViewfinder(
                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { if (dockFoot) it / 3 else -it / 3 },
                 exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { if (dockFoot) it / 3 else -it / 3 },
                 // Landscape: turned a quarter, along the right edge (the top as the phone is held), from the top.
-                modifier = if (state.orientation == Orientation.Landscape)
+                modifier = if (state.orientation == Orientation.Landscape && DockLayout.side)
+                    // Dock, panel beside the picture: at the picture's foot as held, as in portrait (by the Fn row).
+                    (if (DeviceLandscapeSide.turnDegrees > 0f) Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 6.dp)
+                    else Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 6.dp))
+                else if (state.orientation == Orientation.Landscape)
                     Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 6.dp)
                 else if (dockFoot) Modifier.align(Alignment.BottomStart).padding(start = 6.dp, end = 6.dp,
                     // scopeBottomInset counts from the viewfinder's end; this box is the picture's frame.

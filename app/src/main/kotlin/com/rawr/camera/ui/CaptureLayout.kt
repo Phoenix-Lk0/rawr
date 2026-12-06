@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.delay
@@ -357,7 +359,9 @@ internal fun PhysicalCaptureLayout(
                 if (landscapePanel) {
                     val upright = state.copy(orientation = com.rawr.camera.model.Orientation.Portrait)
                     Column(Modifier.fillMaxSize()) {
-                        Spacer(Modifier.height(photoFrame.height))
+                        Spacer(Modifier.height(photoFrame.height).onGloballyPositioned {
+                            PanelPlace.sideTopPx = (it.positionInWindow().y + it.size.height).toInt()
+                        })
                         Box(
                             Modifier.fillMaxWidth().weight(1f)
                                 .background(if (bleedRatio != null) Color.Transparent else CaptureColors.Surface)

@@ -166,7 +166,7 @@ internal fun LensButtonFace(
 }
 
 /** Places the popup centred above its anchor, kept inside the window. */
-private class AbovePositionProvider(private val gapPx: Int) : PopupPositionProvider {
+private class AbovePositionProvider(private val gapPx: Int, private val limitY: Int = Int.MAX_VALUE) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
@@ -175,7 +175,7 @@ private class AbovePositionProvider(private val gapPx: Int) : PopupPositionProvi
     ): IntOffset {
         val x = (anchorBounds.center.x - popupContentSize.width / 2)
             .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
-        val y = (anchorBounds.top - gapPx - popupContentSize.height).coerceAtLeast(0)
+        val y = (minOf(anchorBounds.top, limitY) - gapPx - popupContentSize.height).coerceAtLeast(0)
         return IntOffset(x, y)
     }
 }
@@ -332,7 +332,10 @@ internal fun LensGroupSelector(
                         (if (DockLayout.rowActive && !PanelPlace.keptLandscape) CaptureDimens.QuickRowHeight + 16.dp else 10.dp).roundToPx()
                     }
                     Popup(
-                        popupPositionProvider = remember(gapPx) { AbovePositionProvider(gapPx) },
+                        // Panel beside the picture: the list sits over the picture (it covered the panel's values).
+                        popupPositionProvider = remember(gapPx, PanelPlace.sideTopPx) {
+                            AbovePositionProvider(gapPx, if (PanelPlace.sideways && PanelPlace.sideTopPx > 0) PanelPlace.sideTopPx else Int.MAX_VALUE)
+                        },
                         onDismissRequest = {
                             expandedGroup = null
                             tapClock.dismissedAt = android.os.SystemClock.uptimeMillis()

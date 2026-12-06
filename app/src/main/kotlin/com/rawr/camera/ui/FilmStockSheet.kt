@@ -598,8 +598,12 @@ private fun CardView(card: Card, onTap: () -> Unit, onHold: (Boolean) -> Unit) {
             .width(84.dp)
             .height(46.dp)
             .clip(shape)
-            .flatPanel(CaptureFlat.fill(Color(0xFF1C1C1C)))
-            .border(if (on) 2.dp else 1.dp, if (on) CaptureColors.Accent else CaptureFlat.outline(CaptureColors.Outline), shape)
+            // Dock layout, relief: a key, the one in use sunk with the tone's bar (was an outline).
+            .then(
+                if (DockLayout.relief) Modifier.dockChip(on)
+                else Modifier.flatPanel(CaptureFlat.fill(Color(0xFF1C1C1C)))
+                    .border(if (on) 2.dp else 1.dp, if (on) CaptureColors.Accent else CaptureFlat.outline(CaptureColors.Outline), shape)
+            )
             .pointerInput(card.key) {
                 var held = false
                 detectTapGestures(

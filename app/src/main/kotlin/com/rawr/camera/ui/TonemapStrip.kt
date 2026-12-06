@@ -849,8 +849,12 @@ private fun LookCard(top: String, name: String, selected: Boolean, enabled: Bool
             .width(84.dp)
             .height(46.dp)
             .clip(shape)
-            .flatPanel(CaptureFlat.fill(Color(0xFF1C1C1C)))
-            .border(if (selected) 2.dp else 1.dp, if (selected) CaptureColors.Accent else CaptureFlat.outline(CaptureColors.Outline), shape)
+            // Dock layout, relief: a key, the one in use sunk with the tone's bar (was an outline).
+            .then(
+                if (DockLayout.relief) Modifier.dockChip(selected)
+                else Modifier.flatPanel(CaptureFlat.fill(Color(0xFF1C1C1C)))
+                    .border(if (selected) 2.dp else 1.dp, if (selected) CaptureColors.Accent else CaptureFlat.outline(CaptureColors.Outline), shape)
+            )
             .captureClickable(shape = CaptureTextRippleShape, enabled = enabled) { onTap() }
             .semantics {
                 contentDescription = "Render profile $name" + if (selected) ", active" else ""
