@@ -267,7 +267,11 @@ internal fun CaptureViewfinder(
             // U6: the controls are beside the picture (PanelPlace): only the corner's margin.
             // Recording with the controls hidden: nothing covers the picture's end, the scopes go into its corner.
             if (PanelPlace.cleanRecording) 10.dp
-            else if (PanelPlace.below) (viewfinderSize.height.toDp() - frameHeight).coerceAtLeast(0.dp) + 10.dp
+            // Dock layout: the Fn row and a value's tape open over the picture's foot; what sits there (the NIGHT row, a
+            // scope) moves up by their height.
+            else if (PanelPlace.below) (viewfinderSize.height.toDp() - frameHeight).coerceAtLeast(0.dp) + 10.dp +
+                (if (DockLayout.rowActive && DockLayout.fnOpen) CaptureDimens.TopBarHeight else 0.dp) +
+                (if (DockLayout.rowActive && SliderBar.spec != null) 48.dp else 0.dp)
             else (viewfinderSize.height.toDp() - frameHeight).coerceAtLeast(0.dp) + bottomStackPx.toDp() + 6.dp
         }
         ScopeLayer(state, dispatch, preview, scopeTopInset, scopeBottomInset)
