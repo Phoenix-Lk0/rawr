@@ -257,7 +257,7 @@ struct Reader {
         }
     }
     // Merge algorithm, HDR+ strength, tile size, the bracket fields and the
-    // long-frame/headroom fields and the Rexture detail-restoration flag were appended to MultiframeTuning without a
+    // long-frame/headroom fields and the Rexture detail-restoration flag and the CPU-alignment mode were appended to MultiframeTuning without a
     // journal bump; older jobs carry a shorter prefix (88 bytes: before the merge algorithm,
     // 96: before the tile size, 100: before the bracket fields, 108: before
     // the long-frame fields, read as legacy dark-frame captures; 124: before the detail restoration, read as on; 128: before
@@ -288,9 +288,12 @@ struct Reader {
         constexpr uint32_t kBeforeUnderBytes = kBeforeDetailRestoreBytes + sizeof(uint32_t);
         static_assert(offsetof(multiframe::MultiframeTuning, underFrames) == kBeforeUnderBytes,
                       "MultiframeTuning journal under-frame layout");
+        constexpr uint32_t kBeforeCpuAlignBytes = kBeforeUnderBytes + sizeof(uint32_t) + sizeof(float);
+        static_assert(offsetof(multiframe::MultiframeTuning, cpuAlignMode) == kBeforeCpuAlignBytes,
+                      "MultiframeTuning journal CPU-alignment layout");
         if (n != sizeof(v) && n != kPrefixBytes && n != kBeforeTileBytes && n != kBeforeBracketBytes &&
             n != kBeforeLongFrameBytes && n != kBeforeCurveShareBytes && n != kBeforeDetailRestoreBytes &&
-            n != kBeforeUnderBytes)
+            n != kBeforeUnderBytes && n != kBeforeCpuAlignBytes)
             throw std::runtime_error("capture_job_tuning_schema_mismatch");
         v = {};
         bytes(&v, n);

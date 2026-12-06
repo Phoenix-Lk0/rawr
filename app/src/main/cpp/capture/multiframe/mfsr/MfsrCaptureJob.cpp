@@ -721,6 +721,8 @@ void MfsrCaptureJob::runStages(Published& published) {
             mfStages.mergeWallMs = t.totalMs;
             mfStages.mergeGpuMs = t.chunkGpuMs;
             mfStages.mergeWaitMs = t.chunkWaitMs;
+            mfStages.cpuAlignedFrames = job->cpuAlignedFrames;
+            mfStages.gpuAlignedFrames = job->gpuAlignedFrames;
             mfStages.initNote = mergeResult->resourcesReused
                                     ? "pipelines warm"
                                     : (mergeResult->pipelineCacheReused ? "pipeline cache reused" : "cold");

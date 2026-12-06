@@ -1,3 +1,4 @@
+#include "capture/multiframe/CpuFlowAligner.h"
 #include "diagnostics/timing/CaptureStageTimer.h"
 #include <android/log.h>
 #include <rawr/raw_multiframe_output/MultiframeOutputAdapter.h>
@@ -58,7 +59,7 @@ CaptureJob makeBurstJob(multiframe::MultiframeWorkItem& work) {
     return job;
 }
 void saveBurstFrames(const std::string& path, CaptureJob& job, multiframe::FrozenBurst& burst, std::uint64_t requestId,
-                     const vulkan::VulkanContext& vk, std::mutex& mutex) {
+                     const vulkan::VulkanContext& vk, std::mutex& mutex, multiframe::CpuFlowAligner* cpuFlow) {
     const auto started = std::chrono::steady_clock::now();
     double readbackMs = 0.0;
     if (burst.acquiredJournal) {
@@ -94,11 +95,18 @@ void saveBurstFrames(const std::string& path, CaptureJob& job, multiframe::Froze
             check(vkQueueSubmit(vk.queue(), 1, &info, fence));
         },
         job.frame.width, job.frame.height);
+    // CPU alignment (trial): the reference first, out of journal order, so that companions can be aligned as they come.
+    if (cpuFlow) {
+        std::vector<uint8_t> reference;
+        adapter.readBaseInto(burst.frames[burst.referenceIndex].raw.image, reference);
+        cpuFlow->offerReference(reference);
+    }
     // Frame i+1 is read back while frame i is written: the journal has to be durable before the merge's outputs.
     saveOverlapped(path, job, [&](size_t i, std::vector<uint8_t>& pixels) {
         const auto begin = std::chrono::steady_clock::now();
         adapter.readBaseInto(burst.frames[i].raw.image, pixels);
         readbackMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+        if (cpuFlow) cpuFlow->offer(i, pixels);
     });
     const double totalMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     __android_log_print(ANDROID_LOG_INFO, "RawrCamNative",

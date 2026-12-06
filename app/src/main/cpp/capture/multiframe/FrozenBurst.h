@@ -14,7 +14,11 @@ class AcquiredRawJournal;
 }
 namespace rawrcam::capture::multiframe {
 class BracketCollector;
+class CpuFlowAligner;
 struct FrozenBurst {
+    // Live Rexture bursts (TRIAL): alignment on the CPU from the journal's frame copies; unset = all on the GPU.
+    std::shared_ptr<CpuFlowAligner> cpuFlow;
+    int cpuAlignedFrames = -1, gpuAlignedFrames = 0;  // set by the merge when cpuFlow was used
     std::shared_ptr<persistence::AcquiredRawJournal> acquiredJournal;
     std::shared_ptr<void> recoveryImages;  // Owns uploaded disk-backed inputs through the final GPU fence.
     std::unique_ptr<rawr::zsl_ring::RawImageRing::Snapshot> snapshot;

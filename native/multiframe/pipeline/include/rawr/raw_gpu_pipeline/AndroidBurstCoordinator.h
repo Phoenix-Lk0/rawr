@@ -44,6 +44,10 @@ struct BurstStageTimings {
     double finalizeMs = 0.0;
     double noiseEstimateMs = 0.0;
     double totalMs = 0.0;
+    // Companions whose alignment ran on the GPU (not supplied through setExternalFlow): their prepare + alignment/robustness chunks'
+    // GPU time summed, and their count. The app's CPU-alignment gate reads the cost per frame from these.
+    double gpuAlignedMs = 0.0;
+    std::uint32_t gpuAlignedCompanions = 0;
     // Where the wall time of the run goes. The stage timings above are GPU timestamps; the host side of every
     // submission (record, submit, fence wait, query readback) and the host work between submissions are not in them.
     // chunkWallMs = chunkRecordMs + chunkSubmitMs + chunkWaitMs + readback; totalMs - chunkWallMs = host time between
@@ -119,6 +123,17 @@ class AndroidBurstCoordinator final {
     void setRextureProbe(RextureObserver observer) {
         rextureObserver_ = std::move(observer);
         rextureDebug_ = false;
+    }
+    // Rexture alignment computed outside (on the CPU, overlapped with the merge). begin() is called once per run, before
+    // any companion, with the noise model the merge uses. fetch(frame, gridW, gridH) is asked before a companion is
+    // processed: a pointer to that frame's finest-level flow (gridW x gridH cells, x and y per cell, full-resolution
+    // pixels; it must stay valid until run() returns) makes the merge take it instead of aligning the frame, nullptr
+    // leaves the frame to the GPU. Cleared with empty functions.
+    using ExternalFlowBegin = std::function<void(float noiseAlpha, float noiseBeta)>;
+    using ExternalFlowFetch = std::function<const float*(std::uint32_t frame, std::uint32_t gridW, std::uint32_t gridH)>;
+    void setExternalFlow(ExternalFlowBegin begin, ExternalFlowFetch fetch) {
+        externalFlowBegin_ = std::move(begin);
+        externalFlowFetch_ = std::move(fetch);
     }
     AndroidBurstCoordinator() = default;
     ~AndroidBurstCoordinator() { reset(); }
@@ -206,6 +221,8 @@ class AndroidBurstCoordinator final {
     bool estimateNoiseFromBurst(const std::vector<BurstFrame>& frames, std::uint32_t ref, const FrameLoad& frameLoad,
                                 BurstStageTimings& timings);
     RextureObserver rextureObserver_{};
+    ExternalFlowBegin externalFlowBegin_{};
+    ExternalFlowFetch externalFlowFetch_{};
     bool rextureDebug_ = false, arenaRextureDebug_ = false;
     bool rextureDetailRestore_ = false;
     bool rextureMovingRestore_ = true;
@@ -241,6 +258,7 @@ class AndroidBurstCoordinator final {
     HostBuffer noiseStats_{};
     HostBuffer hotPixels_{};
     HostBuffer effectiveFrames_{};
+    HostBuffer externalFlow_{};  // two flow grids (one per pair slot), host -> GPU
     void ensureHostBuffer(HostBuffer& buffer, VkDeviceSize bytes);
     void destroyHostBuffer(HostBuffer& buffer) noexcept;
     void destroyHostBuffers() noexcept;

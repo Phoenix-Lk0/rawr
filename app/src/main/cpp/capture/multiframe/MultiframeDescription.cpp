@@ -150,8 +150,13 @@ std::string formatMultiframeTimings(const MultiframeStageTimings& stages, Multif
     out << "- Alignment: " << ms1(stages.alignmentTotalMs()) << " ms\n"
         << "  - Reference prepare: " << ms1(stages.refPrepareMs) << " ms\n"
         << "  - Companion prepare: " << ms1(stages.companionPrepareMs) << " ms\n"
-        << "  - Block/LK align: " << ms1(stages.alignMs) << " ms\n"
-        << "- Merge: " << ms1(stages.mergeTotalMs()) << " ms\n"
+        << "  - Block/LK align: " << ms1(stages.alignMs) << " ms\n";
+    if (stages.cpuAlignedFrames >= 0)
+        out << "  - CPU alignment: " << stages.cpuAlignedFrames << " frames on the CPU, " << stages.gpuAlignedFrames
+            << " on the GPU\n";
+    else
+        out << "  - CPU alignment: off\n";
+    out << "- Merge: " << ms1(stages.mergeTotalMs()) << " ms\n"
         << "  - Noise estimate: " << ms1(stages.noiseMs) << " ms\n"
         << "  - Reference stats: " << ms1(stages.refStatsMs) << " ms\n"
         << "  - Kernel stats: " << ms1(stages.kernelMs) << " ms\n"

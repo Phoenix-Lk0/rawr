@@ -343,6 +343,7 @@ data class SetMultiframeChromaDenoise(val enabled: Boolean) : SettingsApplicatio
 data class SetMultiframeRextureNativeRgb(val enabled: Boolean) : SettingsApplicationAction
 data class SetMultiframeRextureDetailRestore(val enabled: Boolean) : SettingsApplicationAction
 data class SetMultiframeRextureLongFrame(val enabled: Boolean) : SettingsApplicationAction
+data class SetMultiframeCpuAlign(val value: MultiframeCpuAlign) : SettingsApplicationAction
 
 data class SetMultiframeNumericValue(val parameter: MultiframeNumericParameter, val value: Float) :
     SettingsApplicationAction

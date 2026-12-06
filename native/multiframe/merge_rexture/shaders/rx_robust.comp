@@ -36,6 +36,8 @@ const float MOTION_THRESHOLD = 0.65, ROBUST_S1 = 1.5, ROBUST_S2 = 9.0, ROB_K = 0
 const float ROBUST_S1_TEXTURED = 1.0, TEX_LO = 1.0, TEX_HI = 1.6;
 const int T = 20;
 shared float sPre[T * T];
+shared float sTs[16];           // motion-prior scale of the 4 x 4 tiles the 20 x 20 guide window touches
+shared vec2 sFl[16];            // fine tile flow of the same tiles (clamped to the grid)
 
 // motion prior of fine tile t: s1 where the flow of the 3 x 3 neighbouring tiles spreads, else s2
 float tileScale(ivec2 t) {
@@ -68,9 +70,9 @@ float preAt(ivec2 q, ivec2 gsz) {
     float tot = 0.0;
     for (int j = 0; j < 2; ++j)
         for (int i = 0; i < 2; ++i) {
-            ivec2 tq = clamp(ivec2(b) + ivec2(i, j), ivec2(0), tn - 1);
+            const ivec2 jj = ivec2(b) + ivec2(i, j) - (ivec2(gl_WorkGroupID.xy) * 2 - 1);   // index into the workgroup's 4 x 4 tile flows
             float w = (i == 1 ? fr.x : 1.0 - fr.x) * (j == 1 ? fr.y : 1.0 - fr.y);
-            acc += w * imageLoad(flowI, tq).xy;
+            acc += w * sFl[jj.y * 4 + jj.x];
             tot += w;
         }
     bool ok = tot > 1e-8;
@@ -107,7 +109,8 @@ float preAt(ivec2 q, ivec2 gsz) {
     float nl = (8.0 / 9.0) * noise, nd = (2.0 / 9.0) * noise;
     float shrink = ds / max(ds + nd, 1e-30);
     if (ds > 0.0) ds = ds * shrink * shrink;
-    float sc = tileScale(clamp(q / 8, ivec2(0), tn - 1));    // tile of the quad: (2 q) / 16
+    const ivec2 tq8 = clamp(q / 8, ivec2(0), tn - 1);    // tile of the quad: (2 q) / 16
+    float sc = sTs[(tq8.y - (int(gl_WorkGroupID.y) * 2 - 1)) * 4 + (tq8.x - (int(gl_WorkGroupID.x) * 2 - 1))];
     if (sc < ROBUST_S2) {
         float texture = smoothstep(TEX_LO, TEX_HI, (v.x + v.y + v.z) / max(vn.x + vn.y + vn.z, 1e-30));
         sc = mix(sc, ROBUST_S1_TEXTURED, texture);
@@ -129,6 +132,12 @@ void main() {
     const int tid = t2.y * 16 + t2.x;
     const ivec2 o0 = ivec2(gl_WorkGroupID.xy) * 16;
     const ivec2 gsz = imageSize(baseMeanI);
+    if (tid < 16) {
+        const ivec2 tb = ivec2(gl_WorkGroupID.xy) * 2 - 1, tnn = imageSize(flowI), tc = clamp(tb + ivec2(tid & 3, tid >> 2), ivec2(0), tnn - 1);
+        sTs[tid] = tileScale(tc);
+        sFl[tid] = imageLoad(flowI, tc).xy;
+    }
+    barrier();
     for (int i = tid; i < T * T; i += 256) {
         ivec2 q = clamp(o0 - 2 + ivec2(i % T, i / T), ivec2(0), gsz - 1);   // minimum filter: edge 'nearest'
         sPre[i] = preAt(q, gsz);

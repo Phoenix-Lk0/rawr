@@ -331,7 +331,8 @@ class StillCaptureCoordinator(
                     multiframeTuning = current.activeMultiframeTuning,
                     multiframeBaseFrameMode = current.multiframeBaseFrameMode,
                     multiframeChromaDenoise = current.multiframeChromaDenoise,
-                    multiframeDetailRestore = current.multiframeRextureDetailRestore
+                    multiframeDetailRestore = current.multiframeRextureDetailRestore,
+                    multiframeCpuAlign = current.multiframeCpuAlign.nativeId
                 )
             } else {
                 preview.requestRawStillCapture(

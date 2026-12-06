@@ -55,8 +55,10 @@ void saveBurst(const std::string& path, multiframe::MultiframeWorkItem& work, co
 // everything the header needs out of the work item (and fixes its resolved recipes); saveBurstFrames then only reads
 // the burst's frames (GPU images, CPU source or acquisition journal) and the copied header.
 CaptureJob makeBurstJob(multiframe::MultiframeWorkItem& work);
+// cpuFlow (optional): every GPU frame read back for the journal is also offered to the CPU alignment.
 void saveBurstFrames(const std::string& path, CaptureJob& job, multiframe::FrozenBurst& burst, std::uint64_t requestId,
-                     const vulkan::VulkanContext& vulkan, std::mutex& queueMutex);
+                     const vulkan::VulkanContext& vulkan, std::mutex& queueMutex,
+                     multiframe::CpuFlowAligner* cpuFlow = nullptr);
 // lazy: only the reference frame is uploaded; the rest load on demand
 // (burst.loadFrame) and drop after the merge (burst.releaseFrame).
 std::unique_ptr<multiframe::MultiframeWorkItem> loadBurst(const std::string& path, const vulkan::VulkanContext& vulkan,

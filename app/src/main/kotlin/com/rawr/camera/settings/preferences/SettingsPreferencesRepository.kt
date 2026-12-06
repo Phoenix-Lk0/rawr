@@ -598,6 +598,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             selectedFilmPresetId = p[Keys.selectedFilmPresetId],
             filmPresets = FilmSimCodec.decodePresets(p[Keys.filmPresets]),
             multiframeBaseFrameMode = enumOrDefault(p[Keys.multiframeBaseFrameMode], d.multiframeBaseFrameMode),
+            multiframeCpuAlign = enumOrDefault(p[Keys.multiframeCpuAlign], d.multiframeCpuAlign),
             multiframeChromaDenoise = p[Keys.multiframeChromaDenoise] ?: d.multiframeChromaDenoise,
             multiframeRextureNativeRgb = p[Keys.multiframeRextureNativeRgb] ?: d.multiframeRextureNativeRgb,
             multiframeRextureDetailRestore = p[Keys.multiframeRextureDetailRestore] ?: d.multiframeRextureDetailRestore,
@@ -851,6 +852,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         }
         p[Keys.filmPresets] = FilmSimCodec.encodePresets(v.filmPresets)
         p[Keys.multiframeBaseFrameMode] = v.multiframeBaseFrameMode.name
+        p[Keys.multiframeCpuAlign] = v.multiframeCpuAlign.name
         p[Keys.multiframeChromaDenoise] = v.multiframeChromaDenoise
         p[Keys.multiframeRextureNativeRgb] = v.multiframeRextureNativeRgb
         p[Keys.multiframeRextureDetailRestore] = v.multiframeRextureDetailRestore
@@ -1242,6 +1244,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val filmPresets = stringPreferencesKey("film_presets")
         val agxLooks = stringPreferencesKey("agx_looks")
         val multiframeBaseFrameMode = stringPreferencesKey("multiframe_base_frame_mode")
+        val multiframeCpuAlign = stringPreferencesKey("multiframe_cpu_align")
         val multiframeChromaDenoise = booleanPreferencesKey("multiframe_chroma_denoise")
         val multiframeRextureNativeRgb = booleanPreferencesKey("multiframe_rexture_native_rgb")
         val multiframeRextureDetailRestore = booleanPreferencesKey("multiframe_rexture_detail_restore")

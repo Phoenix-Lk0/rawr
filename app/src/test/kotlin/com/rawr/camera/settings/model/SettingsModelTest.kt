@@ -637,6 +637,20 @@ class SettingsModelTest {
         assertEquals(1, MultiframeBaseFrameMode.Sharpest.nativeId)
     }
 
+    @Test fun multiframeCpuAlignDefaultsToAutoAndIsPersistable() {
+        var persisted: SettingsValues? = null
+        val controller = PersistentSettingsController(onValuesChanged = { persisted = it })
+        assertEquals(MultiframeCpuAlign.Auto, controller.state.value.values.multiframeCpuAlign)
+
+        controller.dispatch(SetMultiframeCpuAlign(MultiframeCpuAlign.Off))
+
+        assertEquals(MultiframeCpuAlign.Off, controller.state.value.values.multiframeCpuAlign)
+        assertEquals(MultiframeCpuAlign.Off, persisted?.multiframeCpuAlign)
+        // The native side reads these ids (MultiframeTuning::cpuAlignMode): 0 = Auto, 1 = always on, 2 = off.
+        assertEquals(listOf(0, 1, 2), MultiframeCpuAlign.entries.map { it.nativeId })
+        assertEquals(listOf("Auto", "Always on", "Off"), MultiframeCpuAlign.entries.map { it.label })
+    }
+
     @Test fun multiframeNativeContractKeepsItsLayout() {
         val native = MultiframeTuning().nativeValues()
         assertEquals(22, native.size)

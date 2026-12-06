@@ -190,6 +190,9 @@ rawr_test(film_scratch_estimate_test
 rawr_test(public_description_test
   "${RAWR_ROOT}/tests/native/public_description_test.cpp"
   "${RAWR_ROOT}/app/src/main/cpp/tonemap/ColorRenderProfile.cpp")
+rawr_test(cpu_align_policy_test
+  "${RAWR_ROOT}/tests/native/cpu_align_policy_test.cpp"
+  "${RAWR_ROOT}/app/src/main/cpp/capture/multiframe/CpuAlignPolicy.cpp")
 rawr_test(multiframe_exif_test
   "${RAWR_ROOT}/tests/native/multiframe_exif_test.cpp"
   "${RAWR_ROOT}/app/src/main/cpp/capture/multiframe/MultiframeDescription.cpp")

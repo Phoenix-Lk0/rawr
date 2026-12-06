@@ -70,6 +70,10 @@ struct MultiframeTuning {
     // relative to Camera2 AE (< 0). Older journals carry none.
     std::uint32_t underFrames = 0;
     float underEv = -3.0f;
+    // Appended after the under frames (journal prefix-compatible), from Ed's #183: Rexture CPU alignment, 0 = Auto (by the
+    // GPU's measured alignment cost), 1 = always on, 2 = off. Journals without it read Auto. (Ed's layout puts it right after
+    // rextureDetailRestore; this fork's HDR+ Bracketed under frames came first.)
+    std::uint32_t cpuAlignMode = 0;
 };
 
 }  // namespace rawrcam::capture::multiframe

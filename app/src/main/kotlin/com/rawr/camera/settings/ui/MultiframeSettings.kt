@@ -99,6 +99,22 @@ internal fun MultiframeSettings(state: SettingsUiState, dispatch: SettingsDispat
                     enabled = enabled && tuning.maxFrames >= 3,
                     testTag = SettingsTestTags.row("Multiframe", "long_frame")
                 ) { dispatch.invoke(SetMultiframeRextureLongFrame(it)) }
+                SettingDivider()
+                DropdownChoiceRow(
+                    title = "CPU Alignment",
+                    selected = state.values.multiframeCpuAlign,
+                    values = MultiframeCpuAlign.entries,
+                    label = { it.label },
+                    enabled = enabled,
+                    optionText = {
+                        when (it) {
+                            MultiframeCpuAlign.Auto -> "Only on phones whose graphics chip is slow at alignment (learned from your shots)"
+                            MultiframeCpuAlign.On -> "Always; can cost a few percent on a fast phone"
+                            MultiframeCpuAlign.Off -> "The graphics chip aligns every frame"
+                        }
+                    },
+                    testTag = SettingsTestTags.row("Multiframe", "cpu_align")
+                ) { dispatch.invoke(SetMultiframeCpuAlign(it)) }
             }
             // HDR+ Bracketed sets its own frame counts in its group below.
             if (!bracketed) {

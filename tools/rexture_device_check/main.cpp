@@ -26,6 +26,9 @@
 #include <string>
 #include <vector>
 
+#ifdef RAWR_HAVE_ALIGN_CPU
+#include "CpuAlignFeed.h"
+#endif
 #include "RextureStageObserver.h"
 #include "StageDump.h"
 #include "vk_test_common.hpp"
@@ -124,6 +127,7 @@ int main(int argc, char** argv) {
         bool movingRestore = true;    // --moving (moving-texture restore, on by default)
         int nativeRgb = -1;           // --native-rgb 0|1: time the native-RGB prepare step after the merge
         bool amazePath = false;       // --amaze-path: time the other JPEG input (re-mosaic prepare + AMaZE) after the merge
+        int cpuAlign = 0;             // --cpu-align N: companions aligned on the CPU (N threads) from the far end of the burst, the GPU does the rest
         for (int i = 1; i < argc; ++i) {
             const std::string a = argv[i];
             auto need = [&]() { if (i + 1 >= argc) throw std::invalid_argument("missing value for " + a); return std::string(argv[++i]); };
@@ -141,6 +145,7 @@ int main(int argc, char** argv) {
             else if (a == "--moving") movingRestore = std::stoi(need()) != 0;
             else if (a == "--native-rgb") nativeRgb = std::stoi(need());
             else if (a == "--amaze-path") amazePath = true;
+            else if (a == "--cpu-align") cpuAlign = std::stoi(need());
             else if (a == "--strip-rows")   // the grain pass's strip height: the output must not depend on it
                 rawr::raw_gpu_pipeline::RextureRecorder::setStripRowsForTesting(std::uint32_t(std::stoul(need())));
             else if (a.rfind("--", 0) == 0) throw std::invalid_argument("unknown flag " + a);
@@ -274,6 +279,18 @@ int main(int argc, char** argv) {
                 dump->image("support", arena.image("rx_support"), 1);
             });
         }
+#ifdef RAWR_HAVE_ALIGN_CPU
+        std::unique_ptr<CpuAlignFeed> cpuFeed;
+        if (cpuAlign > 0) {
+            if (merge != "rexture" || lazy || !dumpDir.empty()) throw std::invalid_argument("--cpu-align needs --merge rexture, no --lazy and no --dump-stages");
+            std::vector<const std::uint16_t*> rawPointers;
+            for (int i = 0; i < count; ++i) rawPointers.push_back(reinterpret_cast<const std::uint16_t*>(raws[i % stored].data()));
+            cpuFeed = std::make_unique<CpuAlignFeed>(std::move(rawPointers), std::vector<std::array<float, 4>>(count, blackSeen),
+                                                     std::vector<float>(count, whiteSeen), ref, int(width), int(height), cpuAlign);
+            coordinator.setExternalFlow([&](float alpha, float beta) { cpuFeed->begin(alpha, beta); },
+                                        [&](std::uint32_t frame, std::uint32_t gw, std::uint32_t gh) { return cpuFeed->fetch(frame, gw, gh); });
+        }
+#endif
         coordinator.setRextureDetailRestore(detailRestore);
         coordinator.setRextureMovingRestore(movingRestore);
         coordinator.initialize(ctx.pd, ctx.dev, ctx.qf,
@@ -307,6 +324,9 @@ int main(int argc, char** argv) {
                 };
             }
             result = coordinator.run(burst, ref, consumed, load);
+#ifdef RAWR_HAVE_ALIGN_CPU
+            if (cpuFeed) cpuFeed->report();
+#endif
             const auto& t = result.timings;
             std::printf("run=%d frames=%d total_ms=%.2f base_prepare_ms=%.2f base_kernel_rcd_ms=%.2f companion_prepare_ms=%.2f "
                         "alignment_ms=%.2f robustness_ms=%.2f accumulation_ms=%.2f finalize_ms=%.2f init_ms=%.2f "

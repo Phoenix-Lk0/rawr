@@ -69,6 +69,8 @@ struct MultiframeStageTimings {
     // Wall time of the merge run against its GPU-timestamped stages: the stage times below are GPU intervals, the merge
     // also waits on the queue and the GPU idles between its submissions. 0 = not measured.
     double mergeWallMs = 0.0, mergeGpuMs = 0.0, mergeWaitMs = 0.0;
+    // CPU alignment (trial): -1 = not used for this shot, else the companions aligned on the CPU and on the GPU.
+    int cpuAlignedFrames = -1, gpuAlignedFrames = 0;
     std::string initNote = "cold";
     [[nodiscard]] double alignmentTotalMs() const noexcept { return refPrepareMs + companionPrepareMs + alignMs; }
     [[nodiscard]] double mergeTotalMs() const noexcept {
