@@ -198,3 +198,9 @@ data object TriggerCapture : ApplicationCaptureAction
 
 /** From apos-fandango's rawr-xiaomi14u (flash, Dec 5): what the camera runs: 0 off, 1 auto, 2 on, 3 torch. */
 data class SetFlashMode(val mode: Int) : ApplicationCaptureAction
+
+/** From apos-fandango's rawr-xiaomi14u (Night, Dec 4): the shutter in NIGHT: plan the shot from the viewfinder's exposure and take it. */
+data class StartNight(val plan: com.rawr.camera.night.NightPlan, val timeS: Int) : ApplicationCaptureAction
+
+/** From apos-fandango's rawr-xiaomi14u (Night): stop the run now and merge the frames already taken. */
+data object StopNight : ApplicationCaptureAction

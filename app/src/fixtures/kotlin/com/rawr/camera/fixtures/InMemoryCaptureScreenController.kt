@@ -233,7 +233,8 @@ class InMemoryCaptureScreenController(
                 triggerCaptureOrSelfTimer()
             }
 
-            is com.rawr.camera.architecture.SetFlashMode -> Unit
+            is com.rawr.camera.architecture.SetFlashMode, is com.rawr.camera.architecture.StartNight,
+            com.rawr.camera.architecture.StopNight -> Unit
         }
     }
 

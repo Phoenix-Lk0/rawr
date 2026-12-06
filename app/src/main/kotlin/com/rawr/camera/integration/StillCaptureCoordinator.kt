@@ -188,11 +188,30 @@ class StillCaptureCoordinator(
         val workerStartedNs = if (BuildConfig.DEBUG) android.os.SystemClock.elapsedRealtimeNanos() else 0L
         if (BuildConfig.DEBUG) Log.i(TAG, "CAPTURE_TIMING stage=worker_start token=${input.requestedAtNs} " +
             "clickElapsedMs=${(workerStartedNs - input.requestedAtNs) / 1e6} monoMs=${System.nanoTime() / 1e6}")
+        // Night (from apos-fandango's rawr-xiaomi14u): an armed Night run takes its planned frame count, merged whatever
+        // the merge setting (HDR+ Bracketed's darker after-shutter frames and Rexture's long frames sit it out).
+        val nightFrames = com.rawr.camera.night.NightRun.takeFrames()
         val current = try { CaptureRecipe.freezeAssets(application, input.settings) }
             finally { input.releaseAssets() }
+            .let { v ->
+                if (nightFrames == null) v
+                else {
+                    val t = v.activeMultiframeTuning
+                    v.copy(
+                        experimentalMultiframeEnabled = true,
+                        multiframeRextureLongFrame = false,
+                        multiframeTuningByLens = v.lastLensId?.let { v.multiframeTuningByLens - it } ?: v.multiframeTuningByLens,
+                        multiframeTuning = t.copy(
+                            maxFrames = nightFrames.coerceIn(2, 30),
+                            mergeAlgorithm = if (t.mergeAlgorithm == MultiframeMergeAlgorithm.HdrPlusBracketed)
+                                MultiframeMergeAlgorithm.HdrPlusQuality else t.mergeAlgorithm
+                        )
+                    )
+                }
+            }
             // Flash (from apos-fandango's rawr-xiaomi14u): a flash shot is one fresh frame; frames with and without flash
             // can't merge.
-            .let { v -> if (com.rawr.camera.flash.FlashSettings.stillFlash) v.copy(experimentalMultiframeEnabled = false) else v }
+            .let { v -> if (nightFrames == null && com.rawr.camera.flash.FlashSettings.stillFlash) v.copy(experimentalMultiframeEnabled = false) else v }
         input.frozenAssetId = current.selectedUserLutProfileId
         val filmDescription =
             if (current.filmSimEnabled) current.filmSimLook.describeFilm() else null
@@ -201,8 +220,9 @@ class StillCaptureCoordinator(
             "workerElapsedMs=${(android.os.SystemClock.elapsedRealtimeNanos() - workerStartedNs) / 1e6}")
         val acquireStartedNs = if (BuildConfig.DEBUG) android.os.SystemClock.elapsedRealtimeNanos() else 0L
         if (BuildConfig.DEBUG) Log.i(TAG, "CAPTURE_TIMING stage=acquire event=begin token=${input.requestedAtNs} monoMs=${System.nanoTime() / 1e6}")
-        val multiframeFrames =
-            if (current.experimentalMultiframeEnabled) {
+        var nightFrameCount = -1
+        val multiframeFrames = try {
+            (if (current.experimentalMultiframeEnabled) {
                 val tuning = current.activeMultiframeTuning
                 preview.prepareExperimentalMultiframe(
                     tuning.zslFrames(), tuning.allPostShutterFrames(),
@@ -212,7 +232,11 @@ class StillCaptureCoordinator(
                 }.coerceAtMost(30)
             } else {
                 0
-            }
+            }).also { nightFrameCount = it }
+        } finally {
+            // Night: the frames are in (or failed); the exposure can go back (after the single frame, without them).
+            if (nightFrames != null) com.rawr.camera.night.NightRun.acquired(single = nightFrameCount < 2)
+        }
         if (BuildConfig.DEBUG) Log.i(TAG, "CAPTURE_TIMING stage=acquire event=end token=${input.requestedAtNs} frames=$multiframeFrames " +
             "wallMs=${(android.os.SystemClock.elapsedRealtimeNanos() - acquireStartedNs) / 1e6}")
         val multiframe = multiframeFrames >= 2

@@ -31,6 +31,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -506,9 +507,11 @@ internal fun ModeSelectorStrip(
         horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CaptureMode.entries.forEach { mode ->
-            val isSelected = state.captureMode == mode
-            val label = tr(if (mode == CaptureMode.Photo) "PHOTO" else "VIDEO")
+        // Rawr 17U fork: PHOTO, VIDEO, NIGHT (NIGHT is Photo with the Night plan; from apos-fandango's rawr-xiaomi14u).
+        val nightOn by com.rawr.camera.night.NightSettings.modeOn.collectAsState()
+        listOf(CaptureMode.Photo to false, CaptureMode.Video to false, CaptureMode.Photo to true).forEach { (mode, nightTab) ->
+            val isSelected = state.captureMode == mode && (mode == CaptureMode.Video || nightTab == nightOn)
+            val label = tr(if (nightTab) "NIGHT" else if (mode == CaptureMode.Photo) "PHOTO" else "VIDEO")
             Box(
                 Modifier
                     .height(28.dp)
@@ -523,13 +526,14 @@ internal fun ModeSelectorStrip(
                         }
                     )
                     .padding(horizontal = 16.dp)
-                    .testTag(CaptureTestTags.captureMode(mode.name))
+                    .testTag(CaptureTestTags.captureMode(if (nightTab) "Night" else mode.name))
                     .then(
                         if (enabled) {
                             Modifier.captureClickable(shape = CaptureTextRippleShape) {
-                                if (!isSelected) {
+                                if (!isSelected && com.rawr.camera.night.NightRun.run.value == null) {
                                     haptics.selection()
-                                    dispatch(SetCaptureMode(mode))
+                                    com.rawr.camera.night.NightSettings.setMode(nightTab)
+                                    if (state.captureMode != mode) dispatch(SetCaptureMode(mode))
                                 }
                             }
                         } else {
@@ -571,6 +575,10 @@ internal fun Shutter(
     longExposure: LongExposureUiState = LongExposureUiState()
 ) {
     val haptics = LocalCaptureHaptics.current
+    // Rawr 17U fork, NIGHT (from apos-fandango's rawr-xiaomi14u): the shutter plans and takes the Night shot; during a
+    // run it is a stop square (the frames in are merged).
+    val night by com.rawr.camera.night.NightSettings.modeOn.collectAsState()
+    val nightRun by com.rawr.camera.night.NightRun.run.collectAsState()
     // The ring runs from the press over queue + exposure + readout: the HAL
     // can report capture start a full exposure late, so waiting for it would
     // show a spinner through the whole exposure and flash the ring.
@@ -612,7 +620,7 @@ internal fun Shutter(
                 contentDescription = if (countingDown) "Cancel self timer" else "Shutter"
                 onClick {
                     haptics.capture()
-                    dispatch(TriggerCapture)
+                    dispatch(if (night) com.rawr.camera.night.NightControl.pressAction() else TriggerCapture)
                     true
                 }
             }.pointerInput(Unit) {
@@ -620,7 +628,7 @@ internal fun Shutter(
                     pressed = true
                     try {
                         haptics.capture()
-                        dispatch(TriggerCapture)
+                        dispatch(if (night) com.rawr.camera.night.NightControl.pressAction() else TriggerCapture)
                         tryAwaitRelease()
                     } finally {
                         pressed = false
@@ -629,7 +637,9 @@ internal fun Shutter(
             },
         contentAlignment = Alignment.Center
     ) {
-        Box(
+        if (night && nightRun != null) {
+            Box(Modifier.size(28.dp).background(CaptureColors.Danger, RoundedCornerShape(6.dp)))
+        } else Box(
             Modifier.size(CaptureDimens.ShutterInner)
                 .background(Color(0xFFF5F5F5).copy(alpha = if (exposing) .35f else 1f), CircleShape)
         )

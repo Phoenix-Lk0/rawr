@@ -751,6 +751,21 @@ struct NativeCameraController::Impl final : CameraEventSink {
         if (submitted) *submitted = *pair;
         return true;
     }
+    // From apos-fandango's rawr-xiaomi14u (Night): stop early. Drops the long frames still exposing / queued and restarts the viewfinder.
+    bool abortLongExposure() {
+        std::lock_guard<std::mutex> lock(mutex);
+        const uint64_t tag = longExposureTag.load(std::memory_order_relaxed);
+        if (tag == 0 || !deviceSession.session()) return false;
+        const int status = deviceSession.session()->abortCaptures();
+        longExposureTag.store(0, std::memory_order_relaxed);
+        longExposureFramesLeft.store(0, std::memory_order_relaxed);
+        longExposureStartMs.store(-1, std::memory_order_relaxed);
+        longExposureSubmitMs.store(-1, std::memory_order_relaxed);
+        const bool resumed = submitRepeatingLocked();
+        diag("CAMERA_LONG_EXPOSURE_ABORT tag=" + std::to_string(tag) + " status=" + std::to_string(status) +
+             " repeating=" + std::to_string(resumed ? 1 : 0));
+        return status == 0;
+    }
     // ---- Flash (from apos-fandango's rawr-xiaomi14u) (Dec 5) ----
     uint8_t flashModeWanted = 0;
     // The photo is the frame the flash lit (Dec 5 test: the tagged frame was often not the lit one). From the still's
@@ -2995,6 +3010,7 @@ bool NativeCameraController::longFramesWorthwhile() const {
 bool NativeCameraController::captureRextureLongFrames(uint64_t requestId, const metadata::FrameMetadataSnapshot& base, uint32_t count) {
     return impl_->captureRextureLongFrames(requestId, base, count);
 }
+bool NativeCameraController::abortLongExposure() { return impl_->abortLongExposure(); }
 void NativeCameraController::setFlashMode(int mode) { impl_->setFlashMode(mode); }
 bool NativeCameraController::flashStillArmed() const { return impl_->flashStillArmed(); }
 bool NativeCameraController::captureFlash(uint64_t requestId) { return impl_->captureFlash(requestId); }

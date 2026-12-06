@@ -91,6 +91,8 @@ class NativeCameraController {
     bool captureRextureLongFrames(uint64_t requestId, const metadata::FrameMetadataSnapshot& base, uint32_t count);
     // Flash (from apos-fandango's rawr-xiaomi14u) (Dec 5): 0 off, 1 auto, 2 on, 3 torch; whether a still fires it; the flash still itself.
     void setFlashMode(int mode);
+    // From apos-fandango's rawr-xiaomi14u (Night): drops a long-exposure burst's frames still to come (stop and merge).
+    bool abortLongExposure();
     bool flashStillArmed() const;
     bool captureFlash(uint64_t requestId);
     // Capture-stream routes (LensRoute::photoStream): `count` full-size

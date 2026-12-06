@@ -979,6 +979,10 @@ class MainActivity : ComponentActivity() {
     private fun triggerShutter() {
         if (captureViewModel.controller.state.value.captureMode == CaptureMode.Video) {
             toggleVideoRecording()
+        } else if (com.rawr.camera.night.NightSettings.modeOn.value) {
+            // NIGHT (from apos-fandango's rawr-xiaomi14u): a shutter key takes the planned shot, or stops a run going
+            // (the frames in are merged).
+            captureViewModel.controller.dispatch(com.rawr.camera.night.NightControl.pressAction())
         } else {
             captureViewModel.controller.dispatch(TriggerCapture)
         }

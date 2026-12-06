@@ -302,6 +302,21 @@ uint32_t SessionEngine::prepareExperimentalMultiframe(uint32_t maxFrames, uint32
          static_cast<unsigned long long>(requestId), collector->expected(), frames.size(), appended);
     return multiframe.preparedFrameCount();
 }
+bool SessionEngine::stopLongExposureBurst() {
+    std::shared_ptr<rawrcam::capture::multiframe::BracketCollector> collector;
+    {
+        std::lock_guard<std::mutex> lock(longBurstMu_);
+        collector = longBurstCollector_.lock();
+        longBurstCollector_.reset();
+    }
+    if (!collector) return false;
+    // From apos-fandango's rawr-xiaomi14u (Night): stop the camera first (frames still exposing / queued are dropped), then end the wait: take()
+    // returns the frames already in, and they merge as a shorter burst.
+    if (auto* controller = cameraControls_.controller()) controller->abortLongExposure();
+    collector->abandon();
+    LOGI("MULTIFRAME_LONG_BURST_STOP request=%llu", static_cast<unsigned long long>(collector->requestId()));
+    return true;
+}
 uint32_t SessionEngine::prepareLongExposureBurst(uint32_t maxFrames, int64_t exposureTimeNs) {
     auto* controller = cameraControls_.controller();
     if (!controller) return 0u;
@@ -311,6 +326,10 @@ uint32_t SessionEngine::prepareLongExposureBurst(uint32_t maxFrames, int64_t exp
         collector = capture_.multiframe().armLongExposureBurst(std::min<uint32_t>(maxFrames, capture::kMaxBurstFrames));
     }
     if (!collector) return 0u;
+    {
+        std::lock_guard<std::mutex> lock(longBurstMu_);
+        longBurstCollector_ = collector;
+    }
     const auto requestId = collector->requestId();
     const auto abandon = [&] {
         std::lock_guard<std::mutex> lock(mu_);

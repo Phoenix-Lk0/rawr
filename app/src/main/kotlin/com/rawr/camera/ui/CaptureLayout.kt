@@ -110,10 +110,14 @@ internal fun PhysicalCaptureLayout(
     androidx.compose.runtime.remember(flashContext) { com.rawr.camera.flash.FlashSettings.init(flashContext) }
     val flashMode by com.rawr.camera.flash.FlashSettings.mode.collectAsState()
     val torchOn by com.rawr.camera.flash.FlashSettings.torch.collectAsState()
-    val flashApplied = if (isVideo) (if (torchOn) 3 else 0) else flashMode.ordinal
+    val nightOn by com.rawr.camera.night.NightSettings.modeOn.collectAsState()
+    // No flash in NIGHT (long tripod frames).
+    val flashApplied = if (isVideo) (if (torchOn) 3 else 0) else if (nightOn) 0 else flashMode.ordinal
     androidx.compose.runtime.LaunchedEffect(flashApplied, state.selectedLensId, state.captureMode) {
         dispatch(com.rawr.camera.architecture.SetFlashMode(flashApplied))
     }
+    // NIGHT is Photo with the Night plan: Video (however it was reached) leaves it.
+    androidx.compose.runtime.LaunchedEffect(isVideo) { if (isVideo) com.rawr.camera.night.NightSettings.setMode(false) }
     // 17U: optional Do Not Disturb for the length of a recording (Settings > Video).
     val dndContext = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.DisposableEffect(recordingNow) {

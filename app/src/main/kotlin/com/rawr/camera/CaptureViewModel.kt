@@ -185,7 +185,13 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
 
     private val settingsSync by lazy {
         com.rawr.camera.integration.CaptureSettingsSync(
-            viewModelScope, settingsEditor.values, { latestSettings }, previewCoordinator, controller,
+            viewModelScope,
+            // Rawr 17U fork, NIGHT (from apos-fandango's rawr-xiaomi14u): Night always merges, so its frame ring runs
+            // whatever the merge setting.
+            kotlinx.coroutines.flow.combine(settingsEditor.values, com.rawr.camera.night.NightSettings.modeOn) { values, night ->
+                if (night && !values.isVideo) values.copy(experimentalMultiframeEnabled = true) else values
+            },
+            { latestSettings }, previewCoordinator, controller,
             sensedFlicker = auxSensors.flickerFrequency,
             sensedFlickerPeriodNs = auxSensors.flickerPeriodNs
         )

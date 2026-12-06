@@ -674,6 +674,8 @@ private fun FlashTopBarButton(state: CaptureUiState, o: com.rawr.camera.model.Or
     val video = state.captureMode == com.rawr.camera.model.CaptureMode.Video
     val mode by com.rawr.camera.flash.FlashSettings.mode.collectAsState()
     val torch by com.rawr.camera.flash.FlashSettings.torch.collectAsState()
+    val night by com.rawr.camera.night.NightSettings.modeOn.collectAsState()
+    if (night && !video) return  // NIGHT: no flash
     val active = if (video) torch else mode != com.rawr.camera.flash.FlashMode.Off
     val icon = when {
         video -> FlashIcons.Torch

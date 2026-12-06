@@ -159,6 +159,8 @@ class SessionEngine {
     uint32_t prepareExperimentalMultiframe(uint32_t maxFrames, uint32_t longFrames = 0u, bool rextureLongFrame = false);
     // From apos-fandango's rawr-xiaomi14u (flash, Dec 5): 0 off, 1 auto, 2 on, 3 torch.
     void setFlashMode(int mode);
+    // From apos-fandango's rawr-xiaomi14u (Night): ends a long-exposure burst now; the frames already in are merged.
+    bool stopLongExposureBurst();
     uint64_t startPreparedMultiframeCapture(rawrcam::encoding::dng::DngCaptureContext baseDng,
                                             rawrcam::encoding::dng::DngCaptureContext mergedDng,
                                             rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
@@ -417,6 +419,8 @@ class SessionEngine {
     uint32_t prepareCornerBurst(uint32_t maxFrames);
     // Long shutter on a viewfinder-stream lens: a burst of post-shutter
     // frames at that shutter, adopted as the prepared merge (0: none).
+    std::mutex longBurstMu_;
+    std::weak_ptr<rawrcam::capture::multiframe::BracketCollector> longBurstCollector_;
     uint32_t prepareLongExposureBurst(uint32_t maxFrames, int64_t exposureTimeNs);
     uint64_t nextFullSizeBurstTag_ = 1ull << 62;  // apart from photo request ids
     // A capture-stream lens: photos come only from its full-size stills, never a binned viewfinder frame.
