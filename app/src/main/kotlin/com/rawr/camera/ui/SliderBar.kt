@@ -147,9 +147,10 @@ private fun SliderRuler(spec: SliderBarSpec, modifier: Modifier, compact: Boolea
     val spacingPx = with(density) { spec.spacingDp.dp.toPx() }
     var dragPx by remember(spec.tag) { mutableFloatStateOf(0f) }
     val labelEvery = if (spec.labels.size <= 16) 1 else if (spec.labels.size <= 40) 3 else 5
-    val accent = CaptureColors.Accent
+    // Dock layout: the marker and the value in hand are white (the theme colour is left to recording).
+    val accent = if (DockLayout.on) androidx.compose.ui.graphics.Color.White else CaptureColors.Accent
     val labelStyle = TextStyle(color = Color.White.copy(alpha = .55f), fontSize = 9.sp, fontFamily = CaptureMono)
-    val compactCurrentStyle = TextStyle(color = CaptureColors.Accent, fontSize = 11.sp, fontFamily = CaptureMono, fontWeight = FontWeight.Bold)
+    val compactCurrentStyle = TextStyle(color = accent, fontSize = 11.sp, fontFamily = CaptureMono, fontWeight = FontWeight.Bold)
     val currentStyle = TextStyle(color = accent, fontSize = 13.sp, fontFamily = CaptureMono, fontWeight = FontWeight.Bold)
     BoxWithConstraints(
         modifier.pointerInput(spec.tag) {

@@ -95,7 +95,7 @@ internal fun NightPanel(state: CaptureUiState, dispatch: CaptureDispatch, modifi
             .flatSheet(androidx.compose.foundation.shape.RoundedCornerShape(14.dp), Color.Black.copy(alpha = .66f))
             .testTag("night_panel")
             .padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (DockLayout.on) 0.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val r = run
@@ -151,7 +151,8 @@ private fun NightChip(
         Modifier
             .width(width)
             .height(48.dp)
-            .viewfinderChip(active = active)
+            // Dock layout: a cell like the rest (name over value, a hairline, white when set), no chip.
+            .then(if (DockLayout.on) Modifier.dockCell(false) else Modifier.viewfinderChip(active = active))
             .testTag(tag)
             .then(
                 if (onClick != null) Modifier.captureClickable(shape = CaptureTextRippleShape) {
@@ -161,7 +162,12 @@ private fun NightChip(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Column(Modifier.uprightInLandscape(o), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (DockLayout.on) Column(Modifier.uprightInLandscape(o).dockDot(active), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, color = DockLayout.Label, fontFamily = CaptureMono, fontWeight = FontWeight.SemiBold,
+                fontSize = 7.5.sp, maxLines = 1, softWrap = false)
+            Text(value, color = valueColor ?: if (active) Color.White else DockLayout.Idle, fontFamily = CaptureMono,
+                fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+        } else Column(Modifier.uprightInLandscape(o), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 value,
                 color = valueColor ?: if (active) CaptureColors.AccentSoft else Color.White.copy(alpha = .95f),
