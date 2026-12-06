@@ -157,7 +157,8 @@ internal fun PhysicalCaptureLayout(
             PanelPlace.keptLandscape = valuesBelow && keepBottom &&
                 state.orientation == com.rawr.camera.model.Orientation.Landscape
         }
-        val panelOpen = valuesBelow && !landscapePanel && !cleanRecording && (LookSheetState.open ||
+        // Dock layout: the FILM / LOOK sheet opens over the picture's foot and takes no one's room.
+        val panelOpen = valuesBelow && !landscapePanel && !cleanRecording && ((LookSheetState.open && !DockLayout.on) ||
             (state.whiteBalancePanelOpen && (keepBottom || state.orientation != com.rawr.camera.model.Orientation.Landscape)))
         val sheetOverPicture = landscapePanel && !cleanRecording &&
             (LookSheetState.open || state.whiteBalancePanelOpen)
