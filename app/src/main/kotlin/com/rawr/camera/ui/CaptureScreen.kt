@@ -77,7 +77,14 @@ fun CaptureScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .statusBarsPadding()
+                        // Full screen (DockLayout.fullscreen): the status bar is hidden; its strip stays, as the room
+                        // around the front camera's hole.
+                        .then(
+                            if (DockLayout.fullscreen) Modifier.windowInsetsPadding(
+                                androidx.compose.foundation.layout.WindowInsets.displayCutout
+                                    .only(androidx.compose.foundation.layout.WindowInsetsSides.Top)
+                            ) else Modifier.statusBarsPadding()
+                        )
                         .navigationBarsPadding()
             )
         }

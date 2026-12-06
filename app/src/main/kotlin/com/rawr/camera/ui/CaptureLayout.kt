@@ -170,7 +170,9 @@ internal fun PhysicalCaptureLayout(
         // shutter) opens the rest of the options over the picture's foot, where the value tapes open too. Not in
         // the panel beside the picture yet.
         val dockTop = DockLayout.on && valuesBelow && !landscapePanel
-        androidx.compose.runtime.SideEffect { DockLayout.rowActive = dockTop }
+        // The dock in the panel beside the picture (mock-up G2).
+        val dockSide = DockLayout.on && landscapePanel
+        androidx.compose.runtime.SideEffect { DockLayout.rowActive = dockTop; DockLayout.side = dockSide }
         val valuesReserve = if (valuesBelow) CaptureDimens.QuickRowHeight + 4.dp else 0.dp
         val monitorRows = if (valuesBelow) 1 else 2
         val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight -
@@ -194,7 +196,7 @@ internal fun PhysicalCaptureLayout(
             } else {
                 Box(Modifier.graphicsLayer { alpha = cleanAlpha }) {
                     CaptureTopBar(state, dispatch, onOpenSettings, videoLocked = videoLocked,
-                        vfControlsHidden = quick.anyVfControlHidden, dockPart = if (dockTop) 1 else 0)
+                        vfControlsHidden = quick.anyVfControlHidden, dockPart = if (dockTop || dockSide) 1 else 0)
                 }
             }
             // The info bar can be hidden (VF CONTROLS); its row keeps its height so the frame never moves.
@@ -282,6 +284,24 @@ internal fun PhysicalCaptureLayout(
                 // portrait inside it, so they do not turn on their own.
                 // Rawr 17U fork, U6: held sideways an open FILM / LOOK / WB sheet opens over the picture, along its
                 // bottom as the phone is held, at the picture's full length: the panel beside it is only ~216 dp across.
+                // Dock: only the FILM / LOOK sheet goes over the picture; the values stay in the panel (lookOnly).
+                val lookOnly = dockSide && LookSheetState.open && !state.whiteBalancePanelOpen
+                // Dock: the tray, the Fn row and the tape of the value in hand, along the picture's foot as held.
+                if (dockSide && !cleanRecording && (!sheetOverPicture || lookOnly)) {
+                    Box(Modifier.fillMaxWidth().height(photoFrame.height)) {
+                        Box(Modifier.fillMaxSize().turnedPanel()) {
+                            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 4.dp)) {
+                                if (!lookOnly) DockTrayView()
+                                if (DockLayout.fnOpen && !lookOnly) {
+                                    CaptureTopBar(state.copy(orientation = com.rawr.camera.model.Orientation.Portrait), dispatch,
+                                        onOpenSettings, videoLocked = videoLocked, vfControlsHidden = quick.anyVfControlHidden,
+                                        background = Color.Black.copy(alpha = .6f), dockPart = 2)
+                                }
+                                if (!lookOnly) SliderBarView()
+                            }
+                        }
+                    }
+                }
                 if (sheetOverPicture) {
                     Box(Modifier.fillMaxWidth().height(photoFrame.height)) {
                         Box(Modifier.fillMaxSize().turnedPanel()) {
@@ -299,7 +319,7 @@ internal fun PhysicalCaptureLayout(
                                 forceTonemapStrip = isVideo,
                                 filmQuick = filmQuick,
                                 onFilmEvent = onFilmEvent,
-                                quick = viewfinderQuick,
+                                quick = if (lookOnly) viewfinderQuick.copy(showExposure = false) else viewfinderQuick,
                                 onQuickEvent = onQuickEvent
                             )
                         }
@@ -346,7 +366,7 @@ internal fun PhysicalCaptureLayout(
                                 Modifier.turnedPanel().padding(vertical = 6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
                             ) {
-                                if (!sheetOverPicture) ViewfinderBottomSlot(
+                                if (!sheetOverPicture || lookOnly) ViewfinderBottomSlot(
                                     state = upright,
                                     dispatch = dispatch,
                                     renderProfiles = renderProfiles.copy(locked = isVideo && videoLocked),
@@ -356,7 +376,7 @@ internal fun PhysicalCaptureLayout(
                                     forceTonemapStrip = isVideo,
                                     filmQuick = filmQuick,
                                     onFilmEvent = onFilmEvent,
-                                    quick = viewfinderQuick,
+                                    quick = if (lookOnly) viewfinderQuick.copy(showLook = false) else viewfinderQuick,
                                     onQuickEvent = onQuickEvent
                                 )
                                 CaptureControls(

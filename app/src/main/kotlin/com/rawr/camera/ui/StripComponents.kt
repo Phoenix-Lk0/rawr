@@ -398,7 +398,7 @@ internal fun CompactParamShell(
     var tileWidthPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val narrowTile = with(LocalDensity.current) { tileWidthPx > 0 && tileWidthPx.toDp() < 68.dp }
     // Dock layout: the tape opens over the picture's foot (not in the controls); its value is the one lit.
-    val lit = scrubbing || (tile && (SliderBar.inControls || DockLayout.rowActive) && SliderBar.spec?.tag == testTag)
+    val lit = scrubbing || (tile && (SliderBar.inControls || DockLayout.active) && SliderBar.spec?.tag == testTag)
     Box(
         modifier
             .testTag(testTag)

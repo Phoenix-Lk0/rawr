@@ -149,7 +149,7 @@ private fun CompactStripStack(
             LookSheetState.film = filmOwner
         }
         // Dock layout: over the picture the sheet gets the trays' dark backing.
-        val dockSheet = if (DockLayout.rowActive && LookSheetState.open) Modifier
+        val dockSheet = if (DockLayout.active && LookSheetState.open) Modifier
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .background(androidx.compose.ui.graphics.Color(0xEB0E0E10), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
             .padding(6.dp) else Modifier
@@ -187,7 +187,7 @@ private fun CompactStripStack(
         // Held sideways it moves to the panel beside the picture, unless the bottom layout is kept there.
         val wbBelow = PanelPlace.below && state.whiteBalancePanelOpen && !PanelPlace.sideways
         // Dock layout: the FILM / LOOK sheet opens over the picture's foot, above the values (mock-up F2): nothing gives way.
-        val panelBelow = (PanelPlace.below && LookSheetState.open && quick.showLook && !DockLayout.rowActive) || wbBelow
+        val panelBelow = (PanelPlace.below && LookSheetState.open && quick.showLook && !DockLayout.active) || wbBelow
         if (wbBelow) WhiteBalanceSheet(state, dispatch, Modifier.fillMaxWidth().padding(bottom = CaptureDimens.ControlGap))
         LaunchedEffect(panelBelow) { if (panelBelow) SliderBar.close() }
         if (quick.showExposure && !panelBelow) {
@@ -203,7 +203,8 @@ private fun CompactStripStack(
                 )
             }
             // Single-tap slider bar (ISO / SS / EV / WB / focus) sits right above the row it edits.
-            if (!SliderBar.inControls) SliderBarView()
+            // Dock, panel beside the picture: the tape opens along the picture's foot instead (CaptureLayout).
+            if (!SliderBar.inControls && !DockLayout.side) SliderBarView()
             CompactParamRow(
                 state = state,
                 dispatch = dispatch,

@@ -142,12 +142,12 @@ internal fun CaptureControls(
             // Rawr 17U fork, regrouped capture screen: the tape of the value in hand opens here, in place of the lens
             // row (which keeps its room, hidden), so the picture stays whole.
             // Dock layout: the tape opens over the picture's foot, above the values row (the lenses stay).
-            androidx.compose.runtime.SideEffect { SliderBar.inControls = tight && !DockLayout.rowActive }
+            androidx.compose.runtime.SideEffect { SliderBar.inControls = tight && !DockLayout.active }
             val teleTape = tight && SliderBar.spec == null && !TeleZoomSheetState.alwaysOnNow && TeleZoomSheetState.barShown &&
                 TeleZoomSheetState.shownStyle.aboveRow && state.teleZoomAvailable() && !state.whiteBalancePanelOpen &&
                 !LookSheetState.open
             // Dock layout: the tape opens in the options row instead (CaptureLayout), so the lenses stay on screen.
-            val tape = ((tight && SliderBar.spec != null) || teleTape) && !panelOpen && !DockLayout.rowActive
+            val tape = ((tight && SliderBar.spec != null) || teleTape) && !panelOpen && !DockLayout.active
             Box(
                 Modifier.fillMaxWidth()
                     .onGloballyPositioned { if (tight) PanelPlace.lensRowPx = it.size.height }
@@ -177,7 +177,8 @@ internal fun CaptureControls(
                 // recording time left, then the sound meter, the record button and LOOK. The PHOTO / VIDEO strip
                 // sits lower, the spare length around the shutter row.
                 val openGateVideo = isVideo && openGatePanel
-                if (!isVideo) {
+                // Dock: multiframe, FILM and LOOK are cells (the options along the picture's top, and Fn).
+                if (!isVideo && !DockLayout.on) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -194,7 +195,7 @@ internal fun CaptureControls(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (!isVideo) {
+                    if (!isVideo || (DockLayout.on && !openGateVideo)) {
                         Thumbnail(state = state, imageUri = latestImageUri, onClick = onOpenLatestImage,
                             onLongClick = onOpenRenderer, modifier = Modifier, size = 52.dp)
                     } else if (openGateVideo) {
@@ -210,10 +211,12 @@ internal fun CaptureControls(
                         Shutter(dispatch = dispatch, modifier = Modifier, countingDown = state.selfTimerRemainingMs != null,
                             longExposure = state.longExposure)
                     }
-                    if (isVideo) LookSheetButton(Modifier.graphicsLayer { alpha = selectorsAlpha })
+                    // Dock: Fn as a disc (small beside the shutter, so a press meant for the shutter does not land on it).
+                    if (DockLayout.on) DockFnButton(Modifier.graphicsLayer { alpha = selectorsAlpha })
+                    else if (isVideo) LookSheetButton(Modifier.graphicsLayer { alpha = selectorsAlpha })
                     else Spacer(Modifier.size(52.dp))
                     // Rawr 17U fork: the front camera in the video (Settings > Video > Front camera).
-                    if (isVideo) FrontPipButton(locked = recordingLock, frontMain = frontMainLens, modifier = Modifier.graphicsLayer { alpha = selectorsAlpha })
+                    if (isVideo && !DockLayout.on) FrontPipButton(locked = recordingLock, frontMain = frontMainLens, modifier = Modifier.graphicsLayer { alpha = selectorsAlpha })
                 }
                 Spacer(Modifier.weight(1f))
                 ModeSelectorStrip(
@@ -975,7 +978,7 @@ internal fun DockFnButton(modifier: Modifier = Modifier) {
     if (DockLayout.relief) {
         // Relief: a capsule - a disc in the tone and the look in use beside it (the disc alone when the phone is
         // turned with the bottom layout kept: the capsule would not fit across the row).
-        val wide = !PanelPlace.keptLandscape
+        val wide = !PanelPlace.keptLandscape && !PanelPlace.sideways
         Row(
             modifier
                 .height(46.dp)

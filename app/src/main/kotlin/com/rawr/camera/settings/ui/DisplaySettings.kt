@@ -130,6 +130,13 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 testTag = SettingsTestTags.row("DisplayControls", "pinch_zoom")
             ) { com.rawr.camera.settings.model.DigitalZoomSettings.setEnabled(it) }
             SettingDivider()
+            SettingsSwitchRow(
+                title = "Full screen",
+                checked = com.rawr.camera.ui.DockLayout.fullscreen,
+                supportingText = "Hides the status bar (clock, battery, icons) on the capture screen. A swipe down from the top shows it for a moment",
+                testTag = SettingsTestTags.row("DisplayControls", "fullscreen")
+            ) { com.rawr.camera.ui.DockLayout.setFullscreen(controlsContext, it) }
+            SettingDivider()
             // Rawr 17U fork: the dock capture layout, in testing (ui/DockLayout.kt).
             SettingsSwitchRow(
                 title = "New capture layout (testing)",

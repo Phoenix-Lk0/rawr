@@ -34,10 +34,32 @@ object DockLayout {
         get() = rowState.value
         set(value) { rowState.value = value }
 
+    // The dock in the panel beside the picture (phone held sideways without "Keep the bottom layout"; mock-up G2):
+    // the fixed options along the picture's top edge, the panel in the dock's style, Fn / tapes / trays / sheets
+    // along the picture's foot as the phone is held.
+    private val sideState = mutableStateOf(false)
+    var side: Boolean
+        get() = sideState.value
+        set(value) { sideState.value = value }
+
+    /** The dock's rules for where things open apply: the row above the picture, or the panel beside it. */
+    val active: Boolean get() = rowState.value || sideState.value
+
+    // Full screen: the status bar's clock and icons are hidden on the capture screen (their strip stays, around the
+    // front camera's hole).
+    private val fullState = mutableStateOf(false)
+    val fullscreen: Boolean get() = fullState.value
+
+    fun setFullscreen(context: Context, value: Boolean) {
+        fullState.value = value
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("fullscreen", value).apply()
+    }
+
     fun load(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         state.value = prefs.getBoolean(KEY, false)
         reliefState.value = prefs.getBoolean("relief", true)
+        fullState.value = prefs.getBoolean("fullscreen", false)
         toneState.value = prefs.getInt("tone", 0).coerceIn(0, Tones.lastIndex)
         prefs.getStringSet("pins_photo", null)?.let { photoPins.value = it.toSet() }
         prefs.getStringSet("pins_video", null)?.let { videoPins.value = it.toSet() }

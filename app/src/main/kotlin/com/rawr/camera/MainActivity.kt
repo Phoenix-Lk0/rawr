@@ -504,6 +504,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         captureViewModel.foreground.resume(this)
         captureViewModel.setUiPresentationActive(true)
+        // Rawr 17U fork: full screen (Settings > Display & Control): no status bar on the capture screen; a swipe
+        // from the top shows it for a moment.
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).let { bars ->
+            bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            val status = androidx.core.view.WindowInsetsCompat.Type.statusBars()
+            if (com.rawr.camera.ui.DockLayout.fullscreen) bars.hide(status) else bars.show(status)
+        }
         ringStart()
     }
 
