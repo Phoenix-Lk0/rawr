@@ -143,6 +143,7 @@ internal class CaptureSettingsSync(
             previewCoordinator.setFilmSimLook(look.toFloatArray(), look.toIntArray())
         }
         syncSetting({ it.peakingSensitivityId }) { id ->
+            com.rawr.camera.ui.PeakingLevelState.id = id
             val sensitivity =
                 when (id) {
                     "peaking.low" -> 0.25f

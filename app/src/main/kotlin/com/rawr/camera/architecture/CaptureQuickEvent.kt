@@ -35,4 +35,6 @@ sealed interface CaptureQuickEvent {
     data class SetLensBarGrouping(val value: com.rawr.camera.settings.model.LensBarGrouping) :
         CaptureQuickEvent
     data class SetLensBarSize(val value: com.rawr.camera.settings.model.LensBarSize) : CaptureQuickEvent
+    /** Rawr 17U fork: focus peaking sensitivity from the MONITOR tab ("peaking.low" / "peaking.normal" / "peaking.high"). */
+    data class SetPeakingSensitivity(val id: String) : CaptureQuickEvent
 }

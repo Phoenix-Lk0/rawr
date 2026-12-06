@@ -267,6 +267,11 @@ private const val HELP_HL_MODE =
         "OPP adds THR (where clipping starts) and CMP (highlight compression)."
 
 /** Tabs of the viewfinder top sheet, in order. LENS is photo only; VF follows the "eye controls" setting. */
+/** Rawr 17U fork: the focus peaking sensitivity id, mirrored from the settings for the MONITOR tab's chip. */
+internal object PeakingLevelState {
+    var id by mutableStateOf("peaking.normal")
+}
+
 internal enum class QuickSheetTab(val label: String) {
     Exposure("EXPO"), Highlights("HIGHL"), Detail("DETAIL"), Lens("LENS"), Monitor("MONITOR"), Scopes("SCOPES"), Vf("VF")
 }
@@ -513,6 +518,19 @@ internal fun ViewfinderQuickPanel(
                                     if (peaking && !always) com.rawr.camera.model.OverlayMode.PeakingAlways
                                     else com.rawr.camera.model.OverlayMode.Peaking))
                             }
+                            // Sensitivity, the same setting as Settings > Display (as in apos-fandango's rawr-xiaomi14u 55584558).
+                            val levels = listOf("peaking.low" to "LOW", "peaking.normal" to "NORMAL", "peaking.high" to "HIGH")
+                            val level = levels.indexOfFirst { it.first == PeakingLevelState.id }.coerceAtLeast(0)
+                            RailChip(
+                                value = levels[level].second,
+                                label = "PEAK LVL",
+                                active = peaking,
+                                enabled = true,
+                                description = "Peaking sensitivity ${levels[level].second}. Tap to cycle.",
+                                tag = CaptureTestTags.monitorArm("peaking_level"),
+                                width = chipWidth,
+                                help = HELP_PEAK_LEVEL
+                            ) { onEvent(CaptureQuickEvent.SetPeakingSensitivity(levels[(level + 1) % levels.size].first)) }
                         }
                         listOf(
                             Triple("RAW HIGHL", com.rawr.camera.model.OverlayMode.RawHighlights, HELP_RAW_HL),
@@ -771,6 +789,8 @@ private fun FrameStepper(
 
 private const val HELP_PEAKING =
     "Peaking: outlines what is in focus. FOCUS shows it while you focus; ALWAYS keeps it on, also in auto focus, to see what the camera is focusing on."
+private const val HELP_PEAK_LEVEL =
+    "Peaking sensitivity: LOW outlines only the sharpest edges, HIGH outlines more. Same setting as Settings > Display."
 private const val HELP_RAW_HL =
     "Raw highlights: marks the areas clipped in the RAW, before any tone mapping."
 private const val HELP_TONEMAP_S =

@@ -593,6 +593,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 CaptureQuickEvent.ShowAllVfControls -> c.copy(vfShowLook = true, vfShowExposure = true, vfShowInfoBar = true)
                 is CaptureQuickEvent.SetLensBarGrouping -> c.copy(lensBarGrouping = event.value)
                 is CaptureQuickEvent.SetLensBarSize -> c.copy(lensBarSize = event.value)
+                is CaptureQuickEvent.SetPeakingSensitivity -> c.copy(peakingSensitivityId = event.id)
                 CaptureQuickEvent.ToggleDenoise ->
                     if (video) c.copy(videoDenoiseEnabled = !c.videoDenoiseEnabled)
                     else c.copy(photoDenoise = c.photoDenoise.withMaster(
