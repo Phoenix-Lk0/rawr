@@ -195,7 +195,10 @@ internal fun CaptureControls(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (!isVideo || (DockLayout.on && !openGateVideo)) {
+                    if (isVideo && DockLayout.on && !openGateVideo && recordingLock) {
+                        // Not while recording (as in portrait): its room kept so the shutter stays where it was.
+                        Spacer(Modifier.size(52.dp))
+                    } else if (!isVideo || (DockLayout.on && !openGateVideo)) {
                         Thumbnail(state = state, imageUri = latestImageUri, onClick = onOpenLatestImage,
                             onLongClick = onOpenRenderer, modifier = Modifier, size = 52.dp)
                     } else if (openGateVideo) {
@@ -237,8 +240,9 @@ internal fun CaptureControls(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Dock layout: the gallery in VIDEO too (the newest capture, photo or video).
-                        if (!isVideo || DockLayout.rowActive) {
+                        // Dock layout: the gallery in VIDEO too (the newest capture, photo or video); not while a
+                        // recording runs (Paulo, Dec 7: it stayed on screen, a tap there only opens the last file).
+                        if (!isVideo || (DockLayout.rowActive && !recordingLock)) {
                             Thumbnail(
                                 state = state,
                                 imageUri = latestImageUri,
