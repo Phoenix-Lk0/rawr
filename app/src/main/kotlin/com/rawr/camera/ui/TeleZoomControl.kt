@@ -162,11 +162,11 @@ internal object TeleZoomSheetState {
     var lensPopupOpen by androidx.compose.runtime.mutableStateOf(false)
 
     /**
-     * Rawr 17U fork: Always On as it applies now. Held sideways with the bottom layout kept, an edge style is drawn as
-     * the tape under the picture (shownStyle), which would cover it for good: there the tape only opens from the TELE
-     * cell, as the other values' tapes.
+     * Rawr 17U fork: Always On as it applies now. (Held sideways with the bottom layout kept an edge style was drawn as
+     * the tape under the picture and Always On left out there; since Dec 7 the edge control itself stays, turned
+     * upright at the picture's foot by the thumb - CaptureViewfinder - so Always On applies everywhere again.)
      */
-    val alwaysOnNow: Boolean get() = alwaysOn && !(PanelPlace.keptLandscape && !style.aboveRow)
+    val alwaysOnNow: Boolean get() = alwaysOn
 
     /** The bar above the exposure row: opened, or always on while no other slider sits there. */
     val barShown: Boolean get() = (open || (alwaysOnNow && SliderBar.spec == null)) && !lensPopupOpen
@@ -174,13 +174,9 @@ internal object TeleZoomSheetState {
     /** The edge control (Wheel / Dial / Rocker): opened, or always on. */
     val edgeShown: Boolean get() = open || alwaysOn
 
-    /**
-     * Rawr 17U fork: the style drawn now. Held sideways with the bottom layout kept (PanelPlace.keptLandscape) an edge
-     * control would sit along the top of the picture, its scale running the wrong way: the TELE cell's tape under the
-     * picture takes its place, as the other values' tapes.
-     */
+    /** Rawr 17U fork: the style drawn now (the chosen one; see alwaysOnNow for the kept bottom layout held sideways). */
     val shownStyle: com.rawr.camera.model.TeleZoomStyle
-        get() = if (PanelPlace.keptLandscape && !style.aboveRow) com.rawr.camera.model.TeleZoomStyle.TAPE else style
+        get() = style
 }
 
 /**

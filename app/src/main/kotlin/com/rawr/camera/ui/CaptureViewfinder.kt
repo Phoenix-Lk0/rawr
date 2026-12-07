@@ -479,7 +479,17 @@ internal fun CaptureViewfinder(
         if (TeleZoomSheetState.edgeShown && !TeleZoomSheetState.shownStyle.aboveRow &&
             state.teleZoomAvailable() && !state.whiteBalancePanelOpen
         ) {
-            Box(controlFrameModifier.zIndex(4f), contentAlignment = Alignment.CenterEnd) {
+            if (PanelPlace.keptLandscape) {
+                // Held sideways with the bottom layout kept (Paulo, Dec 7): turned upright, at the picture's foot on
+                // the right as the phone is held, by the thumb, above the exposure values (it used to give way to the
+                // TELE cell's tape).
+                Box(controlFrameModifier.zIndex(4f)) {
+                    TeleEdgeControl(state, dispatch, Modifier
+                        .align(if (DeviceLandscapeSide.turnDegrees > 0f) Alignment.BottomStart else Alignment.TopEnd)
+                        .padding(6.dp)
+                        .uprightPanelInLandscape(Orientation.Landscape))
+                }
+            } else Box(controlFrameModifier.zIndex(4f), contentAlignment = Alignment.CenterEnd) {
                 TeleEdgeControl(state, dispatch, Modifier.padding(end = 6.dp))
             }
         }
