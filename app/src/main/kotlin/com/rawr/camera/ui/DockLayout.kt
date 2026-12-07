@@ -64,6 +64,7 @@ object DockLayout {
         toneState.value = prefs.getInt("tone", 0).coerceIn(0, Tones.lastIndex)
         prefs.getStringSet("pins_photo", null)?.let { photoPins.value = it.toSet() }
         prefs.getStringSet("pins_video", null)?.let { videoPins.value = it.toSet() }
+        loadCustom(context)
     }
 
     fun set(context: Context, value: Boolean) {
@@ -110,6 +111,69 @@ object DockLayout {
         pins.value = if (id in pins.value) pins.value - id else pins.value + id
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putStringSet(if (video) "pins_video" else "pins_photo", pins.value).apply()
+    }
+
+    // Customised viewfinder (Paulo, Dec 7, mock-up A): with EDIT on, every cell of the option rows, the values and
+    // the lenses shows a "-" to hide it (a "+" brings it back) and a long press drags it along its row. Kept per
+    // mode: photo, video and NIGHT. The shutter, the modes, Fn, EDIT and SETUP never hide.
+    fun modeKey(video: Boolean, night: Boolean): String = if (video) "video" else if (night) "night" else "photo"
+
+    private val hiddenState = mutableStateOf<Map<String, Set<String>>>(emptyMap())
+    private val orderState = mutableStateOf<Map<String, List<String>>>(emptyMap())
+
+    fun isHidden(mode: String, id: String): Boolean = id in (hiddenState.value[mode] ?: emptySet())
+
+    fun toggleHidden(context: Context, mode: String, id: String) {
+        val now = hiddenState.value[mode] ?: emptySet()
+        val next = if (id in now) now - id else now + id
+        hiddenState.value = hiddenState.value + (mode to next)
+        prefs(context).edit().putStringSet("hidden_$mode", next).apply()
+    }
+
+    /** The row's items in the saved order; those never moved keep their place after the moved ones. */
+    fun <T> ordered(mode: String, row: String, items: List<T>, id: (T) -> String): List<T> {
+        val saved = orderState.value["$mode:$row"] ?: return items
+        return items.withIndex().sortedBy { (i, item) ->
+            val at = saved.indexOf(id(item))
+            if (at >= 0) at else saved.size + i
+        }.map { it.value }
+    }
+
+    /** Moves [id] one place along its row ([step] -1 or +1), within the order [shown] on screen now. */
+    fun move(context: Context, mode: String, row: String, shown: List<String>, id: String, step: Int) {
+        val i = shown.indexOf(id)
+        val j = i + step
+        if (i < 0 || j < 0 || j > shown.lastIndex) return
+        val next = shown.toMutableList().apply { add(j, removeAt(i)) }
+        orderState.value = orderState.value + ("$mode:$row" to next)
+        prefs(context).edit().putString("order_${mode}_$row", next.joinToString(",")).apply()
+    }
+
+    /** RESET: the mode as it came - nothing hidden, the first order, the first options in the row above the picture. */
+    fun reset(context: Context, mode: String, video: Boolean) {
+        hiddenState.value = hiddenState.value - mode
+        orderState.value = orderState.value.filterKeys { !it.startsWith("$mode:") }
+        if (video) videoPins.value = videoDefault else photoPins.value = photoDefault
+        prefs(context).edit().apply {
+            remove("hidden_$mode")
+            OrderRows.forEach { remove("order_${mode}_$it") }
+            remove(if (video) "pins_video" else "pins_photo")
+        }.apply()
+    }
+
+    private val OrderRows = listOf("opt1", "opt2", "val", "lens")
+    private val Modes = listOf("photo", "video", "night")
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun loadCustom(context: Context) {
+        val p = prefs(context)
+        hiddenState.value = Modes.associateWith { p.getStringSet("hidden_$it", null)?.toSet() ?: emptySet() }
+        orderState.value = buildMap {
+            Modes.forEach { m -> OrderRows.forEach { r ->
+                p.getString("order_${m}_$r", null)?.takeIf { it.isNotBlank() }?.let { put("$m:$r", it.split(",")) }
+            } }
+        }
     }
 
     // The look of the dock's controls (mock-ups E1-E3, Dec 6). Relief: every option is a separate matte key, what is

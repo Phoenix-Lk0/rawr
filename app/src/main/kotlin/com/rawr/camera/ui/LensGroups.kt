@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -252,12 +253,47 @@ internal fun LensGroupSelector(
         }
     }
 
+    // Customised viewfinder (dock layout): the lenses in the order set with EDIT, the hidden ones left out - the
+    // lens in use stays on the row even when hidden.
+    val nightOn by com.rawr.camera.night.NightSettings.modeOn.collectAsState()
+    val lensMode = DockLayout.modeKey(state.captureMode == CaptureMode.Video, nightOn)
+    val groupMap = groups.toMap()
+    val multiOn = android.os.Build.DEVICE == "nezha" && state.captureMode == CaptureMode.Photo
+    val entries = groups.map { it.first } + (if (multiOn) listOf("multi") else emptyList())
+    val visibleIds = (if (DockLayout.on) DockLayout.ordered(lensMode, "lens", entries) { it } else entries)
+        .filter { !DockLayout.on || DockLayout.editing || it == selectedGroup || !DockLayout.isHidden(lensMode, it) }
     Row(
         // Scrolls sideways only when the groups don't fit (rare once variants are grouped).
         modifier.then(if (DockLayout.on) Modifier.dockTrack() else Modifier).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(if (DockLayout.on && PanelPlace.sideways) 2.dp else 6.dp)
     ) {
-        groups.forEach { (key, members) ->
+        visibleIds.forEach { key ->
+            androidx.compose.runtime.key(key) {
+            DockEditable(lensMode, "lens", key, visibleIds) {
+            if (key == "multi") {
+        // Rawr 17U fork: MULTI opens the multi-lens camera (0.6x, 1x and 3.2x at once, a DNG from each). Photo only,
+        // Xiaomi 17 Ultra only. Idea from Tadi Channel (Telegram) and Google's android/camera-samples.
+        if (android.os.Build.DEVICE == "nezha" && state.captureMode == CaptureMode.Photo) {
+            LensButtonFace(
+                displayName = "Multi 3 lenses",  // written as the other lenses ("Front"), not in capitals
+                selected = false,
+                enabled = enabled,
+                state = state,
+                modifier = Modifier
+                    .testTag("capture_multi_lens")
+                    .then(
+                        if (enabled) Modifier.captureCombinedClickable(shape = CapturePalette.shape()) {
+                            haptics.selection()
+                            context.startActivity(
+                                android.content.Intent(context, com.rawr.camera.multi.MultiLensActivity::class.java)
+                            )
+                        } else Modifier
+                    )
+                    .semantics { contentDescription = "Multi-lens camera" }
+            )
+        }
+            } else {
+            val members = groupMap.getValue(key)
             val isActive = key == selectedGroup
             val tapClock = remember(key) { LensTapClock() }
             val shown = members.firstOrNull { it.id == state.selectedLensId }
@@ -438,27 +474,9 @@ internal fun LensGroupSelector(
                     }
                 }
             }
-        }
-        // Rawr 17U fork: MULTI opens the multi-lens camera (0.6x, 1x and 3.2x at once, a DNG from each). Photo only,
-        // Xiaomi 17 Ultra only. Idea from Tadi Channel (Telegram) and Google's android/camera-samples.
-        if (android.os.Build.DEVICE == "nezha" && state.captureMode == CaptureMode.Photo) {
-            LensButtonFace(
-                displayName = "Multi 3 lenses",  // written as the other lenses ("Front"), not in capitals
-                selected = false,
-                enabled = enabled,
-                state = state,
-                modifier = Modifier
-                    .testTag("capture_multi_lens")
-                    .then(
-                        if (enabled) Modifier.captureCombinedClickable(shape = CapturePalette.shape()) {
-                            haptics.selection()
-                            context.startActivity(
-                                android.content.Intent(context, com.rawr.camera.multi.MultiLensActivity::class.java)
-                            )
-                        } else Modifier
-                    )
-                    .semantics { contentDescription = "Multi-lens camera" }
-            )
+            }
+            }
+            }
         }
     }
 }

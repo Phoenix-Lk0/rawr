@@ -78,8 +78,16 @@ internal fun CaptureTopBar(
     // the Fn row. EDIT (in the Fn row) makes a tap on any cell move it between the two.
     fun part(id: String): Boolean = !dockSplit || (dockPart == 1) == DockLayout.isPinned(dockVideo, id)
     val dockContext = androidx.compose.ui.platform.LocalContext.current
-    fun editOf(id: String): (() -> Unit)? =
-        if (dockSplit && DockLayout.editing) { { haptics.selection(); DockLayout.togglePin(dockContext, dockVideo, id) } } else null
+    // The row's cells, gathered first and laid out after in the order set with EDIT (DockEditable).
+    val nightOn by com.rawr.camera.night.NightSettings.modeOn.collectAsState()
+    val dockMode = DockLayout.modeKey(dockVideo, nightOn)
+    val dockRow = if (dockPart == 1) "opt1" else "opt2"
+    val cells = mutableListOf<Pair<String, @Composable () -> Unit>>()
+    fun cell(id: String, content: @Composable () -> Unit) {
+        if (!part(id)) return
+        if (dockSplit && !DockLayout.editing && DockLayout.isHidden(dockMode, id)) return
+        cells += id to content
+    }
     // Peaking and the waveform scope as cells (the VIEW sheet's chips): a tap cycles, a long press opens VIEW.
     val dockPeaking: @Composable () -> Unit = {
         val peaking = com.rawr.camera.model.OverlayMode.Peaking in state.armedOverlays
@@ -116,7 +124,7 @@ internal fun CaptureTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (state.captureMode == CaptureMode.Video) {
-            if (part("res")) TopBarSlot(editOf("res")) {
+            cell("res") {
                 // Rawr 17U fork: RAW video is always Open Gate: the button shows OPEN and does not cycle.
                 val rawCodec =
                     com.rawr.camera.video.VideoCodecSettings.codec == com.rawr.camera.video.VideoCodecSettings.Codec.Raw
@@ -137,10 +145,10 @@ internal fun CaptureTopBar(
                     }
                 )
             }
-            if (part("aspect")) TopBarSlot(editOf("aspect")) {
+            cell("aspect") {
                 VideoAspectTopBarChoice(state = state, dispatch = dispatch, enabled = !videoLocked, turned = turned)
             }
-            if (part("fps")) TopBarSlot(editOf("fps")) {
+            cell("fps") {
                 VideoTopBarChoice(
                     icon = Icons.Outlined.SlowMotionVideo,
                     label = "${state.effectiveVideoFps()}",
@@ -155,7 +163,7 @@ internal fun CaptureTopBar(
                     }
                 )
             }
-            if (part("log")) TopBarSlot(editOf("log")) {
+            cell("log") {
                 TextButton(
                     onClick = { haptics.selection(); dispatch(com.rawr.camera.architecture.ToggleVideoLog) },
                     enabled = !videoLocked,
@@ -173,29 +181,29 @@ internal fun CaptureTopBar(
                         modifier = Modifier.uprightInLandscape(o))
                 }
             }
-            if (part("codec")) TopBarSlot(editOf("codec")) {
+            cell("codec") {
                 // Rawr 17U fork (Paulo): the video format from a list at a tap - HEVC, HDR10 (HEVC + PQ), DV (Dolby
                 // Vision, HLG), APV (with a hardware encoder), RAW; a long press opens Settings > Video Encoder.
                 VideoFormatChoice(videoLocked, o)
             }
-            if (part("timer")) TopBarSlot(editOf("timer")) {
+            cell("timer") {
                 SelfTimerTopBarChoice(
                     state = state,
                     dispatch = dispatch,
                     orientation = o
                 )
             }
-            if (part("torch")) TopBarSlot(editOf("torch")) { FlashTopBarButton(state, o) }
-            if (dockSplit && part("look")) TopBarSlot(editOf("look")) { DockLookCell(o, dockContext) }
+            cell("torch") { FlashTopBarButton(state, o) }
+            if (dockSplit) cell("look") { DockLookCell(o, dockContext) }
             // The front camera in the video (PIP / DUAL), with the options Fn opens.
-            if (dockSplit && part("front")) TopBarSlot(editOf("front")) {
+            if (dockSplit) cell("front") {
                 FrontPipButton(
                     locked = videoLocked,
                     frontMain = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }?.isFrontLens() == true
                 )
             }
             // Gyro stabilisation (Settings > Video > Stabilisation): Off, Standard, Strong; not while recording.
-            if (dockSplit && part("stab")) TopBarSlot(editOf("stab")) {
+            if (dockSplit) cell("stab") {
                 var saved by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(com.rawr.camera.video.StabilizerSensor.mode(dockContext)) }
                 androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
                     saved = com.rawr.camera.video.StabilizerSensor.mode(dockContext)
@@ -218,7 +226,7 @@ internal fun CaptureTopBar(
                 }
             }
         } else {
-            if (part("file")) TopBarSlot(editOf("file")) {
+            cell("file") {
                 // A DNG-only (200 MP) lens pins the button to DNG; the saved choice returns on other lenses.
                 val dngOnly = state.capabilities.dngOnly
                 val format = com.rawr.camera.model.CaptureOutputFormat.from(state.dngEnabled, state.jpegEnabled, dngOnly)
@@ -259,10 +267,10 @@ internal fun CaptureTopBar(
                     )
                 }
             }
-            if (part("format")) TopBarSlot(editOf("format")) {
+            cell("format") {
                 PhotoAspectTopBarChoice(state = state, dispatch = dispatch, turned = turned)
             }
-            if (part("timer")) TopBarSlot(editOf("timer")) {
+            cell("timer") {
                 SelfTimerTopBarChoice(
                     state = state,
                     dispatch = dispatch,
@@ -271,10 +279,10 @@ internal fun CaptureTopBar(
             }
             // NIGHT has no flash: no empty slot for it.
             val nightTab by com.rawr.camera.night.NightSettings.modeOn.collectAsState()
-            if (!nightTab && part("flash")) TopBarSlot(editOf("flash")) { FlashTopBarButton(state, o) }
+            if (!nightTab) cell("flash") { FlashTopBarButton(state, o) }
             if (dockSplit) {
-                if (part("look")) TopBarSlot(editOf("look")) { DockLookCell(o, dockContext) }
-                if (part("film")) TopBarSlot(editOf("film")) {
+                cell("look") { DockLookCell(o, dockContext) }
+                cell("film") {
                     DockToggleCell("FILM", if (state.filmSimEnabled) "ON" else "OFF", state.filmSimEnabled, o,
                         onLongClick = {
                             dockContext.startActivity(com.rawr.camera.settings.SettingsActivity.openIntent(
@@ -282,7 +290,7 @@ internal fun CaptureTopBar(
                         }
                     ) { dispatch(com.rawr.camera.architecture.ToggleFilmSim) }
                 }
-                if (part("multif")) TopBarSlot(editOf("multif")) {
+                cell("multif") {
                     DockToggleCell(
                         "MULTI-F",
                         if (!state.experimentalMultiframeEnabled) "OFF" else when (state.multiframeAlgorithm) {
@@ -299,12 +307,12 @@ internal fun CaptureTopBar(
                 }
             }
             // Rawr 17U fork: the S/I priority switch, when Settings > Photo > Capture > S/I Toggle puts it here.
-            if (part("si") && PriorityToggleState.style == com.rawr.camera.model.PriorityToggleStyle.TOP_BAR && state.priorityToggleAvailable()) {
-                TopBarSlot(editOf("si")) { PriorityToggleTopBarButton(if (turned) state.copy(orientation = o) else state, dispatch) }
+            if (PriorityToggleState.style == com.rawr.camera.model.PriorityToggleStyle.TOP_BAR && state.priorityToggleAvailable()) {
+                cell("si") { PriorityToggleTopBarButton(if (turned) state.copy(orientation = o) else state, dispatch) }
             }
         }
         // Dock layout: white balance is a cell of the values row.
-        if (!DockLayout.on) TopBarSlot {
+        if (!DockLayout.on) cell("wb") {
             IconToggleButton(
                 checked =
                     state.whiteBalancePanelOpen ||
@@ -325,10 +333,10 @@ internal fun CaptureTopBar(
             }
         }
         if (dockSplit) {
-            if (part("peaking")) TopBarSlot(editOf("peaking")) { dockPeaking() }
-            if (part("scope")) TopBarSlot(editOf("scope")) { dockWave() }
+            cell("peaking") { dockPeaking() }
+            cell("scope") { dockWave() }
         }
-        if (part("view")) TopBarSlot(editOf("view")) {
+        cell("view") {
             IconToggleButton(
                 checked = state.monitorPanelOpen || state.armedOverlays.isNotEmpty() ||
                     state.falseColorManual || state.activeScopes.isNotEmpty() || vfControlsHidden,
@@ -347,7 +355,7 @@ internal fun CaptureTopBar(
                 TopBarGlyph(Icons.Outlined.Visibility, "VIEW", 22.dp, o)
             }
         }
-        if (part("setup")) TopBarSlot(editOf("setup")) {
+        cell("setup") {
             IconButton(
                 enabled = !videoLocked,
                 onClick = {
@@ -361,10 +369,33 @@ internal fun CaptureTopBar(
                 TopBarGlyph(Icons.Outlined.Settings, "SETUP", 21.dp, o)
             }
         }
-        // EDIT: a tap on any cell (in either row) then moves it between the row above the picture and this one.
-        if (dockSplit && dockPart == 2) TopBarSlot {
-            DockToggleCell("EDIT", if (DockLayout.editing) "DONE" else "\u00B7\u00B7\u00B7", DockLayout.editing, o, onLongClick = {}) {
-                DockLayout.editing = !DockLayout.editing
+        // The cells in the order set with EDIT (a long press drags one along its row); the hidden ones are left out,
+        // or shown faded with a "+" while EDIT is on.
+        val shownCells = if (dockSplit) DockLayout.ordered(dockMode, dockRow, cells) { it.first } else cells
+        val shownIds = shownCells.map { it.first }
+        shownCells.forEach { (id, content) ->
+            androidx.compose.runtime.key(id) {
+                if (dockSplit) {
+                    DockEditable(dockMode, dockRow, id, shownIds,
+                        Modifier.weight(1f).fillMaxHeight().dockCell(false),
+                        hideable = id != "setup",
+                        onTap = { haptics.selection(); DockLayout.togglePin(dockContext, dockVideo, id) }
+                    ) { content() }
+                } else TopBarSlot(content = content)
+            }
+        }
+        // EDIT: a tap on any cell (in either row) then moves it between the row above the picture and this one, the
+        // "-" / "+" hides or shows it, a long press drags it along its row; RESET puts the mode back as it came.
+        if (dockSplit && dockPart == 2) {
+            if (DockLayout.editing) TopBarSlot {
+                DockToggleCell("RESET", "ALL", false, o, onLongClick = {}) {
+                    DockLayout.reset(dockContext, dockMode, dockVideo)
+                }
+            }
+            TopBarSlot {
+                DockToggleCell("EDIT", if (DockLayout.editing) "DONE" else "\u00B7\u00B7\u00B7", DockLayout.editing, o, onLongClick = {}) {
+                    DockLayout.editing = !DockLayout.editing
+                }
             }
         }
     }
