@@ -479,7 +479,12 @@ internal fun CaptureViewfinder(
         if (TeleZoomSheetState.edgeShown && !TeleZoomSheetState.shownStyle.aboveRow &&
             state.teleZoomAvailable() && !state.whiteBalancePanelOpen
         ) {
+            // Whatever opens over the picture's foot there (the Fn row, a tape, a tray, LOOK, VIEW) takes the place:
+            // the control gives way until it closes (tele1: the Fn row covered it).
+            val footBusy = DockLayout.fnOpen || SliderBar.spec != null || DockTray.spec != null ||
+                LookSheetState.open || quickPanelOpen
             if (PanelPlace.keptLandscape) {
+                if (!footBusy) {
                 // Held sideways with the bottom layout kept (Paulo, Dec 7): turned upright, at the picture's foot on
                 // the right as the phone is held, by the thumb, above the exposure values (it used to give way to the
                 // TELE cell's tape).
@@ -488,6 +493,7 @@ internal fun CaptureViewfinder(
                         .align(if (DeviceLandscapeSide.turnDegrees > 0f) Alignment.BottomStart else Alignment.TopEnd)
                         .padding(6.dp)
                         .uprightPanelInLandscape(Orientation.Landscape))
+                }
                 }
             } else Box(controlFrameModifier.zIndex(4f), contentAlignment = Alignment.CenterEnd) {
                 TeleEdgeControl(state, dispatch, Modifier.padding(end = 6.dp))
