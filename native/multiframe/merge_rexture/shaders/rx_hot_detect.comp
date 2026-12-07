@@ -19,6 +19,8 @@ layout(push_constant) uniform P {
     float alpha, beta;  // normalised noise model: variance = alpha * x + beta
     float ratio;        // the site must exceed ratio x the brightest neighbour
     float sigmas;       // and the brightest neighbour by this many noise sigmas
+    int leak;           // Rawr 17U fork (Dec 7): 1 = measured against the second brightest neighbour, so two defects
+                        // side by side (same colour) are both found; 0 = the brightest (as before)
 }
 p;
 
@@ -29,14 +31,15 @@ float norm(uint v, ivec2 q) {
 
 bool impulse(ivec2 q, bool second) {
     float v = second ? norm(imageLoad(rawB, q).x, q) : norm(imageLoad(rawA, q).x, q);
-    float m = -1.0;
+    float m1 = -1.0, m2 = -1.0;  // the brightest neighbour and the second
     for (int dy = -2; dy <= 2; dy += 2)
         for (int dx = -2; dx <= 2; dx += 2) {
             if (dx == 0 && dy == 0) continue;
             ivec2 n = q + ivec2(dx, dy);
             float u = second ? norm(imageLoad(rawB, n).x, n) : norm(imageLoad(rawA, n).x, n);
-            m = max(m, u);
+            if (u > m1) { m2 = m1; m1 = u; } else if (u > m2) m2 = u;
         }
+    float m = p.leak != 0 ? m2 : m1;
     float floorM = max(m, 0.0);
     float sigma = sqrt(max(p.alpha * floorM + p.beta, 1e-12));
     return v > p.ratio * floorM && v - floorM > p.sigmas * sigma && v - floorM > 0.004;

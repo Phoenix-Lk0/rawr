@@ -15,6 +15,9 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>
+#endif
 namespace rawr::raw_gpu_pipeline {
 namespace {
 constexpr std::uint32_t kTimestampQueryCapacity = 64u;
@@ -469,6 +472,7 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
             float white;
             std::int32_t w, h, maxCount;
             float alpha, beta, ratio, sigmas;
+            std::int32_t leak;
         } dpc{};
         const auto& n0 = frames.front().parameters.normalization;
         for (int i = 0; i < 4; ++i) dpc.black[i] = n0.blackByPhase[std::size_t(i)];
@@ -485,6 +489,15 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
         }
         dpc.ratio = 1.5f;
         dpc.sigmas = 10.0f;
+        // Rawr 17U fork (Dec 7): against the second brightest same-colour neighbour, so pairs of defects are found too
+        // (hot1: groups of neighbouring dots were left). debug.rawr.hot.leak 0 = the brightest, as before (A/B).
+        dpc.leak = 1;
+#if defined(__ANDROID__)
+        {
+            char value[PROP_VALUE_MAX] = {0};
+            if (__system_property_get("debug.rawr.hot.leak", value) > 0) dpc.leak = std::atoi(value) != 0 ? 1 : 0;
+        }
+#endif
         struct ConcealPc {
             std::int32_t w, h, maxCount;
         } cpc{std::int32_t(width_), std::int32_t(height_), std::int32_t(kMaxHot)};
