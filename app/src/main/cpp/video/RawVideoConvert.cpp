@@ -156,6 +156,15 @@ RawVideoConverter::~RawVideoConverter() { close(); }
 
 void RawVideoConverter::setParams(const RawDngParams& params) {
     params_ = params;
+    // The lens distortion on the stored frames: the profile's model on the raw frame, moved by the columns the
+    // recording left out (the frames start at row 0).
+    frameDistortion_.reset();
+    if (params_.distortion && params_.rawWidth > 0 && params_.rawHeight > 0) {
+        if (auto m = geometry::scaledTo(*params_.distortion, params_.rawWidth, params_.rawHeight)) {
+            m->cx -= double(areaX_);
+            frameDistortion_ = *m;
+        }
+    }
     timeline_.clear();
     if (frames_.empty()) return;
     const double fps = std::max(1, params_.fps);
@@ -510,6 +519,28 @@ bool RawVideoConverter::writeDng(size_t index, int outFd, bool compressed, std::
     if (frameMeta && frameMeta->shading && mapWidth_ > 0 && mapHeight_ > 0) {
         std::vector<uint8_t> list = shadingOpcodes(*frameMeta->shading, width, height);
         if (!list.empty()) t.add(51009, 7, uint32_t(list.size()), std::move(list));
+    }
+    // Rawr 17U fork: the lens distortion as WarpRectilinear (OpcodeList3), as the photos' DNGs carry it.
+    if (frameDistortion_) {
+        auto m = *frameDistortion_;
+        m.width = width;
+        m.height = height;
+        if (const auto fit = geometry::fitWarpRectilinear(m, width, height)) {
+            std::vector<uint8_t> params;
+            be32(params, 1);  // planes: one set for all
+            for (double k : fit->kr) beDouble(params, k);
+            for (double k : fit->kt) beDouble(params, k);
+            beDouble(params, fit->center[0]);
+            beDouble(params, fit->center[1]);
+            std::vector<uint8_t> list;
+            be32(list, 1);
+            be32(list, 1);            // WarpRectilinear
+            be32(list, 0x01030000u);  // DNG 1.3
+            be32(list, 1);            // optional
+            be32(list, uint32_t(params.size()));
+            list.insert(list.end(), params.begin(), params.end());
+            t.add(51022, 7, uint32_t(list.size()), std::move(list));
+        }
     }
     // CinemaDNG: SMPTE time code of the frame (BCD frames, seconds, minutes, hours) and the frame rate.
     {

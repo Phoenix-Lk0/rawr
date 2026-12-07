@@ -57,6 +57,8 @@ class NativeCameraController {
     std::optional<std::pair<uint32_t, uint32_t>> lensRawSize(const std::string& lensId) const;
     // -1 while no selected camera context is available.
     int videoRotationDegrees(int deviceRotationDegrees) const;
+    // Rawr 17U fork: the lens profile's distortion model of the camera in use as JSON ("" = none), for RAW video.
+    std::string profileDistortionJson() const;
     bool setExposureMode(ExposureControlMode mode);
     void setManualExposureTimeNs(int64_t exposureTimeNs);
     void setManualSensitivity(int32_t sensitivity);

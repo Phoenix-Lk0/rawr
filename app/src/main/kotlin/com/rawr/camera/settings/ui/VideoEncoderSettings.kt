@@ -167,7 +167,7 @@ internal fun VideoEncoderSettings(state: SettingsUiState, dispatch: SettingsDisp
                 checked = encoder.gyroflowLog,
                 supportingText = "Records the gyroscope and accelerometer (about 200 Hz) into a .gcsv file named like the " +
                     "video. Videos in DCIM get it in Download/RAWR/Gyroflow; in a folder you picked it sits beside " +
-                    "the video, where Gyroflow loads it by itself.",
+                    "the video, where Gyroflow loads it by itself. RAW video: beside the .rraw, and in its CinemaDNG folder.",
                 testTag = SettingsTestTags.row("VideoEncoder", "gyroflow_log")
             ) { set(encoder.copy(gyroflowLog = it)) }
         }

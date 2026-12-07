@@ -475,6 +475,8 @@ add_library(rawrcam_native SHARED
 target_include_directories(rawrcam_native PRIVATE ../../../../native/tinydng)
 target_link_libraries(rawrcam_native PRIVATE rawr_tinydng)
 set_source_files_properties(video/RawVideoWriter.cpp video/RawVideoConvert.cpp video/RawVideoGpu.cpp PROPERTIES COMPILE_OPTIONS "-O3")
+# Rawr 17U fork: RAW video DNGs carry the lens distortion as WarpRectilinear (geometry/LensDistortion.cpp).
+target_link_libraries(rawrcam_native PRIVATE rawrcam_geometry)
 target_link_libraries(rawrcam_native PRIVATE rawrcam_backend_options rawrcam_dng_convert rawrcam_camera rawrcam_capture rawrcam_color rawrcam_develop rawrcam_diagnostics_logging rawrcam_encoding rawrcam_monitoring rawrcam_renderer rawrcam_session rawrcam_tonemap rawrcam_video rawrcam_vulkan)
 add_dependencies(rawrcam_native rawrcam_shader_headers)
 # libadrenotools owns its runtime hook targets. Do not name those private

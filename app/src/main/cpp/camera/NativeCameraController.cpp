@@ -3021,6 +3021,18 @@ int NativeCameraController::videoRotationDegrees(int deviceRotationDegrees) cons
         impl_->deviceSession.cameraContext()->geometry.sensorOrientationDegrees, deviceRotationDegrees,
         impl_->deviceSession.cameraContext()->lensFacing == ACAMERA_LENS_FACING_FRONT);
 }
+std::string NativeCameraController::profileDistortionJson() const {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    const auto& ctx = impl_->deviceSession.cameraContext();
+    if (!ctx || !ctx->profileDistortion) return {};
+    const auto& m = *ctx->profileDistortion;
+    std::ostringstream s;
+    s << std::setprecision(17) << "{\"width\":" << m.width << ",\"height\":" << m.height << ",\"fx\":" << m.fx
+      << ",\"fy\":" << m.fy << ",\"cx\":" << m.cx << ",\"cy\":" << m.cy << ",\"k\":[";
+    for (size_t i = 0; i < m.k.size(); ++i) s << (i ? "," : "") << m.k[i];
+    s << "],\"outputScale\":" << m.outputScale << "}";
+    return s.str();
+}
 bool NativeCameraController::setExposureMode(ExposureControlMode mode) { return impl_->setExposureModeValue(mode); }
 void NativeCameraController::setManualExposureTimeNs(int64_t value) { impl_->setManualExposure(value); }
 void NativeCameraController::setManualSensitivity(int32_t value) { impl_->setManualIso(value); }

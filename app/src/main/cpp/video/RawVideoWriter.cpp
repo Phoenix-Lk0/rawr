@@ -918,6 +918,8 @@ std::string RawVideoWriter::stats() const {
       << ",\"dropped\":" << dropped_ << ",\"skippedAtStart\":" << skippedAtStart_ << ",\"queued\":" << full_.size()
       << ",\"inflight\":" << inflight_.size() << ",\"maxQueued\":" << maxQueued_ << ",\"metas\":" << metas_ << ",\"shadingMaps\":" << shadingMaps_
       << ",\"cameraGaps\":" << cameraGaps_ << ",\"cameraMissed\":" << cameraMissed_
+      // Rawr 17U fork: the first and last kept frame's sensor time (CLOCK_BOOTTIME): the Gyroflow log's t = 0.
+      << ",\"firstFrameNs\":" << firstTs_ << ",\"lastFrameNs\":" << lastTs_
       << ",\"copyMsAvg\":" << (copies_ ? copyMsTotal_ / double(copies_) : 0.0) << ",\"copyMsPeak\":" << copyMsMax_
       << ",\"workers\":" << workerCount_ << ",\"nice\":" << workerNice_ << ",\"perfHint\":" << (hintCreated_ ? 1 : 0)
       << ",\"viewfinderEvery\":" << vfEvery_.load()

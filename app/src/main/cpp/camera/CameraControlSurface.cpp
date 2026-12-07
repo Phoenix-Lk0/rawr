@@ -180,7 +180,11 @@ std::string CameraControlSurface::cameraControlSnapshot() const {
     if (!json.empty() && json.back() == '}') {
         json.pop_back();
         const int semanticMode = static_cast<int>(cameraState.exposureMode);
-        json += ",\"semanticExposureMode\":" + std::to_string(semanticMode) + "}";
+        json += ",\"semanticExposureMode\":" + std::to_string(semanticMode);
+        // Rawr 17U fork: the lens profile's distortion (RAW video writes it into its DNGs).
+        const auto distortion = cameraController_->profileDistortionJson();
+        if (!distortion.empty()) json += ",\"profileDistortion\":" + distortion;
+        json += "}";
     }
     return json;
 }

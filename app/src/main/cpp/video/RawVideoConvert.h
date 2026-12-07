@@ -9,6 +9,9 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
+
+#include "geometry/LensDistortion.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -28,6 +31,10 @@ struct RawDngParams {
     std::array<double, 3> neutral{1, 1, 1};
     double focalLengthMm = 0, aperture = 0;
     std::string make, model, uniqueModel, software;
+    // Rawr 17U fork: the lens profile's distortion on the raw frame (rawWidth x rawHeight), written as a
+    // WarpRectilinear opcode (as the photos' DNGs) when the recording had video distortion correction on.
+    std::optional<geometry::LensDistortionModel> distortion;
+    uint32_t rawWidth = 0, rawHeight = 0;
 };
 
 class RawVideoConverter final {
@@ -88,6 +95,8 @@ class RawVideoConverter final {
     RawDngParams params_;
     // Header: the stored frame's place in the raw frame ("area") and the area the shading maps span.
     int areaX_ = 0;
+    // The distortion on a stored frame (raw-frame model shifted by the area's columns); set by setParams.
+    std::optional<geometry::LensDistortionModel> frameDistortion_;
     int mapX_ = 0, mapY_ = 0, mapWidth_ = 0, mapHeight_ = 0;
 };
 
