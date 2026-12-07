@@ -61,7 +61,7 @@ object DockLayout {
         state.value = prefs.getBoolean(KEY, true)
         reliefState.value = prefs.getBoolean("relief", true)
         fullState.value = prefs.getBoolean("fullscreen", false)
-        toneState.value = prefs.getInt("tone", 0).coerceIn(0, Tones.lastIndex)
+        toneState.value = prefs.getInt("tone", 3).coerceIn(0, Tones.lastIndex)
         prefs.getStringSet("pins_photo", null)?.let { photoPins.value = it.toSet() }
         prefs.getStringSet("pins_video", null)?.let { videoPins.value = it.toSet() }
         loadCustom(context)
@@ -100,7 +100,7 @@ object DockLayout {
 
     // The fixed options (the row above the picture), per mode; kept across launches.
     private val photoDefault = setOf("format", "timer", "flash", "look", "film", "multif")
-    private val videoDefault = setOf("res", "fps", "log", "codec", "torch", "look")
+    private val videoDefault = setOf("aspect", "res", "fps", "log", "codec", "look", "stab")
     private val photoPins = mutableStateOf(photoDefault)
     private val videoPins = mutableStateOf(videoDefault)
 
@@ -132,7 +132,7 @@ object DockLayout {
 
     /** The row's items in the saved order; those never moved keep their place after the moved ones. */
     fun <T> ordered(mode: String, row: String, items: List<T>, id: (T) -> String): List<T> {
-        val saved = orderState.value["$mode:$row"] ?: return items
+        val saved = orderState.value["$mode:$row"] ?: DefaultOrder["$mode:$row"] ?: return items
         return items.withIndex().sortedBy { (i, item) ->
             val at = saved.indexOf(id(item))
             if (at >= 0) at else saved.size + i
@@ -162,6 +162,9 @@ object DockLayout {
     }
 
     private val OrderRows = listOf("opt1", "opt2", "val", "lens")
+
+    // The first order where it differs from the code's (Paulo, Dec 7): in Video FORMAT leads the row above the picture.
+    private val DefaultOrder = mapOf("video:opt1" to listOf("aspect", "res", "fps", "log", "codec", "look", "stab"))
     private val Modes = listOf("photo", "video", "night")
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -196,7 +199,8 @@ object DockLayout {
         "Green" to Color(0xFF7FD38B),
         "Blue" to Color(0xFF6FB1FF)
     )
-    private val toneState = mutableStateOf(0)
+    // Red by default (Paulo, Dec 7).
+    private val toneState = mutableStateOf(3)
     val toneName: String get() = Tones[toneState.value].first
 
     fun nextTone(context: Context) {

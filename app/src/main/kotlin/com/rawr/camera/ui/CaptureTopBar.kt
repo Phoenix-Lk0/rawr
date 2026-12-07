@@ -196,7 +196,9 @@ internal fun CaptureTopBar(
             cell("torch") { FlashTopBarButton(state, o) }
             if (dockSplit) cell("look") { DockLookCell(o, dockContext) }
             // The front camera in the video (PIP / DUAL), with the options Fn opens.
-            if (dockSplit) cell("front") {
+            // Only with Settings > Video > Front camera > FRONT button on (an empty key otherwise).
+            androidx.compose.runtime.remember { com.rawr.camera.video.FrontPip.load(dockContext) }
+            if (dockSplit && com.rawr.camera.video.FrontPip.buttonEnabled) cell("front") {
                 FrontPipButton(
                     locked = videoLocked,
                     frontMain = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }?.isFrontLens() == true

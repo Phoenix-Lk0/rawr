@@ -45,8 +45,8 @@ object FrontPip {
     val enabled: Boolean get() = modeState.value != Mode.Off
     private var loaded = false
 
-    /** Settings > Video > Front camera: the FRONT button beside the record button (off by default). */
-    private val buttonState = mutableStateOf(false)
+    /** Settings > Video > Front camera: the FRONT button (on by default since Dec 7, Paulo). */
+    private val buttonState = mutableStateOf(true)
     val buttonEnabled: Boolean get() = buttonState.value
 
     /** The rotation the running recording plays with (clockwise), so the live view stays where it is recorded. */
@@ -59,7 +59,7 @@ object FrontPip {
         if (loaded) return
         loaded = true
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        buttonState.value = p.getBoolean("button", false)
+        buttonState.value = p.getBoolean("button", true)
         val saved = p.getString("mode", null)
         modeState.value = if (buttonState.value) Mode.entries.firstOrNull { it.name == saved } ?: Mode.Off else Mode.Off
     }
