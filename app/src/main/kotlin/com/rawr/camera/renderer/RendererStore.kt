@@ -231,6 +231,8 @@ internal class RendererStore private constructor(private val context: Context) {
             if (multi) {
                 // Manual exposure stays as taken; auto is brought to the camera's key, with its EV and night look.
                 put("meterSceneKey", !job.name.contains(MULTI_MANUAL))
+                // RCD, not the camera's AMaZE: the demosaic was most of the time (4-12 s of 11-18 s per lens, multi16).
+                put("demosaicAlgorithm", com.rawr.camera.settings.model.DemosaicAlgorithm.Rcd.name)
                 put("meterSceneKeyNight", library.rawrAe.nightLook.nativeId)
                 MULTI_EV.find(job.name)?.let { m ->
                     put("meterSceneKeyEv", (if (m.groupValues[1] == "m") -1.0 else 1.0) * m.groupValues[2].toInt() / 10.0)

@@ -77,6 +77,9 @@ class MultiLensActivity : Activity() {
         var rawReader: ImageReader? = null
         var ticked = true
         @Volatile var pending: Image? = null
+        /** Rawr 17U fork: LOW ISO takes [wanted] frames of this lens per shot; they land here (the first is the reference). */
+        val frames = java.util.Collections.synchronizedList(mutableListOf<Image>())
+        @Volatile var wanted = 1
         @Volatile var iso = 0
         @Volatile var exposureNs = 0L
         @Volatile var autoIso = 0
@@ -816,9 +819,14 @@ class MultiLensActivity : Activity() {
                 lens.preview = preview
                 outputs += OutputConfiguration(preview).apply { setPhysicalCameraId(lens.id) }
                 val raw = lens.rawSize ?: continue
-                val reader = ImageReader.newInstance(raw.width, raw.height, ImageFormat.RAW_SENSOR, 2)
+                // Room for a LOW ISO stack (STACK_FRAMES) plus one.
+                val reader = ImageReader.newInstance(raw.width, raw.height, ImageFormat.RAW_SENSOR, STACK_FRAMES + 1)
                 reader.setOnImageAvailableListener({ r ->
-                    r.acquireNextImage()?.let { image -> lens.pending?.close(); lens.pending = image }
+                    r.acquireNextImage()?.let { image ->
+                        if (lens.wanted > 1) {
+                            if (lens.frames.size < lens.wanted) lens.frames += image else image.close()
+                        } else { lens.pending?.close(); lens.pending = image }
+                    }
                 }, h)
                 lens.rawReader = reader
                 outputs += OutputConfiguration(reader.surface).apply { setPhysicalCameraId(lens.id) }
@@ -897,16 +905,26 @@ class MultiLensActivity : Activity() {
         if (chosen.isEmpty()) return
         shooting = true
         message("Taking ${chosen.size} DNG...")
-        chosen.forEach { it.pending?.close(); it.pending = null }
+        chosen.forEach { lens ->
+            lens.pending?.close(); lens.pending = null
+            synchronized(lens.frames) { lens.frames.forEach { it.close() }; lens.frames.clear() }
+            lens.wanted = 1
+        }
         try {
             val rotation = deviceRotationDegrees
+            // Results to wait for: one per lens, or with a LOW ISO stack one per frame plus the reference's alias.
+            var expected = chosen.size
             val results = java.util.concurrent.ConcurrentHashMap<String, TotalCaptureResult>()
             val callback = object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureCompleted(s2: CameraCaptureSession, r: CaptureRequest, result: TotalCaptureResult) {
                     // One request for all the lenses (tag null), or one per lens (its id as the tag).
-                    val id = r.tag as? String
-                    if (id == null) chosen.forEach { results[it.id] = result } else results[id] = result
-                    if (results.size == chosen.size) waitForImages(chosen, results, rotation, System.nanoTime())
+                    // LOW ISO: "<id>#<n>", n = the frame of that lens; the reference (n = 0) also goes under the id.
+                    val tag = r.tag as? String
+                    if (tag == null) chosen.forEach { results[it.id] = result } else {
+                        results[tag] = result
+                        if (tag.endsWith("#0")) results[tag.substringBefore('#')] = result
+                    }
+                    if (results.size == expected) waitForImages(chosen, results, rotation, System.nanoTime())
                 }
                 override fun onCaptureFailed(s2: CameraCaptureSession, r: CaptureRequest,
                                              failure: android.hardware.camera2.CaptureFailure) {
@@ -921,14 +939,20 @@ class MultiLensActivity : Activity() {
                 // LOW ISO: the 17 Ultra takes one exposure per request for the three lenses, and one exposure for all
                 // left the 0.6x and the 3.2x 3 EV under (7-8x gain when developed, very noisy). So one request per
                 // lens on consecutive frames, each with that lens's own exposure and only that lens's RAW.
-                val requests = chosen.map { lens ->
-                    newBuilder(device, CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
-                        lenses.forEach { l -> l.preview?.let { addTarget(it) } }
-                        lens.rawReader?.let { addTarget(it.surface) }
-                        fill(this)
-                        lowIsoExposure(this, lens)
-                        setTag(lens.id)
-                    }.build()
+                // Rawr 17U fork (Paulo, Dec 7): STACK_FRAMES frames of each lens, averaged into one DNG (MultiStack):
+                // four times the light at the same handheld time, so less noise without a lower ISO's dark frame.
+                chosen.forEach { it.wanted = STACK_FRAMES }
+                expected = chosen.size * (STACK_FRAMES + 1)
+                val requests = chosen.flatMap { lens ->
+                    (0 until STACK_FRAMES).map { n ->
+                        newBuilder(device, CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+                            lenses.forEach { l -> l.preview?.let { addTarget(it) } }
+                            lens.rawReader?.let { addTarget(it.surface) }
+                            fill(this)
+                            lowIsoExposure(this, lens)
+                            setTag("${lens.id}#$n")
+                        }.build()
+                    }
                 }
                 s.captureBurst(requests, callback, h)
             } else {
@@ -976,35 +1000,46 @@ class MultiLensActivity : Activity() {
     /** The RAW images arrive on their own readers, about when the result does: wait up to 2 s for all of them. */
     private fun waitForImages(chosen: List<Lens>, results: Map<String, TotalCaptureResult>, rotation: Int, sinceNs: Long) {
         val h = handler ?: return
-        if (chosen.any { it.pending == null } && System.nanoTime() - sinceNs < 2_000_000_000L) {
+        val waiting = chosen.any { lens -> if (lens.wanted > 1) lens.frames.size < lens.wanted else lens.pending == null }
+        if (waiting && System.nanoTime() - sinceNs < 2_000_000_000L) {
             h.postDelayed({ waitForImages(chosen, results, rotation, sinceNs) }, 10)
             return
         }
-        val taken = chosen.mapNotNull { lens -> lens.pending?.let { image -> lens.pending = null; lens to image } }
+        // A stack: the frames that came (the first is the reference); the reader takes no more for this shot.
+        val stacks = chosen.associateWith { lens ->
+            synchronized(lens.frames) { lens.frames.toList().also { lens.frames.clear(); lens.wanted = 1 } }
+        }
+        val taken = chosen.mapNotNull { lens ->
+            val stack = stacks[lens].orEmpty()
+            if (stack.isNotEmpty()) lens to stack.first()
+            else lens.pending?.let { image -> lens.pending = null; lens to image }
+        }
         val missing = chosen.size - taken.size
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         (ioHandler ?: h).post {
             val saved = mutableListOf<Pair<android.net.Uri, String>>()
             for ((lens, image) in taken) {
+                val stack = stacks[lens].orEmpty()
                 try {
-                    saved += save(lens, image, results[lens.id] ?: error("no result"), rotation, stamp)
+                    saved += save(lens, image, results[lens.id] ?: error("no result"), rotation, stamp, stack.drop(1))
                 } catch (e: Exception) {
                     Log.w(TAG, "save ${lens.id}", e)
                 } finally {
                     image.close()
+                    stack.drop(1).forEach { it.close() }
                 }
             }
             shooting = false
             // The three JPEGs go to the Renderer in one batch, so they all come even if Rawr is left meanwhile.
             if (saved.isNotEmpty()) LoficJpegQueue.addAll(this, saved)
             message("Saved ${saved.size} DNG" + (if (missing > 0) " ($missing lens(es) sent no RAW)" else "") +
-                (if (saved.isNotEmpty()) ". JPEG when you leave this screen, about 20 s each" else ""))
+                (if (saved.isNotEmpty()) ". JPEG when you leave this screen, about 15 s each" else ""))
             Log.i(TAG, "MULTI_SAVED " + saved.joinToString(" ") { it.second } + " missing=$missing")
         }
     }
 
     private fun save(lens: Lens, image: Image, result: TotalCaptureResult, rotation: Int,
-                     stamp: String): Pair<android.net.Uri, String> {
+                     stamp: String, others: List<Image> = emptyList()): Pair<android.net.Uri, String> {
         val c = lens.characteristics ?: error("no characteristics")
         val physical = result.physicalCameraTotalResults[lens.id] ?: error("no result for ${lens.id}")
         // The Renderer reads the exposure mode from the name: _MAN = manual (developed as taken), _EVm15 = -1.5 EV.
@@ -1028,8 +1063,12 @@ class MultiLensActivity : Activity() {
             DngCreator(c, physical).use { dng ->
                 // The TIFF orientation values are the EXIF ones (1, 3, 6, 8).
                 dng.setOrientation(LoficSaver.tiffOrientation(c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90, rotation))
+                val stacked = if (others.isEmpty()) null else MultiStack.merge(c, physical, image, others, lens.label)
                 contentResolver.openOutputStream(uri)?.use { out ->
-                    BufferedOutputStream(out, 1 shl 20).use { dng.writeImage(it, image) }
+                    BufferedOutputStream(out, 1 shl 20).use {
+                        if (stacked == null) dng.writeImage(it, image)
+                        else dng.writeByteBuffer(it, Size(image.width, image.height), stacked, 0L)
+                    }
                 } ?: error("no output stream")
             }
             values.clear()
@@ -1063,6 +1102,7 @@ class MultiLensActivity : Activity() {
         const val LOGICAL = "0"
         const val HINT = "Tap the 1x to focus, tap the box again to clear \u00b7 tick = save that lens"
         const val MANUAL_NOTE = "Manual: the same ISO and shutter on the three lenses; each lets in a different amount of light"
+        const val STACK_FRAMES = 4  // LOW ISO: frames of each lens averaged into its DNG
         const val HANDHELD_NS = 33_333_333L  // 1/30 s: the longest time LOW ISO auto exposure uses
         const val HANDHELD_TELE_NS = 20_000_000L  // 1/50 s on the tele
         const val TELE = "4"
