@@ -183,6 +183,10 @@ class RawVideoWriter final {
     bool gpuSlots_ = false;                  // the queue's slots are the GPU encoder's input buffers
     std::atomic<bool> slotsInvalid_{false};  // ... and the device took them back
     std::thread gpuInit_;
+    // Rawr 17U fork: the GPU queue starts with kStartSlots and grows to growTarget_ while recording (growLoop).
+    std::thread grow_;
+    int growTarget_ = 0;
+    void growLoop();
     std::string gpuState_;
     uint64_t gpuFrames_ = 0, cpuFrames_ = 0;
     double gpuMsTotal_ = 0, gpuMsMax_ = 0;
