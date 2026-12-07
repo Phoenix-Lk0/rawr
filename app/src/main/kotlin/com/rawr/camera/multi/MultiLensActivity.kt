@@ -941,10 +941,13 @@ class MultiLensActivity : Activity() {
                 // lens on consecutive frames, each with that lens's own exposure and only that lens's RAW.
                 // Rawr 17U fork (Paulo, Dec 7): STACK_FRAMES frames of each lens, averaged into one DNG (MultiStack):
                 // four times the light at the same handheld time, so less noise without a lower ISO's dark frame.
-                chosen.forEach { it.wanted = STACK_FRAMES }
-                expected = chosen.size * (STACK_FRAMES + 1)
+                // debug.rawr.multi_frames (1-4, adb only) sets the count, for A/B tests on one scene.
+                val stackFrames = com.rawr.camera.integration.SystemPropertiesUtil.get("debug.rawr.multi_frames")
+                    ?.toIntOrNull()?.coerceIn(1, STACK_FRAMES) ?: STACK_FRAMES
+                chosen.forEach { it.wanted = stackFrames }
+                expected = chosen.size * (stackFrames + 1)
                 val requests = chosen.flatMap { lens ->
-                    (0 until STACK_FRAMES).map { n ->
+                    (0 until stackFrames).map { n ->
                         newBuilder(device, CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                             lenses.forEach { l -> l.preview?.let { addTarget(it) } }
                             lens.rawReader?.let { addTarget(it.surface) }
@@ -1067,7 +1070,15 @@ class MultiLensActivity : Activity() {
                 contentResolver.openOutputStream(uri)?.use { out ->
                     BufferedOutputStream(out, 1 shl 20).use {
                         if (stacked == null) dng.writeImage(it, image)
-                        else dng.writeByteBuffer(it, Size(image.width, image.height), stacked, 0L)
+                        else {
+                            // The stack's noise is about 1/frames of one frame's (variance): its NoiseProfile says so,
+                            // so the Renderer's profiled denoise does not clean it as a single frame.
+                            val bytes = java.io.ByteArrayOutputStream(image.width * image.height * 2 + (1 shl 20))
+                            dng.writeByteBuffer(bytes, Size(image.width, image.height), stacked, 0L)
+                            val dngBytes = bytes.toByteArray()
+                            MultiStack.scaleNoiseProfile(dngBytes, 1.0 / (others.size + 1))
+                            it.write(dngBytes)
+                        }
                     }
                 } ?: error("no output stream")
             }

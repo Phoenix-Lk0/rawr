@@ -100,6 +100,29 @@ internal object MultiStack {
         return out
     }
 
+    /**
+     * Multiplies the NoiseProfile (tag 51041, DOUBLE pairs S, O) of a little-endian DNG written by DngCreator by
+     * [factor], in place. Logs and leaves the file as it is when the tag is not in the first IFD.
+     */
+    fun scaleNoiseProfile(dng: ByteArray, factor: Double) {
+        val b = ByteBuffer.wrap(dng).order(ByteOrder.LITTLE_ENDIAN)
+        if (dng.size < 8 || b.getShort(0).toInt() != 0x4949) { Log.w(TAG, "MULTI_NOISE not a little-endian TIFF"); return }
+        val ifd = b.getInt(4)
+        val count = b.getShort(ifd).toInt() and 0xFFFF
+        for (i in 0 until count) {
+            val e = ifd + 2 + 12 * i
+            if ((b.getShort(e).toInt() and 0xFFFF) != 51041) continue
+            val type = b.getShort(e + 2).toInt()
+            val n = b.getInt(e + 4)
+            if (type != 12) { Log.w(TAG, "MULTI_NOISE type $type"); return }
+            val at = b.getInt(e + 8)
+            for (k in 0 until n) b.putDouble(at + 8 * k, b.getDouble(at + 8 * k) * factor)
+            Log.i(TAG, "MULTI_NOISE profile x%.3f (%d values)".format(java.util.Locale.ROOT, factor, n))
+            return
+        }
+        Log.w(TAG, "MULTI_NOISE no NoiseProfile in IFD0")
+    }
+
     private class Plane(val buf: ShortBuffer, val stride: Int) {
         fun at(x: Int, y: Int): Double = (buf.get(y * stride + x).toInt() and 0xFFFF).toDouble()
     }
