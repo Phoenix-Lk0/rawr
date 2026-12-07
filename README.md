@@ -128,7 +128,8 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - **Hot pixels in long exposures** (in testing): bursts of frames of 0.5 s or longer look for pixels far brighter
   than all their same-colour neighbours in both the first and the last frame (a star moves between them, a hot
   pixel doesn't) and replace them in every frame before the merge; the 17U's camera reports none. On the 17U:
-  5293 found in a 4 x 8 s shot at ISO 640, about 80% fewer coloured dots in the JPEG.
+  5293 found in a 4 x 8 s shot at ISO 640, about 80% fewer coloured dots in the JPEG. Two hot pixels side by side
+  are found too (39 repaired instead of 20 in a dark 8 x 3 s shot at ISO 100).
 - **Flash and torch** (in testing; from apos-fandango's Rawr X14U): a button beside the timer. Photo: OFF / AUTO /
   ON / TORCH (AUTO and ON meter with a pre-flash and fire on a single-frame photo; TORCH keeps the merge); Video:
   the torch. The LED also lights a tap to focus. Long exposures and flash photos wait for their own frame from the
@@ -146,7 +147,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   **Tape** (the FOCAL tape alone) or
   **Wheel**, **Dial** or **Rocker** on the viewfinder's edge, reused from the
   [Telezoom](https://github.com/utalpt/x17u-telezoom) module; **Tele Zoom Always On** keeps it on screen while
-  the tele is selected (held sideways with the bottom layout kept, an edge style is the tape, opened from the TELE cell). The tele opens at 75 mm (3.2x); Settings > Lenses lists its modes as
+  the tele is selected (held sideways with the bottom layout kept, an edge style sits at the picture's edge by the thumb and gives way to what opens over the picture's foot). The tele opens at 75 mm (3.2x); Settings > Lenses lists its modes as
   "Tele Normal", "Tele DCG"... (7 instead of 14: the 3.2x ones were the 4.3x ones at rest, spotted by @rifandaadam). EXIF and DNG name the real focal length. The
   vendor tags were found by Anton Tretiakov (@designation_zero).
 
@@ -189,8 +190,8 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - AgX quick card with advanced grids, long-press help on controls; a dot marks a changed value on the film,
   AgX and tone cards.
 - **Multi-lens camera** (just for fun, 17 Ultra): the MULTI button at the end of the photo lens bar shows the 0.6x, 1x
-  and 3.2x live at once in a 2x2 grid; one press saves a DNG from each ticked lens (a single frame each, no
-  multiframe merge, so below a normal photo's quality), developed to JPEG in the background with the camera's own
+  and 3.2x live at once in a 2x2 grid; one press saves a DNG from each ticked lens (a single frame each, or four
+  stacked per lens with LOW ISO; no multiframe merge, so below a normal photo's quality), developed to JPEG in the background with the camera's own
   look and brightness. Tap to focus a lens; ISO, shutter, EV and white balance under the grid. Idea from Tadi Channel
   on Telegram (https://t.me/TadiBlog/1130) and Google's android/camera-samples.
 
@@ -215,16 +216,17 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 **Viewfinder and settings**
 - **New capture screen** (on by default; Settings > Display & Control > New capture layout off brings back the
   previous one, described in the next two items): the options chosen before the shot (format, flash, look, film,
-  multiframe, peaking in Photo; resolution, fps, LOG, codec, torch, look in Video) in a row of keys above the
+  multiframe, peaking in Photo; resolution, codec, fps, LOG, look, format, STAB in Video) in a row of keys above the
   picture; under it the exposure values, the lenses, the gallery, the shutter and **Fn**, which opens the other
-  options in a row over the picture's foot. EDIT, at the end of the Fn row, chooses which options stay above the
-  picture: with it on, a tap on an option moves it between the two rows; Photo and Video each keep their own choice,
-  also after Rawr is reopened. What a key
+  options in a row over the picture's foot. EDIT, at the end of the Fn row, arranges the screen:
+  with it on, a tap on an option moves it between the two rows, a - hides any option, exposure value or lens (a +
+  brings it back), a long press drags it along its row, and RESET puts the mode back as it came; Photo, Video and
+  NIGHT each keep their own choice, also after Rawr is reopened. What a key
   opens appears over the picture's foot, one at a time: the value tapes, the lists (FORMAT, CODEC, a lens's
   variants) as a row of keys, the LOOK / FILM sheet and VIEW. Keys in relief (or flat, Settings > Display & Control
-  > New layout: button style) and a tone for what is in use: White, Grey, Amber, Red, Green or Blue, also in the
+  > New layout: button style) and a tone for what is in use: White, Grey, Amber, Red (the default), Green or Blue, also in the
   settings' icons and titles. Held sideways, the bottom layout kept or a panel beside the picture. The gallery
-  button shows the newest photo or video, also in Video. **STAB** (Video, in Fn) sets the gyro stabilisation.
+  button shows the newest photo or video, also in Video. **STAB** (Video) sets the gyro stabilisation.
 - **Full screen** (Settings > Display & Control, off by default): the status bar hidden on the capture screen.
 - **Clean viewfinder** (previous capture screen): no look chips over the picture. A **LOOK button** left of the shutter (the gallery
   further out) shows the look in use, with a dot when its parameters were changed; a long press opens the Look
@@ -295,7 +297,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   30 fps it also goes to 1/50 and 1/30, which record at 30 fps, as the 17 Ultra's camera app does.
 - **RAW video (testing)** (Settings > Video > Codec: RAW): the sensor's RAW frames, losslessly compressed (lossless
   JPEG / LJ92, as in compressed CinemaDNG) on the GPU with Vulkan compute (CPU NEON fallback, bit-identical; the
-  first frame of each take is decoded back and checked), written with the sound to one `.rraw` file; each frame
+  first frame of each take is decoded back and checked), written with the sound to one `.rraw` file (the recording starts at once: its buffers grow while it runs); each frame
   carries its black and white levels, neutral, ISO and shutter, and the camera's lens shading map whenever it changes
   (the CinemaDNG conversion applies it as a GainMap, so the lens vignetting is corrected). Open Gate only: the whole 4:3 sensor at 30 fps
   (4096x3072 on the 17U), the 4:3 Open Gate area above 30 fps (3408x2560), so framing to 16:9 or any aspect is done
@@ -344,7 +346,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - **Change lens while recording** (in testing): HEVC and APV, 1080p, 4K and Open Gate, rear lenses and front, in
   the same file; the picture holds still for 0.6-0.8 s per switch. In Open Gate the tele is resampled up 0.4% to fill
   the frame.
-- **Front camera in the video** (in testing; Settings > Video > Front camera > FRONT button): PIP, a box at the top of
+- **Front camera in the video** (in testing; the FRONT key, Settings > Video > Front camera > FRONT button, on by default): PIP, a box at the top of
   the recording, or DUAL, half of the picture as the stock dual video, drawn on the GPU in the picture's own encoding.
 
 **Galaxy S23 Ultra**
@@ -462,7 +464,8 @@ automatically). The rest is configuration, from the lens profile:
 | Dolby Vision 8.4 (DV codec, HLG profiles) | `HevcEncoderSetup` (`prepareDolbyVisionEncoder`), `NativeAvRecorder` (`dvActive_`), `MovMuxer` (`dvvC`), `VideoCodecSettings.kt` | 2ef8785f | Needs a hardware Dolby Vision encoder that adds the RPU itself (`c2.qti.dv.encoder` on the 17U) |
 | Change lens while recording | `VideoSession::switchLens`, `VideoProcessingResources::switchRaw`, `SessionEngine::noteLensSwitch` / `videoLensFits`, `VideoCrop.h` (`videoUnderfitRect`), `NativeCaptureScreenController.selectLens` | 40a8f1f9 | Generic; Open Gate needs each lens's RAW size in the camera characteristics |
 | Front camera in the video (PIP, DUAL) | `video/VideoPip`, `shaders/video_pip.comp`, `video_pip_shift.comp`, `present.frag` (`dualMode`), `video/FrontPipOverlay.kt`, `ui/FrontPipButton.kt` | 4942741b | Generic; needs the front and a rear camera open at once (17U: 30 + 30 fps) |
-| Multi-lens camera (just for fun) | `multi/MultiLensActivity.kt`, `LensGroups.kt` (MULTI), `RendererStore.kt` (`_EV`, `_MAN`), `LoficJpegQueue` | 639cb795 | 17U (logical camera 0 and its physical cameras); idea from Tadi Channel and android/camera-samples |
+| Viewfinder EDIT (hide, show, reorder per mode) | `ui/DockEdit.kt`, `DockLayout.kt` (hidden, order, reset), `CaptureTopBar.kt`, `CaptureCompactControls.kt` (`CompactParamRow`), `LensGroups.kt` | e4098ec9 | Generic (new capture layout) |
+| Multi-lens camera (just for fun) | `multi/MultiLensActivity.kt`, `multi/MultiStack.kt` (LOW ISO stack), `LensGroups.kt` (MULTI), `RendererStore.kt` (`_EV`, `_MAN`), `LoficJpegQueue` | 639cb795 | 17U (logical camera 0 and its physical cameras); idea from Tadi Channel and android/camera-samples |
 
 The full-size output needs a CPU + RenderScript reader (usage `0x100003`) so Xiaomi's cameraserver accepts the
 unadvertised size; `200>50` adds GPU_DATA_BUFFER (`0x1100003`) so the GPU can read the frame in place. The
