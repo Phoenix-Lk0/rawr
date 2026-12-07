@@ -129,8 +129,12 @@ CameraControlApplyResult applyCameraControlState(CameraRequest* request, const C
                                   : rawrAe && state.videoMode && cameraVideoPreviewFps(state) > 0
                                       ? 1'000'000'000LL / cameraVideoPreviewFps(state)
                                       : 0;
+    // Rawr 17U fork (Dec 7): a shutter as long as the frame stretches the sensor's frame by its blanking. In the dark
+    // at 4K60 rawr AE asked 1/60 s and the sensor ran 16.78 ms frames (59.6 fps): one frame lost every 2.5 s (v60a).
+    // 300 us short of the period (-0.03 EV at 60 fps) keeps the frame at the period.
+    constexpr int64_t kFrameBlankingMarginNs = 300'000;
     const int64_t exposureMaximum = framePeriodNs > 0
-        ? std::min(state.capabilities.exposureTimeMaxNs, framePeriodNs)
+        ? std::min(state.capabilities.exposureTimeMaxNs, framePeriodNs - kFrameBlankingMarginNs)
         : state.capabilities.exposureTimeMaxNs;
     // M: shutters past the viewfinder cap run only on capture (ViewfinderExposure.h).
     const auto manualPair = viewfinderManualPair(state);
