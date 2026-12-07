@@ -163,8 +163,8 @@ object DockLayout {
 
     private val OrderRows = listOf("opt1", "opt2", "val", "lens")
 
-    // The first order where it differs from the code's (Paulo, Dec 7): in Video FORMAT leads the row above the picture.
-    private val DefaultOrder = mapOf("video:opt1" to listOf("aspect", "res", "fps", "log", "codec", "look", "stab"))
+    // The first order where it differs from the code's (Paulo, Dec 7): in Video RES, CODEC, FPS, LOG, LOOK, FORMAT, STAB.
+    private val DefaultOrder = mapOf("video:opt1" to listOf("res", "codec", "fps", "log", "look", "aspect", "stab"))
     private val Modes = listOf("photo", "video", "night")
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

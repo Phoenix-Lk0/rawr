@@ -77,7 +77,7 @@ internal fun DockTrayView(modifier: Modifier = Modifier) {
             .padding(6.dp)
     ) {
         Text(spec.title, color = DockLayout.Label, fontFamily = CaptureMono, fontWeight = FontWeight.SemiBold,
-            fontSize = 7.5.sp, lineHeight = 9.sp, letterSpacing = .8.sp, maxLines = 1,
+            fontSize = 8.5.sp, lineHeight = 10.sp, letterSpacing = .8.sp, maxLines = 1,
             modifier = Modifier.padding(start = 5.dp, bottom = 5.dp))
         val scrolls = spec.items.size > 7
         Row(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
@@ -97,10 +97,10 @@ internal fun DockTrayView(modifier: Modifier = Modifier) {
                     Column(Modifier.uprightWhenKept(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(item.value, color = if (item.selected) DockLayout.AccentText else DockLayout.Idle,
                             fontFamily = CaptureMono, fontWeight = FontWeight.SemiBold,
-                            fontSize = if (item.value.length > 5) 9.5.sp else 11.5.sp, lineHeight = 14.sp,
+                            fontSize = if (item.value.length > 5) 11.sp else 13.sp, lineHeight = 15.sp,
                             maxLines = 1, softWrap = false)
                         if (item.label.isNotEmpty()) Text(item.label, color = DockLayout.Label, fontFamily = CaptureMono,
-                            fontWeight = FontWeight.SemiBold, fontSize = 6.5.sp, lineHeight = 8.sp, letterSpacing = .6.sp,
+                            fontWeight = FontWeight.SemiBold, fontSize = 8.5.sp, lineHeight = 10.sp, letterSpacing = .5.sp,
                             maxLines = 1, softWrap = false)
                     }
                 }
