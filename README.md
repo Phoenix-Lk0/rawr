@@ -214,28 +214,34 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - Themes (Leica, Mono, Steel, Sage, Custom), button shapes, and a layout that stays upright in landscape.
 
 **Viewfinder and settings**
-- **New capture screen** (on by default; Settings > Display & Control > Layout > Previous brings back the
-  previous one, described in the next two items): the options chosen before the shot (format, flash, film,
+- **Studio capture screen** (on by default; Settings > Display & Control > Layout > Original brings back the
+  original one, described after Minimal): the options chosen before the shot (format, flash, film,
   multiframe, peaking in Photo; resolution, codec, fps, LOG, format, STAB in Video; LOOK is the key beside Fn, under it held sideways) in a row of keys above the
   picture; under it the exposure values, the lenses, the gallery, the shutter and **Fn**, which opens the other
   options in a row over the picture's foot. EDIT, at the end of the Fn row, arranges the screen:
   with it on, a tap on an option moves it between the two rows, a - hides any option, exposure value or lens (a +
   brings it back), a long press drags it along its row, and RESET puts the mode back as it came; Photo, Video and
   NIGHT each keep their own choice, also after Rawr is reopened; while EDIT is on, a card shows these gestures. On first
-  start a card over the live screen offers New or Previous and the colour. What a key
+  start a card over the live screen offers Studio, Minimal or Original and the colour. What a key
   opens appears over the picture's foot, one at a time: the value tapes, the lists (FORMAT, CODEC, a lens's
   variants) as a row of keys, the LOOK / FILM sheet and VIEW. Keys in relief or flat (Settings > Display & Control
-  > Layout, one page for both layouts: New or Previous, each one's buttons, and the colours both use); what is in
+  > Layout, one page for the three layouts: Studio, Minimal or Original, the buttons, and the colours all three use); what is in
   use takes the theme's accent (EMBER red by default, LEICA, MONO, STEEL, SAGE, AMBER, GREEN, BLUE or your own), also
   in the settings' icons and titles. Held sideways, the bottom layout kept or a panel beside the picture. The gallery
   button shows the newest photo or video, also in Video. **STAB** (Video) sets the gyro stabilisation.
+- **Minimal capture screen** (Settings > Display & Control > Layout > Minimal; the idea and drawing of iG0Lka_ru
+  (Telegram)): Studio with less around the picture. The exposure values in one slim line, the name beside the value;
+  the row above the picture in a drawer, opened from a handle above the picture (a tap or a pull down; a swipe down on
+  the picture's top third still opens the top sheet); no footer in photo (video keeps its time code row). Held
+  sideways the values keep their keys. In every layout, a row above the picture with all its options hidden takes no
+  room, and the controls under the picture spread over it.
 - **Full screen** (Settings > Display & Control, on by default): the status bar hidden on the capture screen.
-- **Clean viewfinder** (previous capture screen): no look chips over the picture. A **LOOK button** left of the shutter (the gallery
+- **Clean viewfinder** (Original capture screen): no look chips over the picture. A **LOOK button** left of the shutter (the gallery
   further out) shows the look in use, with a dot when its parameters were changed; a long press opens the Look
   settings. It opens a **look sheet** in the film sheet's format: the looks as swipeable cards, the parameters
   as tabs (TONE, COLOUR, OUTPUT; AgX RANGE, CURVE, LOOK and ADV) with RESET/UNDO; with Film on it opens the
   film sheet. PHOTO / VIDEO is a capsule.
-- **Previous capture screen, values under the picture and a panel beside it held sideways:** in portrait the exposure
+- **Original capture screen, values under the picture and a panel beside it held sideways:** in portrait the exposure
   values are labelled tiles under the picture, each opening its value tape in place of the lens row, and FILM, LOOK
   and WB open in the room of those tiles and the lens row; held sideways the controls stay under the picture
   with their labels turned (Settings > Viewfinder & controls > Keep the bottom layout in landscape, on by default;

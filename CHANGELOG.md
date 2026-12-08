@@ -4,6 +4,14 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
+## Unreleased
+
+Three capture screens in Settings > Layout: Studio (was New), Minimal (new, from iG0Lka_ru's idea) and Original (was Previous); a row above the picture with everything hidden takes no room. In testing: feedback is welcome.
+
+- Minimal (the idea and drawing of iG0Lka_ru on Telegram): Studio with less around the picture. The exposure values in one slim line, the name beside the value (ISO 1600 · SS 1/101 · EV +0.0 · WB · AF); the row above the picture in a drawer, opened from a handle above the picture with a tap or a pull down (a swipe down on the picture's top third still opens the top sheet; opening Fn closes the drawer); no footer in photo, video keeps its time code row. Held sideways the values keep their keys.
+- An empty top row takes no room (reported by iG0Lka_ru): in every layout, when EDIT hides all the options of the row above the picture, the row no longer leaves an empty band; the picture moves up and the lenses, the shutter and the modes spread over the room left.
+- Names: New is now Studio and Previous is now Original, in Settings > Layout and on the first-start card, which offers all three.
+
 ## 0.5.2-17u.28
 
 Settings > Layout, one page for the capture screen's look, with EMBER and full screen as defaults; a first-start choice of capture screen and colour; one LOOK button, also in sight held sideways; EDIT explains its gestures; Multi hidden from the lens row by default; RAW video with a Gyroflow log and the 0.6x's lens distortion in its CinemaDNGs. In testing: feedback is welcome.
