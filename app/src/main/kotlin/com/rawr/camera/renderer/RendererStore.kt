@@ -223,11 +223,29 @@ internal class RendererStore private constructor(private val context: Context) {
         val frozen = JSONObject(original).apply {
             put("aePostGain", resolved?.optDouble("aePostGain", 1.0)
                 ?: floatDng?.baselineExposure?.let { Math.pow(2.0, it.coerceIn(-8.0, 6.0)) } ?: 1.0)
+            // Rawr 17U fork (Paulo, Dec 8, lofickey3): against the camera's own photo of the same scene the LOFIC JPEG
+            // came out washed (a backlit tree's shadows at P5 64 against 12) and smooth (a wall's texture gone). Its
+            // shadow lift is lower (1.5 EV, was 3), its profiled denoise lighter (strength 0.5) and it takes the
+            // camera's capture sharpening. adb shell setprop debug.rawr.lofic_shadows_ev / lofic_nr / lofic_sharpen (0
+            // or 1) tune them.
+            fun prop(key: String): Double? = runCatching {
+                com.rawr.camera.integration.SystemPropertiesUtil.get(key)?.toDouble() }.getOrNull()
             if (floatDng != null && resolved?.optJSONObject("tonemap")?.optJSONObject("localTone") == null)
                 put("localTone", JSONObject().put("version", 2)
-                    .put("shadowsEv", FLOAT_DNG_SHADOWS_EV).put("highlightsEv", FLOAT_DNG_HIGHLIGHTS_EV))
+                    .put("shadowsEv", (prop("debug.rawr.lofic_shadows_ev") ?: FLOAT_DNG_SHADOWS_EV).coerceIn(0.0, 4.0))
+                    .put("highlightsEv", FLOAT_DNG_HIGHLIGHTS_EV))
             // Its NoiseProfile (LOFIC writes one) drives the profiled denoise: on by default.
-            if (floatDng != null) put("denoiseEnabled", true)
+            if (floatDng != null) {
+                put("denoiseEnabled", true)
+                put("denoiseStrength", (prop("debug.rawr.lofic_nr") ?: FLOAT_DNG_DENOISE_STRENGTH).coerceIn(0.0, 2.0))
+                if ((prop("debug.rawr.lofic_sharpen") ?: 1.0) >= 0.5 && library.photoCaptureSharpeningEnabled) {
+                    put("captureSharpeningEnabled", true)
+                    put("captureSharpeningLevel", library.photoCaptureSharpeningLevel.name)
+                }
+                android.util.Log.i("RawrRenderer", "LOFIC_DNG_RECIPE shadowsEv=${optJSONObject("localTone")?.optDouble("shadowsEv")} " +
+                    "denoise=${optDouble("denoiseStrength")} sharpen=${optBoolean("captureSharpeningEnabled")} " +
+                    "level=${optString("captureSharpeningLevel")}")
+            }
             if (multi) {
                 // Manual exposure stays as taken; auto is brought to the camera's key, with its EV and night look.
                 put("meterSceneKey", !job.name.contains(MULTI_MANUAL))
@@ -319,7 +337,8 @@ internal class RendererStore private constructor(private val context: Context) {
         private const val IMPORT_CHECK_BYTES = 64L * 1024 * 1024
         // Local tone mapping for float DNGs from other apps (LOFIC): the most
         // shadow lift (3 EV), highlights at the default (2 EV).
-        private const val FLOAT_DNG_SHADOWS_EV = 3.0
+        private const val FLOAT_DNG_SHADOWS_EV = 1.5
+        private const val FLOAT_DNG_DENOISE_STRENGTH = 0.5
         private const val FLOAT_DNG_HIGHLIGHTS_EV = 2.0
         // get() constructs this process-lifetime store exclusively with applicationContext.
         @android.annotation.SuppressLint("StaticFieldLeak")
