@@ -429,20 +429,22 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                     constexpr float kMultiBiasEv = -1.0f;
                     keyOffsetEv += o.meterSceneKeyEv + kMultiBiasEv;
                 }
-                // Rawr 17U fork: a LOFIC DNG came out ~1.3 EV brighter than the camera's own photo of the same room,
-                // its shadows lifted (Paulo, Dec 8: medians 99 against 66, P5 12 against 3), so it is keyed lower, as
-                // the multi-lens DNG is: -2.5 EV matched it in lofickey2 (medians 50/51 against 49/53, P5 1-2 against 3-4;
-                // -1.3 left 84/86 against 49/44). adb shell setprop debug.rawr.lofic_key_ev <EV> tunes it.
+                // Rawr 17U fork, LOFIC DNG (Paulo, Dec 8, lofickey1-2, loficjpg5-6): keyed to the scene plus a fixed
+                // offset, it matched the camera's photo indoors (-2.5 EV) but came out 0.5 to 2 EV off outdoors, both
+                // ways (medians 130 and 23 against 87 and 95). Its BaselineExposure (base) is the camera AE's own
+                // exposure for the shot (LoficSaver takes the extra EV of the cleaner capture back off): across those
+                // twelve shots it stayed within ~0.7 EV of what matched. A LOFIC DNG takes it, held by the bright cap;
+                // adb shell setprop debug.rawr.lofic_key_ev <EV> shifts it (default 0).
+                float loficBiasEv = 0.0f;
                 if (s->source.loficMerge()) {
-                    float bias = -2.5f;
                     char value[PROP_VALUE_MAX] = {};
                     if (__system_property_get("debug.rawr.lofic_key_ev", value) > 0) {
                         char* end = nullptr;
                         const float parsed = std::strtof(value, &end);
-                        if (end != value && std::isfinite(parsed)) bias = std::clamp(parsed, -4.0f, 2.0f);
+                        if (end != value && std::isfinite(parsed)) loficBiasEv = std::clamp(parsed, -4.0f, 4.0f);
                     }
-                    keyOffsetEv += bias;
-                    __android_log_print(ANDROID_LOG_INFO, "RawrRenderer", "LOFIC_DNG_KEY biasEv=%.2f", double(bias));
+                    __android_log_print(ANDROID_LOG_INFO, "RawrRenderer", "LOFIC_DNG_KEY base=%.2f biasEv=%.2f",
+                                        double(base), double(loficBiasEv));
                 }
                 const float keyed = std::exp2(std::log2(rawrcam::color::autoKeyPolicy(
                                                   rawrcam::color::AutoKeyMode::Natural).targetLuma) +
@@ -461,12 +463,10 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                 // The bright cap only holds the gain back from raising highlights; it never takes the picture under
                 // 1x: a lamp clipped in the RAW (multi13: P99.5 at +4 EV) cannot be recovered by darkening, it left the
                 // room at median 10. The key alone may bring it down.
-                // Rawr 17U fork: a LOFIC DNG of a bright scene (sunlit wall, sky) asked for less than 1x (keyed
-                // 0.14 / 0.44 in loficjpg5) and was held at 1x, ~0.6 EV brighter than the camera's photo (medians 130
-                // against 87): it may come down too, to 1/8 as the multi-lens DNG.
+                // A LOFIC DNG's base may be under 1x (a sunlit wall: 0.78): it may come down, to 1/8 as the multi-lens DNG.
                 const bool loficDown = s->source.loficMerge();
                 const float wanted = o.meterSceneKey ? (keyed < 1.0f ? keyed : std::min(keyed, std::max(1.0f, brightCap)))
-                                     : loficDown ? std::min(keyed, brightCap)
+                                     : loficDown ? std::min(base * std::exp2(loficBiasEv), brightCap)
                                                  : std::max(1.0f, std::min(keyed, brightCap));
                 tone.aePostGain = std::clamp(wanted, (o.meterSceneKey || loficDown) ? 0.125f : 1.0f,
                                              o.meterSceneKey ? 8.0f : kMaxGain);  // multi-lens: 3 EV at most
