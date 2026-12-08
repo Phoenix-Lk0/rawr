@@ -48,7 +48,7 @@ object DockLayout {
 
     // Full screen: the status bar's clock and icons are hidden on the capture screen (their strip stays, around the
     // front camera's hole).
-    private val fullState = mutableStateOf(false)
+    private val fullState = mutableStateOf(true)  // on by default (Paulo, Dec 8)
     val fullscreen: Boolean get() = fullState.value
 
     fun setFullscreen(context: Context, value: Boolean) {
@@ -60,7 +60,7 @@ object DockLayout {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         state.value = prefs.getBoolean(KEY, true)
         reliefState.value = prefs.getBoolean("relief", true)
-        fullState.value = prefs.getBoolean("fullscreen", false)
+        fullState.value = prefs.getBoolean("fullscreen", true)
         prefs.getStringSet("pins_photo", null)?.let { photoPins.value = it.toSet() }
         prefs.getStringSet("pins_video", null)?.let { videoPins.value = it.toSet() }
         loadCustom(context)
