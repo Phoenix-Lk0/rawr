@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 /** Theme presets: LEICA is today's palette; the others only swap the two accents. */
 internal enum class ThemePreset(val label: String, val accent: Long, val accentSoft: Long) {
     Leica("LEICA", 0xFFE2001A, 0xFFFF4D5E),
+    // Rawr 17U fork: the new layout's first red, warmer and softer than LEICA (Paulo, Dec 8).
+    Ember("EMBER", 0xFFE5483F, 0xFFFF7A70),
     Mono("MONO", 0xFFEDEDED, 0xFFBDBDBD),
     Steel("STEEL", 0xFF7F9BB3, 0xFFA9BED0),
     Sage("SAGE", 0xFF8FA88A, 0xFFB3C7AE),
