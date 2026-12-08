@@ -227,7 +227,8 @@ class RawVideoRecorder(private val context: Context, private val preview: RawPre
             try {
                 val values = ContentValues().apply {
                     put(MediaStore.Files.FileColumns.DISPLAY_NAME, Gcsv.sidecarName(clipName))
-                    put(MediaStore.Files.FileColumns.MIME_TYPE, "text/csv")
+                    // Not text/csv: MediaStore would add ".csv" (<clip>.gcsv.csv, which Gyroflow and the conversion miss).
+                    put(MediaStore.Files.FileColumns.MIME_TYPE, "application/octet-stream")
                     put(MediaStore.Files.FileColumns.RELATIVE_PATH, "Documents/Rawr RAW")
                 }
                 val uri = checkNotNull(context.contentResolver.insert(MediaStore.Files.getContentUri("external"), values))

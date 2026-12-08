@@ -358,6 +358,7 @@ private fun ClassicLayoutGroups(state: SettingsUiState, dispatch: SettingsDispat
             )
         }
         SettingsGroup(
+            title = "Material",
             description = "Changes only the visual material used by Capture Screen controls. Layout and interaction stay identical."
         ) {
             SettingsSelectionRow(

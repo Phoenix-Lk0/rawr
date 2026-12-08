@@ -3024,8 +3024,10 @@ int NativeCameraController::videoRotationDegrees(int deviceRotationDegrees) cons
 std::string NativeCameraController::profileDistortionJson() const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     const auto& ctx = impl_->deviceSession.cameraContext();
-    if (!ctx || !ctx->profileDistortion) return {};
-    const auto& m = *ctx->profileDistortion;
+    if (!ctx) return {};
+    const auto model = metadata::dngLensDistortion(*ctx);
+    if (!model) return {};
+    const auto& m = *model;
     std::ostringstream s;
     s << std::setprecision(17) << "{\"width\":" << m.width << ",\"height\":" << m.height << ",\"fx\":" << m.fx
       << ",\"fy\":" << m.fy << ",\"cx\":" << m.cx << ",\"cy\":" << m.cy << ",\"k\":[";

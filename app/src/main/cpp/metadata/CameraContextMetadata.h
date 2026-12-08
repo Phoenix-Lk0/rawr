@@ -128,4 +128,29 @@ struct CameraContextMetadata {
 
 using CameraContextMetadataPtr = std::shared_ptr<const CameraContextMetadata>;
 
+// Rawr 17U fork: the lens distortion the DNGs carry as WarpRectilinear (photos, RAW video's CinemaDNGs): the lens
+// profile's calibration, else the camera's own LENS_DISTORTION with LENS_INTRINSIC_CALIBRATION when it reports a
+// non-zero one (on the 17 Ultra only the 0.6x does). Camera2's [k1,k2,k3,p1,p2] map corrected -> sampled pixels as
+// OpenCV's [k1,k2,p1,p2,k3] do, on the pixel array.
+inline std::optional<geometry::LensDistortionModel> dngLensDistortion(const CameraContextMetadata& c) {
+    if (c.profileDistortion) return c.profileDistortion;
+    if (c.lensDistortion.size() != 5 || c.lensIntrinsicCalibration.size() != 5) return std::nullopt;
+    bool any = false;
+    for (float v : c.lensDistortion) any = any || v != 0.0f;
+    if (!any) return std::nullopt;
+    const auto& in = c.lensIntrinsicCalibration;
+    geometry::LensDistortionModel m;
+    m.width = c.geometry.pixelArrayWidth;
+    m.height = c.geometry.pixelArrayHeight;
+    m.fx = in[0];
+    m.fy = in[1];
+    m.cx = in[2];
+    m.cy = in[3];
+    const auto& d = c.lensDistortion;
+    m.k = {d[0], d[1], d[3], d[4], d[2], 0.0, 0.0, 0.0};
+    m.outputScale = 1.0;
+    if (!geometry::isValid(m)) return std::nullopt;
+    return m;
+}
+
 }  // namespace rawrcam::metadata
