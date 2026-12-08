@@ -33,8 +33,8 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Rawr 17U fork: the first start's choice of capture screen (Paulo, Dec 8, mock-up B). The real capture screen runs
- * under a card that names it: its buttons work, a swipe on the card (or its arrows) switches between the new and
- * the previous screen, the dots pick the colour, and "Use this" keeps both. Shown once, also after updating from a
+ * under a card that names it: its buttons work, a swipe on the card (or its arrows) steps through Studio, Minimal and
+ * Original, the dots pick the colour, and "Use this" keeps both. Shown once, also after updating from a
  * version without it; Settings > Display & Control > Layout changes it later.
  */
 @Composable
@@ -43,9 +43,10 @@ internal fun FirstRunChooser() {
     val context = LocalContext.current
     val haptics = LocalCaptureHaptics.current
     val accent = CapturePalette.color(ThemeColor.Accent)
-    fun toggle() {
+    // Studio, Minimal, Original: the arrows and a swipe step through them, round.
+    fun step(by: Int) {
         haptics.selection()
-        DockLayout.set(context, !DockLayout.on)
+        DockLayout.setStyle(context, (DockLayout.style + by + 3) % 3)
     }
     Box(Modifier.fillMaxSize().padding(horizontal = 28.dp), contentAlignment = Alignment.Center) {
         var drag by remember { mutableFloatStateOf(0f) }
@@ -59,7 +60,7 @@ internal fun FirstRunChooser() {
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            if (kotlin.math.abs(drag) > 48.dp.toPx()) toggle()
+                            if (kotlin.math.abs(drag) > 48.dp.toPx()) step(if (drag < 0) 1 else -1)
                             drag = 0f
                         },
                         onDragCancel = { drag = 0f },
@@ -75,22 +76,25 @@ internal fun FirstRunChooser() {
         ) {
             Text("CHOOSE YOUR CAPTURE SCREEN", color = Color(0xFFA6A6A6), fontSize = 10.sp, letterSpacing = 1.2.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text("‹", color = Color.White, fontSize = 26.sp, modifier = Modifier.clickable { toggle() }.padding(horizontal = 8.dp))
-                Text(if (DockLayout.on) "New" else "Previous", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Medium)
-                Text("›", color = Color.White, fontSize = 26.sp, modifier = Modifier.clickable { toggle() }.padding(horizontal = 8.dp))
+                Text("‹", color = Color.White, fontSize = 26.sp, modifier = Modifier.clickable { step(-1) }.padding(horizontal = 8.dp))
+                Text(DockLayout.styleName, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Medium)
+                Text("›", color = Color.White, fontSize = 26.sp, modifier = Modifier.clickable { step(1) }.padding(horizontal = 8.dp))
             }
             Text(
-                if (DockLayout.on) "Options above the picture, values and lenses below, Fn for the rest."
-                else "The screen before the new one: values by the shutter, sliders on the picture.",
+                when (DockLayout.style) {
+                    0 -> "Options above the picture, values and lenses below, Fn for the rest."
+                    1 -> "More picture, less around it: the values in one slim line, the options in a drawer (tap the handle above the picture)."
+                    else -> "Rawr's screen before these: values by the shutter, sliders on the picture."
+                },
                 color = Color(0xFFCFCFCF), fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center
             )
-            Text("Try it: the buttons work. Swipe here for the other one.", color = Color(0xFF8E8E8E), fontSize = 11.sp,
+            Text("Try it: the buttons work. Swipe here for the others.", color = Color(0xFF8E8E8E), fontSize = 11.sp,
                 textAlign = TextAlign.Center)
             if (DockLayout.on) Text("Arrange its buttons any time: Fn > EDIT.", color = Color(0xFF8E8E8E), fontSize = 11.sp,
                 textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(true, false).forEach { page ->
-                    Box(Modifier.size(7.dp).background(if (DockLayout.on == page) accent else Color(0xFF555555), CircleShape))
+                listOf(0, 1, 2).forEach { page ->
+                    Box(Modifier.size(7.dp).background(if (DockLayout.style == page) accent else Color(0xFF555555), CircleShape))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

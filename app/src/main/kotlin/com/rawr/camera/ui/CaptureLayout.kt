@@ -175,7 +175,7 @@ internal fun PhysicalCaptureLayout(
         // The dock in the panel beside the picture (mock-up G2).
         val dockSide = DockLayout.on && landscapePanel
         androidx.compose.runtime.SideEffect { DockLayout.rowActive = dockTop; DockLayout.side = dockSide }
-        val valuesReserve = if (valuesBelow) CaptureDimens.QuickRowHeight + 4.dp else 0.dp
+        val valuesReserve = if (valuesBelow) DockLayout.valuesRowHeight + 4.dp else 0.dp
         val monitorRows = if (valuesBelow) 1 else 2
         val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight -
             CaptureDimens.MonitorHeight * monitorRows - controlsHeight - valuesReserve -
@@ -187,6 +187,13 @@ internal fun PhysicalCaptureLayout(
         // bottom edge and the shutter cluster directly below it, so photo,
         // Open Gate, and 16:9 video share identical control geometry.
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
+        // Rawr 17U fork: the row above the picture gone (Minimal's drawer, or all its options hidden): the picture
+        // moves up and the controls under it spread over the room it leaves (Paulo, Dec 8, option 1), instead of a
+        // gap above the footer.
+        val nightNow by com.rawr.camera.night.NightSettings.modeOn.collectAsState()
+        val rowEmpty = dockTop && DockLayout.topRowEmpty(state.captureMode == com.rawr.camera.model.CaptureMode.Video, nightNow)
+        val topGone = dockTop && (rowEmpty || (DockLayout.minimal && !DockLayout.editing))
+        androidx.compose.runtime.SideEffect { DockLayout.spreadControls = topGone }
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Held sideways the time code and the recording's figures are in the panel beside the picture: the top bar
             // stays, its buttons turned one by one.
@@ -196,9 +203,15 @@ internal fun PhysicalCaptureLayout(
             } else if (cleanRecording) {
                 Spacer(Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight).background(CaptureColors.Surface))
             } else {
+                // Rawr 17U fork: every option of the row above the picture hidden, the row takes no room (all layouts);
+                // in Minimal the row is a drawer, pulled down from a handle (MinimalTopHandle) over the picture's top.
+                if (dockTop && DockLayout.minimal && !DockLayout.editing) {
+                    if (!rowEmpty) Box(Modifier.graphicsLayer { alpha = cleanAlpha }) { MinimalTopHandle() }
+                } else if (!rowEmpty) {
                 Box(Modifier.graphicsLayer { alpha = cleanAlpha }) {
                     CaptureTopBar(state, dispatch, onOpenSettings, videoLocked = videoLocked,
                         vfControlsHidden = quick.anyVfControlHidden, dockPart = if (dockTop || dockSide) 1 else 0)
+                }
                 }
             }
             // The info bar can be hidden (VF CONTROLS); its row keeps its height so the frame never moves.
@@ -270,6 +283,14 @@ internal fun PhysicalCaptureLayout(
                     onQuickEvent = onQuickEvent,
                     bottomSlotInside = !valuesBelow
                 )
+                // Minimal: the row above the picture, pulled down from its handle, over the picture's top.
+                if (dockTop && DockLayout.minimal && DockLayout.topOpen && !DockLayout.editing && !recordingNow && !cleanRecording) {
+                    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                        CaptureTopBar(state, dispatch, onOpenSettings, videoLocked = videoLocked,
+                            vfControlsHidden = quick.anyVfControlHidden,
+                            background = Color.Black.copy(alpha = .6f), dockPart = 1)
+                    }
+                }
                 if (isVideo && videoControls.recording && !valuesBelow) {
                     VideoRecordTimer(
                         status = videoControls.status,
@@ -504,6 +525,9 @@ internal fun PhysicalCaptureLayout(
                 // inset below): across it the panel is only ~200 dp, and its rows ran into the grey strip at the bottom.
             } else if (isVideo) {
                 VideoTimingMonitor(videoControls)
+            } else if (DockLayout.slimValues) {
+                // Minimal: no footer in photo, as iG0Lka_ru drew it; the slim line under the picture has the values and
+                // the controls take the room (Paulo, Dec 8).
             } else if (valuesBelow && quick.showInfoBar) {
                 // Rawr 17U fork: the readout (VF CONTROLS > info bar) in the row that was blank in photo mode.
                 monitor()  // the whole readout: its meter reading (manual exposure) and applied values are not on the tiles

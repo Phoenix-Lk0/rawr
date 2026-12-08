@@ -394,7 +394,7 @@ internal fun LensGroupSelector(
                     // Dock layout: the values row is right above the lenses; the list opens above it, over the picture's
                     // foot (it was drawn over the values).
                     val gapPx = with(LocalDensity.current) {
-                        (if (DockLayout.rowActive && !PanelPlace.keptLandscape) CaptureDimens.QuickRowHeight + 16.dp else 10.dp).roundToPx()
+                        (if (DockLayout.rowActive && !PanelPlace.keptLandscape) DockLayout.valuesRowHeight + 16.dp else 10.dp).roundToPx()
                     }
                     Popup(
                         // Panel beside the picture: the list sits over the picture (it covered the panel's values).

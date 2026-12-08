@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -422,7 +423,27 @@ internal fun CompactParamShell(
             .semantics { contentDescription = semanticsDescription },
         contentAlignment = Alignment.Center
     ) {
-        if (tile) {
+        if (tile && DockLayout.slimValues) {
+            // Minimal: one slim line, the name beside the value (ISO 1600 · SS 1/101), as drawn by iG0Lka_ru on Rawr Discussion.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 2.dp)) {
+                Text(
+                    tr(title).uppercase(),
+                    color = if (lit) Color.White.copy(alpha = .8f) else DockLayout.Label,
+                    fontFamily = CaptureMono, fontWeight = FontWeight.SemiBold, fontSize = 7.5.sp,
+                    letterSpacing = .6.sp, maxLines = 1
+                )
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    valueText,
+                    color = if (lit || locked) DockLayout.AccentText else DockLayout.Idle,
+                    fontFamily = CaptureMono, fontWeight = FontWeight.SemiBold,
+                    fontSize = if (narrowTile && valueText.length > 7) 9.5.sp else 11.5.sp,
+                    letterSpacing = if (narrowTile && valueText.length > 7) (-.2).sp else 0.sp,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Clip
+                )
+            }
+        } else if (tile) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,

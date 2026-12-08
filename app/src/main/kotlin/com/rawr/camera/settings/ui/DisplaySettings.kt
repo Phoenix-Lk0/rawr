@@ -246,7 +246,7 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
             // the previous one's buttons, and the colours both use.
             SettingsRow(
                 "Layout",
-                "New or previous capture screen, its buttons and the colours",
+                "Studio, Minimal or Original capture screen, its buttons and the colours",
                 testTag = SettingsTestTags.row("DisplayControls", "control_style"),
                 onClick = {
                     dispatch.invoke(OpenSection(SettingsSection.ControlStyle))
@@ -278,27 +278,26 @@ internal fun ControlStyleSettings(state: SettingsUiState, dispatch: SettingsDisp
     SettingsPageContainer {
         SettingsGroup(
             title = "Layout",
-            description = "New: options in a row above the picture, values and lenses below, Fn for the rest. Previous: the capture screen before it."
+            description = "Studio: options in a row above the picture, values and lenses below, Fn for the rest. " +
+                "Minimal: the same with the values in one slim line and the options row in a drawer above the picture. " +
+                "Original: Rawr's capture screen before these."
         ) {
-            SettingsSelectionRow(
-                title = "New",
-                selected = dock.on,
-                testTag = SettingsTestTags.row("ControlStyle", "layout_new"),
-                onClick = {
-                    haptics.detent()
-                    dock.set(layoutContext, true)
-                }
-            )
-            SettingDivider()
-            SettingsSelectionRow(
-                title = "Previous",
-                selected = !dock.on,
-                testTag = SettingsTestTags.row("ControlStyle", "layout_previous"),
-                onClick = {
-                    haptics.detent()
-                    dock.set(layoutContext, false)
-                }
-            )
+            listOf(
+                Triple(0, "Studio", "layout_studio"),
+                Triple(1, "Minimal", "layout_minimal"),
+                Triple(2, "Original", "layout_original")
+            ).forEachIndexed { i, (value, name, tag) ->
+                if (i > 0) SettingDivider()
+                SettingsSelectionRow(
+                    title = name,
+                    selected = dock.style == value,
+                    testTag = SettingsTestTags.row("ControlStyle", tag),
+                    onClick = {
+                        haptics.detent()
+                        dock.setStyle(layoutContext, value)
+                    }
+                )
+            }
         }
         if (dock.on) {
             SettingsGroup(title = "Buttons") {
@@ -331,7 +330,7 @@ internal fun ControlStyleSettings(state: SettingsUiState, dispatch: SettingsDisp
     }
 }
 
-/** The previous capture screen's own choices (Settings > Layout > Previous). */
+/** The previous capture screen's own choices (Settings > Layout > Original). */
 @Composable
 private fun ClassicLayoutGroups(state: SettingsUiState, dispatch: SettingsDispatch) {
     val haptics = LocalSettingsHaptics.current

@@ -304,7 +304,7 @@ internal fun CompactParamRow(
     Row(
         modifier
             .fillMaxWidth()
-            .height(if (oneLine) 36.dp else CaptureDimens.CompactParamTwoLineHeight)
+            .height(if (oneLine) (if (DockLayout.slimValues) 26.dp else 36.dp) else CaptureDimens.CompactParamTwoLineHeight)
             // Dock layout: the cells touch, edge to edge, with hairlines between them and above and below the row.
             .then(if (DockLayout.on && oneLine) Modifier.dockRow() else Modifier.padding(horizontal = CaptureDimens.CompactParamRowEdgeInset))
             .testTag(CaptureTestTags.COMPACT_PARAM_ROW),

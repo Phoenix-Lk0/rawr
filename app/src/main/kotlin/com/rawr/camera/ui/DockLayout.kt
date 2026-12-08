@@ -56,9 +56,48 @@ object DockLayout {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("fullscreen", value).apply()
     }
 
+    // Rawr 17U fork, three capture screens (Paulo, Dec 8; idea from iG0Lka_ru on Rawr Discussion (Telegram)): Studio (the dock as
+    // it is), Minimal (the dock with the values in one slim line, the row above the picture in a drawer pulled down
+    // from its handle, and a footer without the values the line already shows) and Original (the screen before the
+    // dock). Studio and Minimal are the dock (on); Original is off.
+    private val minimalState = mutableStateOf(false)
+    val minimal: Boolean get() = state.value && minimalState.value
+
+    /** 0 Studio, 1 Minimal, 2 Original. */
+    val style: Int get() = if (!state.value) 2 else if (minimalState.value) 1 else 0
+
+    val styleName: String get() = when (style) { 0 -> "Studio"; 1 -> "Minimal"; else -> "Original" }
+
+    fun setStyle(context: Context, value: Int) {
+        minimalState.value = value == 1
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("minimal", value == 1).apply()
+        set(context, value != 2)
+        topOpen = false
+    }
+
+    // Minimal: the row above the picture is out of sight until pulled down from its handle (a swipe down on the
+    // picture's top third stays the viewfinder top sheet's).
+    private val topOpenState = mutableStateOf(false)
+    var topOpen: Boolean
+        get() = topOpenState.value
+        set(value) { topOpenState.value = value }
+
+    // The row above the picture takes no room (CaptureLayout): the controls under the picture spread over the room.
+    private val spreadState = mutableStateOf(false)
+    var spreadControls: Boolean
+        get() = spreadState.value
+        set(value) { spreadState.value = value }
+
+    /** Minimal with the phone upright (or the bottom layout kept): the values in one slim line. */
+    val slimValues: Boolean get() = minimal && !PanelPlace.sideways && !PanelPlace.keptLandscape
+
+    /** The values row's height: one slim line in Minimal, the tiles otherwise. */
+    val valuesRowHeight: androidx.compose.ui.unit.Dp get() = if (slimValues) 26.dp else CaptureDimens.QuickRowHeight
+
     fun load(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         state.value = prefs.getBoolean(KEY, true)
+        minimalState.value = prefs.getBoolean("minimal", false)
         reliefState.value = prefs.getBoolean("relief", true)
         fullState.value = prefs.getBoolean("fullscreen", true)
         setupState.value = prefs.getBoolean("setup_done", false)
@@ -132,6 +171,19 @@ object DockLayout {
     // Customised viewfinder (Paulo, Dec 7, mock-up A): with EDIT on, every cell of the option rows, the values and
     // the lenses shows a "-" to hide it (a "+" brings it back) and a long press drags it along its row. Kept per
     // mode: photo, video and NIGHT. The shutter, the modes, Fn, EDIT and SETUP never hide.
+    /**
+     * Every option of the row above the picture is hidden (EDIT's "-"): the row takes no room then, so no empty band
+     * is left above the picture (reported by iG0Lka_ru on Rawr Discussion (Telegram), Dec 8). While EDIT is on it stays, to bring them back.
+     */
+    fun topRowEmpty(video: Boolean, night: Boolean): Boolean {
+        if (editing) return false
+        val mode = modeKey(video, night)
+        return (if (video) videoPins.value else photoPins.value).all { id ->
+            isHidden(mode, id) || (id == "front" && !com.rawr.camera.video.FrontPip.buttonEnabled) ||
+                (id == "look" && (fnShowsLook || lookUnderFn))
+        }
+    }
+
     fun modeKey(video: Boolean, night: Boolean): String = if (video) "video" else if (night) "night" else "photo"
 
     private val hiddenState = mutableStateOf<Map<String, Set<String>>>(emptyMap())
