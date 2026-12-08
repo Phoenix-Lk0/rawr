@@ -973,6 +973,7 @@ private fun Modifier.uprightMeter(): Modifier = this.then(
 @Composable
 internal fun DockFnButton(modifier: Modifier = Modifier) {
     val haptics = LocalCaptureHaptics.current
+    val lookContext = androidx.compose.ui.platform.LocalContext.current
     val open = DockLayout.fnOpen
     val tap: () -> Unit = {
         haptics.selection()
@@ -999,19 +1000,40 @@ internal fun DockFnButton(modifier: Modifier = Modifier) {
                     drawRoundRect(Color.White.copy(alpha = .09f), cornerRadius = r,
                         style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
                 }
-                .testTag("dock_fn")
-                .captureClickable(shape = CapturePillRippleShape, onClick = tap)
-                .semantics { contentDescription = if (open) "Fn: close the options" else "Fn: more options" }
                 .padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(36.dp).background(DockLayout.Accent, CircleShape), contentAlignment = Alignment.Center) {
+            // Rawr 17U fork: the disc opens Fn; the look beside it is a key of its own (the LOOK / FILM sheet; held:
+            // its settings) - the capsule's only LOOK button (Paulo, Dec 8).
+            Box(
+                Modifier.size(36.dp).background(DockLayout.Accent, CircleShape)
+                    .testTag("dock_fn")
+                    .captureClickable(shape = CircleShape, onClick = tap)
+                    .semantics { contentDescription = if (open) "Fn: close the options" else "Fn: more options" },
+                contentAlignment = Alignment.Center
+            ) {
                 Text("Fn", color = DockLayout.OnAccent, fontFamily = CaptureMono, fontWeight = FontWeight.Bold,
                     fontSize = 12.sp, modifier = Modifier.uprightWhenKept())
             }
-            if (wide) Column(Modifier.padding(start = 7.dp, end = 8.dp).widthIn(max = 62.dp)) {
-                Text("LOOK", color = DockLayout.Label, fontFamily = CaptureMono, fontWeight = FontWeight.SemiBold,
-                    fontSize = 7.5.sp, lineHeight = 9.sp, letterSpacing = .8.sp, maxLines = 1)
+            if (wide) Column(
+                Modifier
+                    .captureCombinedClickable(
+                        shape = RoundedCornerShape(10.dp),
+                        onLongClick = {
+                            val section = if (LookSheetState.film) com.rawr.camera.settings.model.SettingsSection.FilmSim
+                                else com.rawr.camera.settings.model.SettingsSection.LookHub
+                            lookContext.startActivity(com.rawr.camera.settings.SettingsActivity.openIntent(lookContext, section))
+                        }
+                    ) {
+                        haptics.selection()
+                        LookSheetState.open = !LookSheetState.open
+                    }
+                    .semantics { contentDescription = "Look" }
+                    .padding(start = 7.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+                    .widthIn(max = 62.dp)
+            ) {
+                Text("LOOK", color = if (LookSheetState.open) DockLayout.AccentText else DockLayout.Label, fontFamily = CaptureMono,
+                    fontWeight = FontWeight.SemiBold, fontSize = 7.5.sp, lineHeight = 9.sp, letterSpacing = .8.sp, maxLines = 1)
                 val look = LookSheetState.label.uppercase()
                 Text(look, color = Color(0xFFD5D7DB), fontFamily = CaptureMono, fontWeight = FontWeight.SemiBold,
                     fontSize = if (look.length > 8) 8.5.sp else 10.5.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
