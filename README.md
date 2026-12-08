@@ -112,7 +112,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   from the colours still clean in the Long instead of the noisier Short, with a merge ramp that follows the noise;
   the stack and the merge run in native code, frames are also aligned on the highlights, and the Renderer's denoise
   counts the frames stacked. In Anton's measurements on the 17U at ISO 797, the green's noise in the band where
-  the Long clips went from 546-1061 to 248-263 Long DN.
+  the Long clips went from 546-1061 to 248-263 Long DN. While a photo is taken the viewfinder keeps its brightness
+  (no flash or flicker), and the JPEG is exposed from the scene with less shadow lift, a lighter denoise and the
+  camera's capture sharpening (in testing); it is named RAWR_<time>_LOFIC_R.jpg.
 - **Long exposure up to 120 s** (Settings > Lenses > a lens > Advanced; 25 s before; asked for by dvrn.drmz): the 17U takes 30, 60 and 120 s
   in full. The countdown ends with the photo (the 17U reports a frame's start when it ends, so the countdown ran
   about 25 s past a 30 s photo), and the notification reads "Taking photos" while the exposure runs.
@@ -235,6 +237,15 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   the picture's top third still opens the top sheet); no footer in photo (video keeps its time code row). Held
   sideways the values keep their keys. In every layout, a row above the picture with all its options hidden takes no
   room, and the controls under the picture spread over it.
+- **MEM** (Studio and Minimal, Photo; iG0Lka_ru's idea (Telegram), like a camera's custom modes): five saved sets of
+  photo settings - exposure mode with shutter, ISO and EV, white balance, AF or MF, the look and DNG / JPEG - from a MEM
+  key in the row above the picture (off by default: Fn > EDIT, the + on MEM, then EDIT again). The list shows all each place holds; a tap
+  applies it to the lens in use, a long press saves, renames (up to 8 letters, shown on the key) or deletes. Not in
+  Original: Original stays as close as possible to Ed's screen, so it keeps up with his updates; Studio and Minimal
+  are where this fork tries new things.
+- **Tap again for the next variant** (Settings > Viewfinder & controls, off by default; iG0Lka_ru's request, as
+  Oppo's camera does): a tap on the lens in use steps through its variants instead of opening the list (the double
+  tap option does it with two taps; one or the other).
 - **Full screen** (Settings > Display & Control, on by default): the status bar hidden on the capture screen.
 - **Clean viewfinder** (Original capture screen): no look chips over the picture. A **LOOK button** left of the shutter (the gallery
   further out) shows the look in use, with a dot when its parameters were changed; a long press opens the Look
