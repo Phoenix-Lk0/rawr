@@ -313,7 +313,9 @@ internal fun CaptureTopBar(
             // Rawr 17U fork: MEM, saved sets of photo settings (MemSlots; off until shown with EDIT's "+").
             if (dockSplit && !nightTab) cell("mem") {
                 androidx.compose.runtime.remember { MemSlots.load(dockContext) }
-                DockToggleCell("MEM", MemSlots.keyValue(state), MemSlots.open, o, onLongClick = { MemSlots.toggle() }) {
+                val memValue = MemSlots.keyValue(state)
+                // Lit like the other keys that are on (MULTI-F REXTURE): a saved place is in use (Paulo, Dec 8).
+                DockToggleCell("MEM", memValue, memValue != "—" || MemSlots.open, o, onLongClick = { MemSlots.toggle() }) {
                     MemSlots.toggle()
                 }
             }
