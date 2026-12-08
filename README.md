@@ -189,7 +189,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   landscape). Exposure row with tap-to-set slider bar, RESET and UNDO; camera controls persist across restarts.
 - AgX quick card with advanced grids, long-press help on controls; a dot marks a changed value on the film,
   AgX and tone cards.
-- **Multi-lens camera** (just for fun, 17 Ultra): the MULTI button at the end of the photo lens bar shows the 0.6x, 1x
+- **Multi-lens camera** (just for fun, 17 Ultra): the MULTI button at the end of the photo lens bar (hidden by default: Fn > EDIT shows it) shows the 0.6x, 1x
   and 3.2x live at once in a 2x2 grid; one press saves a DNG from each ticked lens (a single frame each, or four
   stacked per lens with LOW ISO; no multiframe merge, so below a normal photo's quality), developed to JPEG in the background with the camera's own
   look and brightness. Tap to focus a lens; ISO, shutter, EV and white balance under the grid. Idea from Tadi Channel
@@ -216,12 +216,13 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 **Viewfinder and settings**
 - **New capture screen** (on by default; Settings > Display & Control > Layout > Previous brings back the
   previous one, described in the next two items): the options chosen before the shot (format, flash, film,
-  multiframe, peaking in Photo; resolution, codec, fps, LOG, format, STAB in Video; LOOK is the key beside Fn) in a row of keys above the
+  multiframe, peaking in Photo; resolution, codec, fps, LOG, format, STAB in Video; LOOK is the key beside Fn, under it held sideways) in a row of keys above the
   picture; under it the exposure values, the lenses, the gallery, the shutter and **Fn**, which opens the other
   options in a row over the picture's foot. EDIT, at the end of the Fn row, arranges the screen:
   with it on, a tap on an option moves it between the two rows, a - hides any option, exposure value or lens (a +
   brings it back), a long press drags it along its row, and RESET puts the mode back as it came; Photo, Video and
-  NIGHT each keep their own choice, also after Rawr is reopened. What a key
+  NIGHT each keep their own choice, also after Rawr is reopened; while EDIT is on, a card shows these gestures. On first
+  start a card over the live screen offers New or Previous and the colour. What a key
   opens appears over the picture's foot, one at a time: the value tapes, the lists (FORMAT, CODEC, a lens's
   variants) as a row of keys, the LOOK / FILM sheet and VIEW. Keys in relief or flat (Settings > Display & Control
   > Layout, one page for both layouts: New or Previous, each one's buttons, and the colours both use); what is in

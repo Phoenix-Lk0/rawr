@@ -4,12 +4,15 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
-## Unreleased
+## 0.5.2-17u.28
 
-Settings > Layout, one page for the capture screen's look, with EMBER and full screen as defaults and one LOOK button; RAW video with a Gyroflow log and the 0.6x's lens distortion in its CinemaDNGs. In testing: feedback is welcome.
+Settings > Layout, one page for the capture screen's look, with EMBER and full screen as defaults; a first-start choice of capture screen and colour; one LOOK button, also in sight held sideways; EDIT explains its gestures; Multi hidden from the lens row by default; RAW video with a Gyroflow log and the 0.6x's lens distortion in its CinemaDNGs. In testing: feedback is welcome.
 
 - Settings > Layout (was Control Style, in Display & Control): New or Previous at the top; New shows its buttons (Flat, Relief), Previous its own choices (Classic or Compact, material, button shape, surfaces, viewfinder values); the exposure memory and the colours apply to both. The new layout's tone is now the theme's accent, shared by both layouts: its tones became themes, EMBER (its first red, warmer and softer than LEICA, now the default for both), AMBER, GREEN and BLUE, next to LEICA, MONO, STEEL and SAGE. A theme chosen before is kept; the new layout's own tone is not carried over, so a tone other than red needs the matching theme picked again. The New capture layout switch and the New layout rows under Controls are gone.
-- One LOOK button: the LOOK key in the row above the picture (or in Fn) is gone, the one beside Fn stays (reported by Galițchi Cezar on Telegram).
+- One LOOK button (reported by Galițchi Cezar on Telegram): the LOOK key in the row above the picture is gone. Beside Fn, the disc opens Fn and the look's name is a key of its own: a tap opens the LOOK / FILM sheet, a long press its settings. Held sideways, the disc and the look's name share a slim capsule, the name under the disc as the phone is held (it was hidden there unless Fn was open). With flat keys LOOK stays a key in the option rows.
+- First start: a card over the live screen to choose the capture screen (New or Previous: swipe or the arrows) and its colour; "Use this" keeps it, and Settings > Layout changes it later. Shown once, also to those updating.
+- EDIT explains itself: while it is on, a card over the picture shows what each gesture does (a tap moves an option between the rows, - and + hide and show, a long press drags, RESET puts the mode back).
+- Multi-lens: hidden from the Photo and NIGHT lens rows by default; Fn > EDIT shows it again (its + brings it back), and RESET hides it again.
 - Full screen (Settings > Display & Control) is now on by default: the status bar's clock and icons hidden on the capture screen.
 - RAW video: Settings > Video > Gyroflow gyro log now also records with RAW: <clip>.gcsv beside the .rraw, its time 0 at the first frame, and the CinemaDNG conversion copies it into the DNG folder, so a RAW clip can be stabilised in Gyroflow (as HEVC and APV already could).
 - Lens distortion in the DNGs: with distortion correction on, where the lens profile has no calibration the DNGs now carry the camera's own one (Android's LENS_DISTORTION) as WarpRectilinear, as the JPEG already used it. On the 17U only the 0.6x reports one, about 45 px at the corners: its photos' DNGs and RAW video's CinemaDNGs now get it (checked on both). Adobe Camera Raw and Lightroom apply it; other editors may not.
