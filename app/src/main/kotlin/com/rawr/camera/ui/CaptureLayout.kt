@@ -70,6 +70,7 @@ internal fun PhysicalCaptureLayout(
 ) {
     val videoLocked = videoControls.busy || videoControls.recording
     val isVideo = state.captureMode == CaptureMode.Video
+    androidx.compose.runtime.SideEffect { MemSlots.profiles = renderProfiles }
     val compactControls = isVideo || DockLayout.effectiveLayout(state.captureLayout) == CaptureControlLayout.Compact
     // 16:9 viewfinders run past the photo frame and behind the shutter
     // cluster; Open Gate is exactly the photo box, so nothing bleeds.
@@ -315,6 +316,7 @@ internal fun PhysicalCaptureLayout(
                         Box(Modifier.fillMaxSize().turnedPanel()) {
                             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 4.dp)) {
                                 if (!lookOnly) DockTrayView()
+                                if (!lookOnly) MemTrayView(state, dispatch, renderProfiles, onSelectRenderProfile)
                                 if (DockLayout.fnOpen && !lookOnly) {
                                     CaptureTopBar(state.copy(orientation = com.rawr.camera.model.Orientation.Portrait), dispatch,
                                         onOpenSettings, videoLocked = videoLocked, vfControlsHidden = quick.anyVfControlHidden,
@@ -492,6 +494,7 @@ internal fun PhysicalCaptureLayout(
                             ) {
                             // Dock layout: the tray of an option with a list (FORMAT, CODEC), over the picture's foot.
                             if (dockTop && !cleanRecording && !panelOpen) DockTrayView()
+                            if (dockTop && !cleanRecording && !panelOpen) MemTrayView(state, dispatch, renderProfiles, onSelectRenderProfile)
                             androidx.compose.runtime.LaunchedEffect(state.captureMode, dockTop, panelOpen, cleanRecording) { DockTray.close() }
                             if (dockTop && DockLayout.fnOpen && !cleanRecording && !panelOpen) {
                                 CaptureTopBar(state, dispatch, onOpenSettings, videoLocked = videoLocked,

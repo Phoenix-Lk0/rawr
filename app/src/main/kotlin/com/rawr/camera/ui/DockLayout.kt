@@ -110,6 +110,11 @@ object DockLayout {
         fullState.value = prefs.getBoolean("fullscreen", true)
         setupState.value = prefs.getBoolean("setup_done", false)
         prefs.getStringSet("pins_photo", null)?.let { photoPins.value = it.toSet() }
+        // MEM (Dec 8) joined the row above the picture after some had saved their pins: it starts there once.
+        if (!prefs.getBoolean("mem_pinned_once", false)) {
+            photoPins.value = photoPins.value + "mem"
+            prefs.edit().putBoolean("mem_pinned_once", true).putStringSet("pins_photo", photoPins.value).apply()
+        }
         prefs.getStringSet("pins_video", null)?.let { videoPins.value = it.toSet() }
         loadCustom(context)
     }
@@ -162,7 +167,7 @@ object DockLayout {
         set(value) { editState.value = value }
 
     // The fixed options (the row above the picture), per mode; kept across launches.
-    private val photoDefault = setOf("format", "timer", "flash", "film", "multif")
+    private val photoDefault = setOf("format", "timer", "flash", "film", "multif", "mem")
     private val videoDefault = setOf("aspect", "res", "fps", "log", "codec", "stab")
     private val photoPins = mutableStateOf(photoDefault)
     private val videoPins = mutableStateOf(videoDefault)
@@ -202,9 +207,21 @@ object DockLayout {
 
     private fun hiddenIn(mode: String): Set<String> = hiddenState.value[mode] ?: DefaultHidden[mode] ?: emptySet()
 
-    fun isHidden(mode: String, id: String): Boolean = id in hiddenIn(mode)
+    // Off until shown with EDIT's "+", whatever was saved before they came (MEM, Paulo, Dec 8).
+    private val OptIn = setOf("mem")
+    private val shownState = mutableStateOf<Map<String, Set<String>>>(emptyMap())
+
+    fun isHidden(mode: String, id: String): Boolean =
+        if (id in OptIn) id !in (shownState.value[mode] ?: emptySet()) else id in hiddenIn(mode)
 
     fun toggleHidden(context: Context, mode: String, id: String) {
+        if (id in OptIn) {
+            val now = shownState.value[mode] ?: emptySet()
+            val next = if (id in now) now - id else now + id
+            shownState.value = shownState.value + (mode to next)
+            prefs(context).edit().putStringSet("shown_$mode", next).apply()
+            return
+        }
         val now = hiddenIn(mode)
         val next = if (id in now) now - id else now + id
         hiddenState.value = hiddenState.value + (mode to next)
@@ -233,10 +250,12 @@ object DockLayout {
     /** RESET: the mode as it came - nothing hidden, the first order, the first options in the row above the picture. */
     fun reset(context: Context, mode: String, video: Boolean) {
         hiddenState.value = hiddenState.value - mode
+        shownState.value = shownState.value - mode
         orderState.value = orderState.value.filterKeys { !it.startsWith("$mode:") }
         if (video) videoPins.value = videoDefault else photoPins.value = photoDefault
         prefs(context).edit().apply {
             remove("hidden_$mode")
+            remove("shown_$mode")
             OrderRows.forEach { remove("order_${mode}_$it") }
             remove(if (video) "pins_video" else "pins_photo")
         }.apply()
@@ -254,6 +273,9 @@ object DockLayout {
         val p = prefs(context)
         hiddenState.value = buildMap {
             Modes.forEach { m -> p.getStringSet("hidden_$m", null)?.let { put(m, it.toSet()) } }
+        }
+        shownState.value = buildMap {
+            Modes.forEach { m -> p.getStringSet("shown_$m", null)?.let { put(m, it.toSet()) } }
         }
         orderState.value = buildMap {
             Modes.forEach { m -> OrderRows.forEach { r ->

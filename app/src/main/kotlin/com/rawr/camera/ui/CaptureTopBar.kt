@@ -310,6 +310,13 @@ internal fun CaptureTopBar(
                     ) { dispatch(com.rawr.camera.architecture.ToggleMultiframe) }
                 }
             }
+            // Rawr 17U fork: MEM, saved sets of photo settings (MemSlots; off until shown with EDIT's "+").
+            if (dockSplit && !nightTab) cell("mem") {
+                androidx.compose.runtime.remember { MemSlots.load(dockContext) }
+                DockToggleCell("MEM", MemSlots.keyValue(state), MemSlots.open, o, onLongClick = { MemSlots.toggle() }) {
+                    MemSlots.toggle()
+                }
+            }
             // Rawr 17U fork: the S/I priority switch, when Settings > Photo > Capture > S/I Toggle puts it here.
             if (PriorityToggleState.style == com.rawr.camera.model.PriorityToggleStyle.TOP_BAR && state.priorityToggleAvailable()) {
                 cell("si") { PriorityToggleTopBarButton(if (turned) state.copy(orientation = o) else state, dispatch) }
