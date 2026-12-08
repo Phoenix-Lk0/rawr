@@ -37,7 +37,7 @@
 - Release (recommended): [latest release](https://github.com/utalpt/rawr/releases/latest), file
   `rawr17u-<version>.apk`. Installs as `x17u.rawr.camera` ("Rawr 17U"); versions are named after the Rawr
   version they build on, e.g. `0.5.1-17u.1`, and each one installs over the previous.
-- Watch Remote: the watch app is `rawr17u-remote-wear-<version>.apk` on the same release, installed on a Wear
+- Watch Remote (written by Steve): the watch app is `rawr17u-remote-wear-<version>.apk` on the same release, installed on a Wear
   OS watch paired with the phone (same version as the phone app).
 - Test build: [rawr-debug.apk](https://github.com/utalpt/rawr/releases/download/debug/rawr-debug.apk)
   ([release page](https://github.com/utalpt/rawr/releases/tag/debug)). Every push to `xiaomi-17u` rebuilds it;
@@ -272,7 +272,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   Photo mode. An offline recognizer (Vosk's small English model, Apache-2.0) runs on the phone, only while the
   viewfinder is open; nothing is recorded or sent. Only the exact word fires (look-alikes such as "cheers" do
   not), so the pronunciation matters: "Capture" and "Say cheese" are the more reliable ones. Written by Steve.
-- **Watch Remote** (Settings > Viewfinder & controls, off by default): the viewfinder on a paired Wear OS watch, which
+- **Watch Remote** (Settings > Display & Control, off by default): the viewfinder on a paired Wear OS watch, which
   takes photos, through **Rawr Remote**, the watch app (`rawr17u-remote-wear-<version>.apk` on the release,
   installed on the watch). Written by Steve.
 - **Settings by intent:** Photo, Look, RAW development, Video, Viewfinder & controls, Lenses, System, About, with a
