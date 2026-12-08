@@ -134,10 +134,15 @@ object DockLayout {
     private val hiddenState = mutableStateOf<Map<String, Set<String>>>(emptyMap())
     private val orderState = mutableStateOf<Map<String, List<String>>>(emptyMap())
 
-    fun isHidden(mode: String, id: String): Boolean = id in (hiddenState.value[mode] ?: emptySet())
+    // Hidden until shown with EDIT (Paulo, Dec 8): the Multi-lens camera, just for fun.
+    private val DefaultHidden = mapOf("photo" to setOf("multi"), "night" to setOf("multi"))
+
+    private fun hiddenIn(mode: String): Set<String> = hiddenState.value[mode] ?: DefaultHidden[mode] ?: emptySet()
+
+    fun isHidden(mode: String, id: String): Boolean = id in hiddenIn(mode)
 
     fun toggleHidden(context: Context, mode: String, id: String) {
-        val now = hiddenState.value[mode] ?: emptySet()
+        val now = hiddenIn(mode)
         val next = if (id in now) now - id else now + id
         hiddenState.value = hiddenState.value + (mode to next)
         prefs(context).edit().putStringSet("hidden_$mode", next).apply()
@@ -184,7 +189,9 @@ object DockLayout {
 
     private fun loadCustom(context: Context) {
         val p = prefs(context)
-        hiddenState.value = Modes.associateWith { p.getStringSet("hidden_$it", null)?.toSet() ?: emptySet() }
+        hiddenState.value = buildMap {
+            Modes.forEach { m -> p.getStringSet("hidden_$m", null)?.let { put(m, it.toSet()) } }
+        }
         orderState.value = buildMap {
             Modes.forEach { m -> OrderRows.forEach { r ->
                 p.getString("order_${m}_$r", null)?.takeIf { it.isNotBlank() }?.let { put("$m:$r", it.split(",")) }
