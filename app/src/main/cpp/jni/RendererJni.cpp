@@ -1,5 +1,7 @@
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
+#include <cstdlib>
+#include <sys/system_properties.h>
 #include <fcntl.h>
 #include <jni.h>
 #include <sys/mman.h>
@@ -426,6 +428,20 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                     // medians 31-37 against 35; multi14: EV 0 at 54-74 against 29).
                     constexpr float kMultiBiasEv = -1.0f;
                     keyOffsetEv += o.meterSceneKeyEv + kMultiBiasEv;
+                }
+                // Rawr 17U fork: a LOFIC DNG came out ~1.3 EV brighter than the camera's own photo of the same room,
+                // its shadows lifted (Paulo, Dec 8: medians 99 against 66, P5 12 against 3), so it is keyed lower, as
+                // the multi-lens DNG is. adb shell setprop debug.rawr.lofic_key_ev <EV> tunes it (default -1.3).
+                if (s->source.loficMerge()) {
+                    float bias = -1.3f;
+                    char value[PROP_VALUE_MAX] = {};
+                    if (__system_property_get("debug.rawr.lofic_key_ev", value) > 0) {
+                        char* end = nullptr;
+                        const float parsed = std::strtof(value, &end);
+                        if (end != value && std::isfinite(parsed)) bias = std::clamp(parsed, -4.0f, 2.0f);
+                    }
+                    keyOffsetEv += bias;
+                    __android_log_print(ANDROID_LOG_INFO, "RawrRenderer", "LOFIC_DNG_KEY biasEv=%.2f", double(bias));
                 }
                 const float keyed = std::exp2(std::log2(rawrcam::color::autoKeyPolicy(
                                                   rawrcam::color::AutoKeyMode::Natural).targetLuma) +
