@@ -418,6 +418,13 @@ private fun VideoResolutionMode.topBarLabel(): String = when (this) {
     VideoResolutionMode.OPEN_GATE -> "OPEN"
 }
 
+// Rawr 17U fork (Paulo, Dec 8): one short name under every ratio in the FORMAT tray (the 1.85 alone showed ":1 FLAT",
+// cut from its full label, the others nothing).
+private val AspectTrayNames = mapOf(
+    "1.43" to "IMAX", "1.66" to "EUROPEAN", "1.85" to "FLAT", "1.90" to "DCI", "2.00" to "UNIVISIUM",
+    "2.20" to "TODD-AO", "2.39" to "SCOPE", "2.76" to "PANAVISION", "3:2" to "35MM", "1:1" to "SQUARE"
+)
+
 internal data class AspectChoice(val id: String, val label: String, val shortLabel: String, val group: String)
 
 @Composable
@@ -493,8 +500,7 @@ private fun AspectTopBarChoice(
                 haptics.selection()
                 // Dock layout: the choices as a row of keys over the picture's foot (DockTray), not a drop-down.
                 if (DockLayout.active) DockTray.toggle(DockTray.Spec("format_$testPrefix", "FORMAT", options.map { option ->
-                    val rest = option.label.removePrefix(option.shortLabel).trim().removeSurrounding("(", ")")
-                    DockTray.Item(option.shortLabel, if (rest.length in 1..7) rest.uppercase() else "",
+                    DockTray.Item(option.shortLabel, AspectTrayNames[option.id].orEmpty(),
                         option.id == aspect.id, "${testPrefix}_${option.id}") { onSelect(option.id) }
                 }))
                 else open = true

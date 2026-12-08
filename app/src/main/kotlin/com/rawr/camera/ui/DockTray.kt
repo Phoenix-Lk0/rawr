@@ -83,7 +83,7 @@ internal fun DockTrayView(modifier: Modifier = Modifier) {
         Row(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
             spec.items.forEach { item ->
                 Box(
-                    (if (scrolls) Modifier.width(54.dp) else Modifier.weight(1f))
+                    (if (scrolls) Modifier.width(if (spec.items.any { it.label.length > 7 }) 64.dp else 54.dp) else Modifier.weight(1f))
                         .height(44.dp)
                         .dockCell(item.selected)
                         .testTag(item.tag)
