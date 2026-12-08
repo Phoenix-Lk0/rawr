@@ -290,13 +290,6 @@ rawrcam::vulkan::ImportedRaw& RawCpuUploadPool::gpuUnpack(uint32_t slotIndex,
             raw.loficShortBuffer = VK_NULL_HANDLE;
             if (range.merging()) ++loficMergeMissed_;  // no Short for this frame: shown as the Long alone
         }
-        if (iso != loficLastIso_) {
-            // Diagnostics (Paulo, Dec 8, flicker after a LOFIC shot): the ISO the merge's k comes from is the latest
-            // result's, not necessarily this frame's.
-            __android_log_print(ANDROID_LOG_INFO, "RawrCamNative", "LOFIC_VF_K ts=%lld iso=%d->%d k=%.0f merged=%d",
-                                (long long)timestampNs, loficLastIso_, iso, double(k), merged ? 1 : 0);
-            loficLastIso_ = iso;
-        }
         if ((loficMergeLogCounter_++ % 60u) == 0u) {
             __android_log_print(ANDROID_LOG_INFO, "RawrCamNative",
                                 "LOFIC_VF_MERGE gpu=1 merged=%d iso=%d k=%.0f gain=%.2f headroom=%.2f (%.2f EV) "

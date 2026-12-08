@@ -1278,27 +1278,32 @@ float FrameSubmitCoordinator::previewPostGain(const rawrcam::metadata::FrameMeta
     const float gain = lifecyclePort_.postGainFor(metadata);
     const double exposure = double(metadata.exposureTimeNs) * double(metadata.sensitivity);
     if (!(exposure > 0.0)) return gain;
-    // Rawr 17U fork: a LOFIC photo takes its own, longer exposure on the repeating frames (AE off; LoficSaver adds
-    // up to ~1.3 EV for cleaner data). Those frames are shown at the viewfinder's brightness from before the shutter,
-    // instead of flashing brighter for the length of the shot (Paulo, Dec 8). They do not reseed the repeating gain.
-    if (const double before = rawrcam::imaging::LoficGrab::instance().shotViewfinderExposure(
-            metadata.sensitivity, metadata.exposureTimeNs);
-        before > 0.0 && before < exposure) {
-        const float scaled = gain * float(std::max(before / exposure, 1.0 / 32.0));
-        if ((loficShotLogCounter_++ % 10u) == 0u)
-            LOGI("LOFIC_SHOT_VF_GAIN iso=%d exposureNs=%lld viewfinderExposureIso=%.0f gain=%.3f -> %.3f",
-                 (int)metadata.sensitivity, (long long)metadata.exposureTimeNs, before / 1000.0, double(gain),
-                 double(scaled));
-        loficAfterShotFrames_ = 90;
-        return scaled;
-    }
-    // Rawr 17U fork, diagnostics: after a LOFIC shot the viewfinder flickered every other frame for about a second
-    // (Paulo, Dec 8). Every frame of the 3 s after it is logged, to tell an exposure that alternates from a merge.
-    if (loficAfterShotFrames_ > 0) {
-        --loficAfterShotFrames_;
-        LOGI("LOFIC_AFTER_SHOT iso=%d exposureNs=%lld gain=%.3f still=%llu", (int)metadata.sensitivity,
-             (long long)metadata.exposureTimeNs, double(gain),
-             (unsigned long long)(metadata.optimizedStillRequestId ? *metadata.optimizedStillRequestId : 0));
+    // Rawr 17U fork, LOFIC photo (Paulo, Dec 8): the shutter takes its own exposure on the repeating frames (AE off,
+    // ISO 469 0.8 ms -> ISO 50 23 ms here), and once it is given back the camera's AE re-converges for about a second
+    // through a cycle of exposures (ISO 350 0.22 ms, 50 2.9 ms, 681 0.22 ms, 397 0.39 ms...) whose preview gain does
+    // not follow them: the viewfinder flashed bright, dipped, then flickered every other frame. From the shot's first
+    // frame until the exposure settles back near the viewfinder's own, every frame is shown at the brightness the
+    // viewfinder had just before the shutter (its exposure x gain held), and none of them reseeds that.
+    if (rawrcam::imaging::LoficGrab::instance().shotViewfinderExposure(metadata.sensitivity, metadata.exposureTimeNs) > 0.0)
+        loficHoldFrames_ = 60;  // 2 s at the most
+    if (loficHoldFrames_ > 0 && lastRepeatingExposure_ > 0.0) {
+        const double ratio = exposure / lastRepeatingExposure_;
+        const bool settled = !rawrcam::imaging::LoficGrab::instance().shotViewfinderExposure(metadata.sensitivity,
+                                                                                            metadata.exposureTimeNs) &&
+                             ratio > 0.75 && ratio < 1.33 && exposure == loficPreviousExposure_;
+        loficPreviousExposure_ = exposure;
+        if (settled) {
+            LOGI("LOFIC_HOLD_END frames_left=%u iso=%d exposureNs=%lld gain=%.3f", loficHoldFrames_,
+                 (int)metadata.sensitivity, (long long)metadata.exposureTimeNs, double(gain));
+            loficHoldFrames_ = 0;
+        } else {
+            --loficHoldFrames_;
+            const float held = std::clamp(lastRepeatingGain_ * float(lastRepeatingExposure_ / exposure), 1.0f / 32.0f,
+                                          tonemap::kMaxAePostGain);
+            LOGI("LOFIC_HOLD iso=%d exposureNs=%lld gain=%.3f -> %.3f", (int)metadata.sensitivity,
+                 (long long)metadata.exposureTimeNs, double(gain), double(held));
+            return held;
+        }
     }
     if (!metadata.optimizedStillRequestId || *metadata.optimizedStillRequestId == 0) {
         lastRepeatingExposure_ = exposure;
