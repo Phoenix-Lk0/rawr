@@ -70,7 +70,7 @@ internal fun PhysicalCaptureLayout(
 ) {
     val videoLocked = videoControls.busy || videoControls.recording
     val isVideo = state.captureMode == CaptureMode.Video
-    val compactControls = isVideo || state.captureLayout == CaptureControlLayout.Compact
+    val compactControls = isVideo || DockLayout.effectiveLayout(state.captureLayout) == CaptureControlLayout.Compact
     // 16:9 viewfinders run past the photo frame and behind the shutter
     // cluster; Open Gate is exactly the photo box, so nothing bleeds.
     // Rawr 17U fork: RAW video always records Open Gate (the viewfinder frames that, whatever the resolution chosen).
@@ -136,7 +136,7 @@ internal fun PhysicalCaptureLayout(
     BoxWithConstraints(modifier) {
         // Reserve the shutter/record area and both monitors before sizing the
         // 3:4 viewfinder. A short display must not push the readout below nav.
-        val controlsHeight = if (state.captureLayout == CaptureControlLayout.Compact) {
+        val controlsHeight = if (DockLayout.effectiveLayout(state.captureLayout) == CaptureControlLayout.Compact) {
             CaptureDimens.CompactVideoControlsMinimumHeight
         } else {
             CaptureDimens.VideoControlsClassicHeight

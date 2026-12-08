@@ -121,7 +121,7 @@ internal fun CaptureControls(
     val lensLock = recordingLock && !lensSwitchWhileRecording
     // Rawr 17U fork: the front lens in use as the main camera leaves no front camera for the box (FrontPip).
     val frontMainLens = state.capabilities.lenses.firstOrNull { it.id == state.selectedLensId }?.isFrontLens() == true
-    if (isVideo || state.captureLayout == CaptureControlLayout.Compact) {
+    if (isVideo || DockLayout.effectiveLayout(state.captureLayout) == CaptureControlLayout.Compact) {
         // Shared bottom cluster: identical heights and element positions in
         // both modes. The center swaps photo shutter <-> 70dp record button;
         // video sides stay empty (same row height); the mode strip is always

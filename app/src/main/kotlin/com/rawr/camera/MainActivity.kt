@@ -492,6 +492,10 @@ class MainActivity : ComponentActivity() {
                 val type = runCatching { contentResolver.getType(uri) }.getOrNull()
                 setDataAndType(uri, if (type?.startsWith("video/") == true) type else "image/jpeg")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                // Rawr 17U fork: the gallery in its own task. A gallery that opens inside the caller's task (Oppo's,
+                // iG0Lka_ru on Telegram, Dec 8) stayed on top of Rawr's: reopening Rawr from the launcher showed the
+                // gallery instead of the viewfinder. Xiaomi's gallery already takes a task of its own.
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         try {
             startActivity(intent)

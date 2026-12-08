@@ -63,6 +63,14 @@ object DockLayout {
     private val minimalState = mutableStateOf(false)
     val minimal: Boolean get() = state.value && minimalState.value
 
+    /**
+     * The controls layout the capture screen uses. Studio and Minimal are built on Compact: Original's own choice
+     * (Classic or Compact, Settings > Layout under Original) only applies to Original. Before, Classic kept from Original
+     * left Studio and Minimal showing the Original screen (iG0Lka_ru on Telegram, Dec 8, with a video).
+     */
+    fun effectiveLayout(chosen: com.rawr.camera.model.CaptureControlLayout): com.rawr.camera.model.CaptureControlLayout =
+        if (state.value) com.rawr.camera.model.CaptureControlLayout.Compact else chosen
+
     /** 0 Studio, 1 Minimal, 2 Original. */
     val style: Int get() = if (!state.value) 2 else if (minimalState.value) 1 else 0
 
