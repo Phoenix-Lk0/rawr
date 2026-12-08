@@ -87,6 +87,8 @@ fun CaptureScreen(
                         )
                         .navigationBarsPadding()
             )
+            // Rawr 17U fork: the first start's choice of capture screen and colour, over the live screen.
+            FirstRunChooser()
         }
     }
 }

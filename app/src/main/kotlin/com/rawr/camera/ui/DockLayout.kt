@@ -61,9 +61,20 @@ object DockLayout {
         state.value = prefs.getBoolean(KEY, true)
         reliefState.value = prefs.getBoolean("relief", true)
         fullState.value = prefs.getBoolean("fullscreen", true)
+        setupState.value = prefs.getBoolean("setup_done", false)
         prefs.getStringSet("pins_photo", null)?.let { photoPins.value = it.toSet() }
         prefs.getStringSet("pins_video", null)?.let { videoPins.value = it.toSet() }
         loadCustom(context)
+    }
+
+    // First start (FirstRunChooser): the choice of capture screen and colour, shown once - also to those updating
+    // from a version without it (Paulo, Dec 8).
+    private val setupState = mutableStateOf(true)
+    val setupDone: Boolean get() = setupState.value
+
+    fun finishSetup(context: Context) {
+        setupState.value = true
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("setup_done", true).apply()
     }
 
     fun set(context: Context, value: Boolean) {
