@@ -86,6 +86,8 @@ internal fun FirstRunChooser() {
             )
             Text("Try it: the buttons work. Swipe here for the other one.", color = Color(0xFF8E8E8E), fontSize = 11.sp,
                 textAlign = TextAlign.Center)
+            if (DockLayout.on) Text("Arrange its buttons any time: Fn > EDIT.", color = Color(0xFF8E8E8E), fontSize = 11.sp,
+                textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(true, false).forEach { page ->
                     Box(Modifier.size(7.dp).background(if (DockLayout.on == page) accent else Color(0xFF555555), CircleShape))
@@ -122,6 +124,41 @@ internal fun FirstRunChooser() {
             }
             Text("Change it any time in Settings > Display & Control > Layout", color = Color(0xFF8E8E8E),
                 fontSize = 10.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/**
+ * Rawr 17U fork: while EDIT is on, what each gesture does (Paulo, Dec 8), over the middle of the picture. It takes
+ * no touches, so the keys under it still work.
+ */
+@Composable
+internal fun EditHint() {
+    if (!DockLayout.on || !DockLayout.editing) return
+    Box(Modifier.fillMaxSize().padding(horizontal = 28.dp), contentAlignment = Alignment.Center) {
+        val shape = RoundedCornerShape(14.dp)
+        Column(
+            Modifier
+                .widthIn(max = 320.dp)
+                .background(Color.Black.copy(alpha = .72f), shape)
+                .border(.5.dp, Color.White.copy(alpha = .14f), shape)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("ARRANGE THE SCREEN", color = Color(0xFFA6A6A6), fontSize = 10.sp, letterSpacing = 1.2.sp)
+            listOf(
+                "Tap a key" to "move it between the row above the picture and Fn",
+                "Hold and drag" to "change its place in its row",
+                "−  /  +" to "hide it / show it again (options, values, lenses)",
+                "RESET" to "this mode as it came",
+                "DONE" to "finish; Photo, Video and NIGHT each keep their own"
+            ).forEach { (what, does) ->
+                Row {
+                    Text(what, color = DockLayout.AccentText, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.widthIn(min = 92.dp))
+                    Text(does, color = Color(0xFFDADADA), fontSize = 12.sp, lineHeight = 15.sp)
+                }
+            }
         }
     }
 }
