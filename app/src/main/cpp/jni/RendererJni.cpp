@@ -461,9 +461,14 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                 // The bright cap only holds the gain back from raising highlights; it never takes the picture under
                 // 1x: a lamp clipped in the RAW (multi13: P99.5 at +4 EV) cannot be recovered by darkening, it left the
                 // room at median 10. The key alone may bring it down.
+                // Rawr 17U fork: a LOFIC DNG of a bright scene (sunlit wall, sky) asked for less than 1x (keyed
+                // 0.14 / 0.44 in loficjpg5) and was held at 1x, ~0.6 EV brighter than the camera's photo (medians 130
+                // against 87): it may come down too, to 1/8 as the multi-lens DNG.
+                const bool loficDown = s->source.loficMerge();
                 const float wanted = o.meterSceneKey ? (keyed < 1.0f ? keyed : std::min(keyed, std::max(1.0f, brightCap)))
-                                                     : std::max(1.0f, std::min(keyed, brightCap));
-                tone.aePostGain = std::clamp(wanted, o.meterSceneKey ? 0.125f : 1.0f,
+                                     : loficDown ? std::min(keyed, brightCap)
+                                                 : std::max(1.0f, std::min(keyed, brightCap));
+                tone.aePostGain = std::clamp(wanted, (o.meterSceneKey || loficDown) ? 0.125f : 1.0f,
                                              o.meterSceneKey ? 8.0f : kMaxGain);  // multi-lens: 3 EV at most
                 // Past the gain limit the rest goes to the render exposure (after
                 // the shadow lift in tonemap.comp), at most 3 EV; with local tone
