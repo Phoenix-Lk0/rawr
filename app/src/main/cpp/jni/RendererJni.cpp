@@ -429,12 +429,12 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                     constexpr float kMultiBiasEv = -1.0f;
                     keyOffsetEv += o.meterSceneKeyEv + kMultiBiasEv;
                 }
-                // Rawr 17U fork, LOFIC DNG (Paulo, Dec 8, lofickey1-2, loficjpg5-6): keyed to the scene plus a fixed
-                // offset, it matched the camera's photo indoors (-2.5 EV) but came out 0.5 to 2 EV off outdoors, both
-                // ways (medians 130 and 23 against 87 and 95). Its BaselineExposure (base) is the camera AE's own
-                // exposure for the shot (LoficSaver takes the extra EV of the cleaner capture back off): across those
-                // twelve shots it stayed within ~0.7 EV of what matched. A LOFIC DNG takes it, held by the bright cap;
-                // adb shell setprop debug.rawr.lofic_key_ev <EV> shifts it (default 0).
+                // Rawr 17U fork, LOFIC DNG (Paulo, Dec 8, lofickey1-2, loficjpg5-8): with the 3 EV shadow lift the scene
+                // key needed -2.5 EV to match the camera's photo indoors; with the lift at 1.5 EV (loficjpg5 on) the key
+                // itself matched outdoors (keyed 2.33 against the 1.73 that gave median 86 for the camera's 95) and the
+                // AE's own exposure (BaselineExposure, base) left a room 1.5 EV dark (median 21 against 62; keyed 32).
+                // A LOFIC DNG takes the key, held by the bright cap, down to 1/8; adb shell setprop
+                // debug.rawr.lofic_key_ev <EV> shifts it (default 0).
                 float loficBiasEv = 0.0f;
                 if (s->source.loficMerge()) {
                     char value[PROP_VALUE_MAX] = {};
@@ -466,7 +466,7 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                 // A LOFIC DNG's base may be under 1x (a sunlit wall: 0.78): it may come down, to 1/8 as the multi-lens DNG.
                 const bool loficDown = s->source.loficMerge();
                 const float wanted = o.meterSceneKey ? (keyed < 1.0f ? keyed : std::min(keyed, std::max(1.0f, brightCap)))
-                                     : loficDown ? std::min(base * std::exp2(loficBiasEv), brightCap)
+                                     : loficDown ? std::min(keyed * std::exp2(loficBiasEv), brightCap)
                                                  : std::max(1.0f, std::min(keyed, brightCap));
                 tone.aePostGain = std::clamp(wanted, (o.meterSceneKey || loficDown) ? 0.125f : 1.0f,
                                              o.meterSceneKey ? 8.0f : kMaxGain);  // multi-lens: 3 EV at most
