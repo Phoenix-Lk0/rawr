@@ -4,6 +4,16 @@ Fork of [Rawr](https://github.com/adityawarmanfw/rawr) for the Xiaomi 17 Ultra.
 Releases follow Ed's version: `0.5.1-17u.N`. Test work lands on `yuv-probe`
 first and moves to `xiaomi-17u` once verified.
 
+## Unreleased
+
+Settings > Layout, one page for the capture screen's look, with EMBER and full screen as defaults and one LOOK button; RAW video with a Gyroflow log and the 0.6x's lens distortion in its CinemaDNGs. In testing: feedback is welcome.
+
+- Settings > Layout (was Control Style, in Display & Control): New or Previous at the top; New shows its buttons (Flat, Relief), Previous its own choices (Classic or Compact, material, button shape, surfaces, viewfinder values); the exposure memory and the colours apply to both. The new layout's tone is now the theme's accent, shared by both layouts: its tones became themes, EMBER (its first red, warmer and softer than LEICA, now the default for both), AMBER, GREEN and BLUE, next to LEICA, MONO, STEEL and SAGE. A theme chosen before is kept; the new layout's own tone is not carried over, so a tone other than red needs the matching theme picked again. The New capture layout switch and the New layout rows under Controls are gone.
+- One LOOK button: the LOOK key in the row above the picture (or in Fn) is gone, the one beside Fn stays (reported by Galițchi Cezar on Telegram).
+- Full screen (Settings > Display & Control) is now on by default: the status bar's clock and icons hidden on the capture screen.
+- RAW video: Settings > Video > Gyroflow gyro log now also records with RAW: <clip>.gcsv beside the .rraw, its time 0 at the first frame, and the CinemaDNG conversion copies it into the DNG folder, so a RAW clip can be stabilised in Gyroflow (as HEVC and APV already could).
+- Lens distortion in the DNGs: with distortion correction on, where the lens profile has no calibration the DNGs now carry the camera's own one (Android's LENS_DISTORTION) as WarpRectilinear, as the JPEG already used it. On the 17U only the 0.6x reports one, about 45 px at the corners: its photos' DNGs and RAW video's CinemaDNGs now get it (checked on both). Adobe Camera Raw and Lightroom apply it; other editors may not.
+
 ## 0.5.2-17u.27
 
 Ed's #183 (CPU alignment for Rexture); a new capture screen, on by default, that you can arrange (hide and reorder the options, values and lenses); Anton Tretiakov's second LOFIC phase (a merge guided by the Long, a new 16-bit float DNG); flash and torch, a NIGHT mode for tripod shots and focus peaking that can stay on, from apos-fandango's Rawr X14U fork; hot pixel repair for long exposures, pinch zoom while recording, a steadier recording start at 30 fps and below and a near-instant one in RAW video, stacked frames in the Multi-lens camera, the tele's edge controls held sideways, a format list on the codec button and more recording data in the diagnostics bundle. The new features are in testing: feedback is welcome.

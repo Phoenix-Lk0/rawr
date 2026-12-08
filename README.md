@@ -154,7 +154,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   <img src="docs/assets/screens/tele-zoom-controls.jpg" alt="Tele Zoom Control: Bar, Tape, Wheel, Dial, Rocker" width="540">
 
 - Lens bar grouping (Auto / Grouped / All) and button size (Compact / Normal / Large), from the eye panel.
-- **Exposure memory** (Settings > Viewfinder & controls > Control Style): **Per camera**, each lens keeps its own exposure mode,
+- **Exposure memory** (Settings > Display & Control > Layout): **Per camera**, each lens keeps its own exposure mode,
   ISO, shutter, EV and WB, or **Shared**, one set for every lens (focus stays per lens).
 - **Lens per mode:** Photo and Video each come back to the last lens used in them, also after the app is reopened
   (requested by Lynette on Telegram).
@@ -214,20 +214,21 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - Themes (Leica, Mono, Steel, Sage, Custom), button shapes, and a layout that stays upright in landscape.
 
 **Viewfinder and settings**
-- **New capture screen** (on by default; Settings > Display & Control > New capture layout off brings back the
-  previous one, described in the next two items): the options chosen before the shot (format, flash, look, film,
-  multiframe, peaking in Photo; resolution, codec, fps, LOG, look, format, STAB in Video) in a row of keys above the
+- **New capture screen** (on by default; Settings > Display & Control > Layout > Previous brings back the
+  previous one, described in the next two items): the options chosen before the shot (format, flash, film,
+  multiframe, peaking in Photo; resolution, codec, fps, LOG, format, STAB in Video; LOOK is the key beside Fn) in a row of keys above the
   picture; under it the exposure values, the lenses, the gallery, the shutter and **Fn**, which opens the other
   options in a row over the picture's foot. EDIT, at the end of the Fn row, arranges the screen:
   with it on, a tap on an option moves it between the two rows, a - hides any option, exposure value or lens (a +
   brings it back), a long press drags it along its row, and RESET puts the mode back as it came; Photo, Video and
   NIGHT each keep their own choice, also after Rawr is reopened. What a key
   opens appears over the picture's foot, one at a time: the value tapes, the lists (FORMAT, CODEC, a lens's
-  variants) as a row of keys, the LOOK / FILM sheet and VIEW. Keys in relief (or flat, Settings > Display & Control
-  > New layout: button style) and a tone for what is in use: White, Grey, Amber, Red (the default), Green or Blue, also in the
-  settings' icons and titles. Held sideways, the bottom layout kept or a panel beside the picture. The gallery
+  variants) as a row of keys, the LOOK / FILM sheet and VIEW. Keys in relief or flat (Settings > Display & Control
+  > Layout, one page for both layouts: New or Previous, each one's buttons, and the colours both use); what is in
+  use takes the theme's accent (EMBER red by default, LEICA, MONO, STEEL, SAGE, AMBER, GREEN, BLUE or your own), also
+  in the settings' icons and titles. Held sideways, the bottom layout kept or a panel beside the picture. The gallery
   button shows the newest photo or video, also in Video. **STAB** (Video) sets the gyro stabilisation.
-- **Full screen** (Settings > Display & Control, off by default): the status bar hidden on the capture screen.
+- **Full screen** (Settings > Display & Control, on by default): the status bar hidden on the capture screen.
 - **Clean viewfinder** (previous capture screen): no look chips over the picture. A **LOOK button** left of the shutter (the gallery
   further out) shows the look in use, with a dot when its parameters were changed; a long press opens the Look
   settings. It opens a **look sheet** in the film sheet's format: the looks as swipeable cards, the parameters
@@ -240,7 +241,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   asked for by KavasCr on Telegram), or, with that off, form one panel beside the picture, laid out upright for either side, with the sheets over the picture, a camera switch on the lens row and,
   in Open Gate video, a large time code with the recording time left; the controls stay while recording Open Gate;
   the video codec at a tap in the top bar, from a list (HEVC, HDR10, DV, APV, RAW; a long press opens Settings > Video > Codec); an optional double tap on the lens in use for its next
-  variant; a zoom chip counted from the 1x like the stock camera; three surfaces (Settings > Control Style > Surfaces: Matte dark, Matte, Glass). `debug.rawr.ui_values_below
+  variant; a zoom chip counted from the 1x like the stock camera; three surfaces (Settings > Layout > Previous > Surfaces: Matte dark, Matte, Glass). `debug.rawr.ui_values_below
   0` brings back the previous layout.
 - **Scopes:** translucent, borderless cards with the mode in the corner (LUMA, RGB, PARADE, VECTOR), lines at
   0/50/100% and clipping in red, and an **RGB PARADE** waveform mode; they hide while a film card is held. While
@@ -299,7 +300,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   JPEG / LJ92, as in compressed CinemaDNG) on the GPU with Vulkan compute (CPU NEON fallback, bit-identical; the
   first frame of each take is decoded back and checked), written with the sound to one `.rraw` file (the recording starts at once: its buffers grow while it runs); each frame
   carries its black and white levels, neutral, ISO and shutter, and the camera's lens shading map whenever it changes
-  (the CinemaDNG conversion applies it as a GainMap, so the lens vignetting is corrected). Open Gate only: the whole 4:3 sensor at 30 fps
+  (the CinemaDNG conversion applies it as a GainMap, so the lens vignetting is corrected, and adds the lens distortion as
+  WarpRectilinear where the camera reports one, the 0.6x on the 17U, with Settings' video distortion correction on;
+  the Gyroflow log, if on, goes into the CinemaDNG folder). Open Gate only: the whole 4:3 sensor at 30 fps
   (4096x3072 on the 17U), the 4:3 Open Gate area above 30 fps (3408x2560), so framing to 16:9 or any aspect is done
   in editing. The viewfinder shows the camera's own processed stream while recording (no RAW development per
   frame), a **BUFFER nn%** readout warns before frames are lost, and Settings > Video > RAW > CinemaDNG converts a
@@ -335,7 +338,7 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   encoder waits, time per stage), the video path taken and the phone's heat, since the release build can't read
   its own log.
 - Light meter (lux, EV, colour temperature, flicker, laser distance), antibanding from the flicker sensor
-  and a Gyroflow gyro log (.gcsv beside the video), from the-marox's PR #1. The same PR saves the readings
+  and a Gyroflow gyro log (.gcsv beside the video, RAW video's too), from the-marox's PR #1. The same PR saves the readings
   with each photo: lux, colour temperature, flicker and laser distance in the DNG's metadata, the barometer's
   pressure in the EXIF, and, with location tagging on, the lens direction from the compass (GPSImgDirection).
 - **HDR video** (in testing; LOG on in the top bar, then the look button): HDR HLG, HDR PQ (HDR10, with static
