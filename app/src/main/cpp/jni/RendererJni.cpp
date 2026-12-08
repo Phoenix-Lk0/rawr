@@ -431,9 +431,10 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                 }
                 // Rawr 17U fork: a LOFIC DNG came out ~1.3 EV brighter than the camera's own photo of the same room,
                 // its shadows lifted (Paulo, Dec 8: medians 99 against 66, P5 12 against 3), so it is keyed lower, as
-                // the multi-lens DNG is. adb shell setprop debug.rawr.lofic_key_ev <EV> tunes it (default -1.3).
+                // the multi-lens DNG is: -2.5 EV matched it in lofickey2 (medians 50/51 against 49/53, P5 1-2 against 3-4;
+                // -1.3 left 84/86 against 49/44). adb shell setprop debug.rawr.lofic_key_ev <EV> tunes it.
                 if (s->source.loficMerge()) {
-                    float bias = -1.3f;
+                    float bias = -2.5f;
                     char value[PROP_VALUE_MAX] = {};
                     if (__system_property_get("debug.rawr.lofic_key_ev", value) > 0) {
                         char* end = nullptr;
