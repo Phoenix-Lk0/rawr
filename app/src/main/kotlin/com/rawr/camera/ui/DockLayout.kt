@@ -61,7 +61,6 @@ object DockLayout {
         state.value = prefs.getBoolean(KEY, true)
         reliefState.value = prefs.getBoolean("relief", true)
         fullState.value = prefs.getBoolean("fullscreen", false)
-        toneState.value = prefs.getInt("tone", 3).coerceIn(0, Tones.lastIndex)
         prefs.getStringSet("pins_photo", null)?.let { photoPins.value = it.toSet() }
         prefs.getStringSet("pins_video", null)?.let { videoPins.value = it.toSet() }
         loadCustom(context)
@@ -191,27 +190,12 @@ object DockLayout {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("relief", value).apply()
     }
 
-    val Tones = listOf(
-        "White" to Color.White,
-        "Grey" to Color(0xFF9AA0A8),
-        "Amber" to Color(0xFFF2A33A),
-        "Red" to Color(0xFFE5483F),
-        "Green" to Color(0xFF7FD38B),
-        "Blue" to Color(0xFF6FB1FF)
-    )
-    // Red by default (Paulo, Dec 7).
-    private val toneState = mutableStateOf(3)
-    val toneName: String get() = Tones[toneState.value].first
-
-    fun nextTone(context: Context) {
-        toneState.value = (toneState.value + 1) % Tones.size
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("tone", toneState.value).apply()
-    }
-
+    // Rawr 17U fork: the accent (marks, dots, the Fn disc, the text of what is in use) is the theme's, shared with
+    // the previous layout (Settings > Layout > Colours); the tone of its own it had is gone.
     /** The tone: marks, dots, the Fn disc. */
-    val Accent: Color get() = Tones[toneState.value].second
-    /** Text of what is in use. Grey is darker than the idle text, so its text stays white and only the marks are grey. */
-    val AccentText: Color get() = if (toneState.value == 1) Color.White else Accent
+    val Accent: Color get() = CapturePalette.color(ThemeColor.Accent)
+    /** Text of what is in use. */
+    val AccentText: Color get() = Accent
     val OnAccent: Color get() = if (Accent.luminance() > .45f) Color(0xFF111111) else Color.White
 
     val Hair = Color.White.copy(alpha = .10f)

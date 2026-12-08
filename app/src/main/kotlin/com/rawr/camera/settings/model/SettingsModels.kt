@@ -34,7 +34,7 @@ enum class SettingsSection(val title: String) {
     DisplayControls("Display & Control"),
     Dng("DNG"),
     Monitoring("Monitoring"),
-    ControlStyle("Control Style"),
+    ControlStyle("Layout"),
     Storage("Storage"),
     Renderer("Renderer"),
     VideoEncoder("Video Encoder"),

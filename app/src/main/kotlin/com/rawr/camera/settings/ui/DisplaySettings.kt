@@ -137,30 +137,6 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 testTag = SettingsTestTags.row("DisplayControls", "fullscreen")
             ) { com.rawr.camera.ui.DockLayout.setFullscreen(controlsContext, it) }
             SettingDivider()
-            // Rawr 17U fork: the dock capture layout, in testing (ui/DockLayout.kt).
-            SettingsSwitchRow(
-                title = "New capture layout",
-                checked = com.rawr.camera.ui.DockLayout.on,
-                supportingText = "Options in a row above the picture, values and lenses below, Fn for the rest; style and tone in the two rows under this one. Off: the previous capture screen",
-                testTag = SettingsTestTags.row("DisplayControls", "dock_layout")
-            ) { com.rawr.camera.ui.DockLayout.set(controlsContext, it) }
-            SettingDivider()
-            if (com.rawr.camera.ui.DockLayout.on) {
-                SettingsRow(
-                    title = "New layout: button style",
-                    value = if (com.rawr.camera.ui.DockLayout.reliefChosen) "Relief" else "Flat",
-                    testTag = SettingsTestTags.row("DisplayControls", "dock_style"),
-                    onClick = { com.rawr.camera.ui.DockLayout.setRelief(controlsContext, !com.rawr.camera.ui.DockLayout.reliefChosen) }
-                )
-                SettingDivider()
-                SettingsRow(
-                    title = "New layout: tone",
-                    value = com.rawr.camera.ui.DockLayout.toneName,
-                    testTag = SettingsTestTags.row("DisplayControls", "dock_tone"),
-                    onClick = { com.rawr.camera.ui.DockLayout.nextTone(controlsContext) }
-                )
-                SettingDivider()
-            }
             val pinchRecording by com.rawr.camera.settings.model.DigitalZoomSettings.whileRecording.collectAsState()
             SettingsSwitchRow(
                 title = "Pinch while recording",
@@ -266,9 +242,11 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 }
             )
             SettingDivider()
+            // Rawr 17U fork: one page for the capture screen's look (Paulo, Dec 8): the layout (new or previous),
+            // the previous one's buttons, and the colours both use.
             SettingsRow(
-                "Control Style",
-                "Capture control surface appearance",
+                "Layout",
+                "New or previous capture screen, its buttons and the colours",
                 testTag = SettingsTestTags.row("DisplayControls", "control_style"),
                 onClick = {
                     dispatch.invoke(OpenSection(SettingsSection.ControlStyle))
@@ -295,9 +273,70 @@ internal fun MonitoringSettings(state: SettingsUiState, dispatch: SettingsDispat
 @Composable
 internal fun ControlStyleSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
     val haptics = LocalSettingsHaptics.current
+    val layoutContext = androidx.compose.ui.platform.LocalContext.current
+    val dock = com.rawr.camera.ui.DockLayout
     SettingsPageContainer {
         SettingsGroup(
-            title = "Capture Layout",
+            title = "Layout",
+            description = "New: options in a row above the picture, values and lenses below, Fn for the rest. Previous: the capture screen before it."
+        ) {
+            SettingsSelectionRow(
+                title = "New",
+                selected = dock.on,
+                testTag = SettingsTestTags.row("ControlStyle", "layout_new"),
+                onClick = {
+                    haptics.detent()
+                    dock.set(layoutContext, true)
+                }
+            )
+            SettingDivider()
+            SettingsSelectionRow(
+                title = "Previous",
+                selected = !dock.on,
+                testTag = SettingsTestTags.row("ControlStyle", "layout_previous"),
+                onClick = {
+                    haptics.detent()
+                    dock.set(layoutContext, false)
+                }
+            )
+        }
+        if (dock.on) {
+            SettingsGroup(title = "Buttons") {
+                SettingsSelectionRow(
+                    title = "Flat",
+                    selected = !dock.reliefChosen,
+                    supportingText = "A hairline on the left of each key, a dot under what is in use",
+                    testTag = SettingsTestTags.row("ControlStyle", "dock_flat"),
+                    onClick = {
+                        haptics.detent()
+                        dock.setRelief(layoutContext, false)
+                    }
+                )
+                SettingDivider()
+                SettingsSelectionRow(
+                    title = "Relief",
+                    selected = dock.reliefChosen,
+                    supportingText = "Raised keys; what is in use sinks, with a bar",
+                    testTag = SettingsTestTags.row("ControlStyle", "dock_relief"),
+                    onClick = {
+                        haptics.detent()
+                        dock.setRelief(layoutContext, true)
+                    }
+                )
+            }
+        }
+        if (!dock.on) ClassicLayoutGroups(state, dispatch)
+        ExposureMemoryGroup()
+        ThemeGroups()
+    }
+}
+
+/** The previous capture screen's own choices (Settings > Layout > Previous). */
+@Composable
+private fun ClassicLayoutGroups(state: SettingsUiState, dispatch: SettingsDispatch) {
+    val haptics = LocalSettingsHaptics.current
+        SettingsGroup(
+            title = "Controls",
             description = "Classic keeps SS/ISO/EV sliders in the viewfinder. Compact moves WB/SS/ISO/EV to scrubbable buttons by the shutter, with multiframe and film sim pills."
         ) {
             SettingsSelectionRow(
@@ -391,10 +430,15 @@ internal fun ControlStyleSettings(state: SettingsUiState, dispatch: SettingsDisp
                 testTag = SettingsTestTags.row("ControlStyle", "tap_slider_bar")
             ) { palette.updateTapSliderBar(it) }
         }
-        ExposureMemoryGroup()
+}
+
+/** The colours, for both layouts (the new one takes the accent). */
+@Composable
+private fun ThemeGroups() {
+    val haptics = LocalSettingsHaptics.current
         SettingsGroup(
-            title = "Theme",
-            description = "LEICA is the default. The others only change the accent; editing any colour below makes it CUSTOM."
+            title = "Colours",
+            description = "Both layouts. LEICA is the default; the others change the accent (the new layout's marks, dots and Fn). Editing any colour below makes it CUSTOM."
         ) {
             com.rawr.camera.ui.ThemePreset.entries.forEachIndexed { index, preset ->
                 if (index > 0) SettingDivider()
@@ -409,7 +453,7 @@ internal fun ControlStyleSettings(state: SettingsUiState, dispatch: SettingsDisp
                 )
             }
         }
-        SettingsGroup(title = "Colours", description = "Tap a colour to enter its hex value (RRGGBB).") {
+        SettingsGroup(title = "Custom colours", description = "Tap a colour to enter its hex value (RRGGBB). The new layout uses the accent; the others are the previous layout's.") {
             com.rawr.camera.ui.ThemeColor.entries.forEachIndexed { index, color ->
                 if (index > 0) SettingDivider()
                 ThemeColorRow(color)
@@ -424,7 +468,6 @@ internal fun ControlStyleSettings(state: SettingsUiState, dispatch: SettingsDisp
                 }
             )
         }
-    }
 }
 
 @Composable

@@ -17,6 +17,10 @@ internal enum class ThemePreset(val label: String, val accent: Long, val accentS
     Mono("MONO", 0xFFEDEDED, 0xFFBDBDBD),
     Steel("STEEL", 0xFF7F9BB3, 0xFFA9BED0),
     Sage("SAGE", 0xFF8FA88A, 0xFFB3C7AE),
+    // Rawr 17U fork: the new layout's tones, now themes for both layouts (Layout > Colours).
+    Amber("AMBER", 0xFFF2A33A, 0xFFF7C27A),
+    Green("GREEN", 0xFF7FD38B, 0xFFA8E2B0),
+    Blue("BLUE", 0xFF6FB1FF, 0xFF9CCBFF),
     Custom("CUSTOM", 0xFFE2001A, 0xFFFF4D5E)
 }
 
