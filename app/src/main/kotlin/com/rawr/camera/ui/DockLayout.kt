@@ -98,8 +98,8 @@ object DockLayout {
         set(value) { editState.value = value }
 
     // The fixed options (the row above the picture), per mode; kept across launches.
-    private val photoDefault = setOf("format", "timer", "flash", "look", "film", "multif")
-    private val videoDefault = setOf("aspect", "res", "fps", "log", "codec", "look", "stab")
+    private val photoDefault = setOf("format", "timer", "flash", "film", "multif")
+    private val videoDefault = setOf("aspect", "res", "fps", "log", "codec", "stab")
     private val photoPins = mutableStateOf(photoDefault)
     private val videoPins = mutableStateOf(videoDefault)
 
@@ -162,8 +162,8 @@ object DockLayout {
 
     private val OrderRows = listOf("opt1", "opt2", "val", "lens")
 
-    // The first order where it differs from the code's (Paulo, Dec 7): in Video RES, CODEC, FPS, LOG, LOOK, FORMAT, STAB.
-    private val DefaultOrder = mapOf("video:opt1" to listOf("res", "codec", "fps", "log", "look", "aspect", "stab"))
+    // The first order where it differs from the code's (Paulo, Dec 7): in Video RES, CODEC, FPS, LOG, FORMAT, STAB.
+    private val DefaultOrder = mapOf("video:opt1" to listOf("res", "codec", "fps", "log", "aspect", "stab"))
     private val Modes = listOf("photo", "video", "night")
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

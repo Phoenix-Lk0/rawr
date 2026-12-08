@@ -194,7 +194,7 @@ internal fun CaptureTopBar(
                 )
             }
             cell("torch") { FlashTopBarButton(state, o) }
-            if (dockSplit) cell("look") { DockLookCell(o, dockContext) }
+            // LOOK is the key beside Fn only (Galițchi Cezar: two LOOK buttons; Paulo, Dec 8).
             // The front camera in the video (PIP / DUAL), with the options Fn opens.
             // Only with Settings > Video > Front camera > FRONT button on (an empty key otherwise).
             androidx.compose.runtime.remember { com.rawr.camera.video.FrontPip.load(dockContext) }
@@ -283,7 +283,7 @@ internal fun CaptureTopBar(
             val nightTab by com.rawr.camera.night.NightSettings.modeOn.collectAsState()
             if (!nightTab) cell("flash") { FlashTopBarButton(state, o) }
             if (dockSplit) {
-                cell("look") { DockLookCell(o, dockContext) }
+                // LOOK is the key beside Fn only.
                 cell("film") {
                     DockToggleCell("FILM", if (state.filmSimEnabled) "ON" else "OFF", state.filmSimEnabled, o,
                         onLongClick = {
