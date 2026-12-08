@@ -70,6 +70,9 @@ object DockLayout {
     /** The Fn capsule carries the LOOK key (relief keys, not turned); otherwise LOOK is a key in the option rows. */
     val fnShowsLook: Boolean get() = relief && !PanelPlace.keptLandscape && !PanelPlace.sideways
 
+    /** Relief keys with the phone turned: the look's name sits under the Fn disc as held (Paulo, Dec 8, option A). */
+    val lookUnderFn: Boolean get() = relief && (PanelPlace.keptLandscape || PanelPlace.sideways)
+
     // First start (FirstRunChooser): the choice of capture screen and colour, shown once - also to those updating
     // from a version without it (Paulo, Dec 8).
     private val setupState = mutableStateOf(true)

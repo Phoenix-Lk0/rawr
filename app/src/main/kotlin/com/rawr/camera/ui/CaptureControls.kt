@@ -980,6 +980,10 @@ internal fun DockFnButton(modifier: Modifier = Modifier) {
         DockLayout.fnOpen = !open
         if (open) DockLayout.editing = false
     }
+    if (DockLayout.relief && DockLayout.lookUnderFn) {
+        TurnedFnWithLook(modifier, open, tap)
+        return
+    }
     if (DockLayout.relief) {
         // Relief: a capsule - a disc in the tone and the look in use beside it (the disc alone when the phone is
         // turned with the bottom layout kept: the capsule would not fit across the row).
@@ -1052,5 +1056,98 @@ internal fun DockFnButton(modifier: Modifier = Modifier) {
     ) {
         Text("Fn", color = if (open) DockLayout.AccentText else DockLayout.Idle, fontFamily = CaptureMono,
             fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.uprightWhenKept())
+    }
+}
+
+/** The look's name as the turned key shows it: the "RAWR " prefix dropped (NTRL, AGX PUNCHY...). */
+private fun shortLookName(): String = LookSheetState.label.uppercase().removePrefix("RAWR ").trim()
+
+/** The relief capsule's look (as the upright Fn + LOOK key): a dark rim, a soft gradient, a hairline edge. */
+private fun Modifier.reliefCapsule(open: Boolean): Modifier = drawBehind {
+    val rad = minOf(size.width, size.height) / 2f
+    val r = androidx.compose.ui.geometry.CornerRadius(rad, rad)
+    val rim = 3.dp.toPx()
+    drawRoundRect(Color(0xFF050505), androidx.compose.ui.geometry.Offset(-rim, -rim),
+        androidx.compose.ui.geometry.Size(size.width + 2 * rim, size.height + 2 * rim),
+        androidx.compose.ui.geometry.CornerRadius(rad + rim, rad + rim))
+    drawRoundRect(
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+            if (open) listOf(Color(0xFF111113), Color(0xFF1B1B1E)) else listOf(Color(0xFF28292D), Color(0xFF1A1A1D))
+        ), cornerRadius = r
+    )
+    drawRoundRect(Color.White.copy(alpha = .09f), cornerRadius = r,
+        style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+}
+
+/**
+ * Rawr 17U fork (Paulo, Dec 8, option A): relief keys with the phone turned. The wide capsule would not fit, so the
+ * disc and the look's name share a capsule laid out as the phone is held: the name under the disc in the panel beside
+ * the picture (sideways, which turns as a whole); with the bottom layout kept (only the labels turn) the name sits
+ * beside the disc on screen, on the side that is "under" as held. A tap on the name opens the LOOK / FILM sheet, a
+ * long press its settings; the disc opens Fn.
+ */
+@Composable
+private fun TurnedFnWithLook(modifier: Modifier, open: Boolean, tap: () -> Unit) {
+    val haptics = LocalCaptureHaptics.current
+    val lookContext = androidx.compose.ui.platform.LocalContext.current
+    val disc: @Composable () -> Unit = {
+        Box(
+            Modifier.size(40.dp)
+                .background(DockLayout.Accent, CircleShape)
+                .testTag("dock_fn")
+                .captureClickable(shape = CircleShape, onClick = tap)
+                .semantics { contentDescription = if (open) "Fn: close the options" else "Fn: more options" },
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Fn", color = DockLayout.OnAccent, fontFamily = CaptureMono, fontWeight = FontWeight.Bold,
+                fontSize = 13.sp, modifier = Modifier.uprightWhenKept())
+        }
+    }
+    val name: @Composable () -> Unit = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("LOOK", color = if (LookSheetState.open) DockLayout.AccentText else DockLayout.Label,
+                fontFamily = CaptureMono, fontWeight = FontWeight.SemiBold, fontSize = 7.5.sp, lineHeight = 9.sp,
+                letterSpacing = .8.sp, maxLines = 1)
+            val look = shortLookName()
+            Text(look, color = Color(0xFFD5D7DB), fontFamily = CaptureMono, fontWeight = FontWeight.SemiBold,
+                fontSize = if (look.length > 5) 8.5.sp else 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 40.dp))
+        }
+    }
+    val keyModifier = Modifier
+        .captureCombinedClickable(
+            shape = RoundedCornerShape(10.dp),
+            onLongClick = {
+                val section = if (LookSheetState.film) com.rawr.camera.settings.model.SettingsSection.FilmSim
+                    else com.rawr.camera.settings.model.SettingsSection.LookHub
+                lookContext.startActivity(com.rawr.camera.settings.SettingsActivity.openIntent(lookContext, section))
+            }
+        ) {
+            haptics.selection()
+            LookSheetState.open = !LookSheetState.open
+        }
+        .semantics { contentDescription = "Look" }
+    if (PanelPlace.keptLandscape) {
+        val label: @Composable () -> Unit = {
+            Box(keyModifier.size(width = 48.dp, height = 40.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.wrapContentSize(unbounded = true).uprightWhenKept()) { name() }
+            }
+        }
+        // A slim oval as held (Paulo, Dec 8): as thick as the disc and its rim, the name's room running on from it.
+        val nameFirst = DeviceLandscapeSide.turnDegrees > 0f
+        Row(modifier.reliefCapsule(open).padding(5.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (nameFirst) label()
+            disc()
+            if (!nameFirst) label()
+        }
+    } else {
+        // Beside the picture there is room: a longer capsule, so the name is a fair target; only as wide as the disc and
+        // its rim, like the upright capsule (Paulo, Dec 8).
+        Column(modifier.reliefCapsule(open).width(52.dp).padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            disc()
+            Box(keyModifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) { name() }
+        }
     }
 }
