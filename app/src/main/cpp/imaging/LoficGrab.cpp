@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <map>
@@ -144,7 +145,11 @@ void LoficGrab::setCaptureExposure(int64_t exposureNs, int32_t iso) {
 double LoficGrab::shotViewfinderExposure(int32_t iso, int64_t exposureNs) const {
     const uint64_t shot = gShotExposure.load(std::memory_order_relaxed);
     if (shot == 0 || iso <= 0 || exposureNs <= 0) return 0.0;
-    if (int64_t(shot >> 24) != exposureNs || int32_t(shot & 0xFFFFFFu) != iso) return 0.0;
+    // The camera can report the exposure it took a little off the one asked for (rounded to its line time): the first
+    // shot of loficvf4 was not recognised for that. Within 2% (and the same ISO) is the shot.
+    const int64_t asked = int64_t(shot >> 24);
+    if (int32_t(shot & 0xFFFFFFu) != iso || std::llabs(exposureNs - asked) > std::max<int64_t>(asked / 50, 20000))
+        return 0.0;
     return gShotViewfinder.load(std::memory_order_relaxed);
 }
 
