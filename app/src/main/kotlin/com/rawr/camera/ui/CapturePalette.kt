@@ -53,7 +53,8 @@ internal enum class ThemeColor(val label: String, val description: String, val l
  */
 internal object CapturePalette {
     private var prefs: SharedPreferences? = null
-    var preset by mutableStateOf(ThemePreset.Leica)
+    // EMBER by default (Paulo, Dec 8).
+    var preset by mutableStateOf(ThemePreset.Ember)
         private set
     private val overrides = mutableStateMapOf<ThemeColor, Color>()
     var buttonShape by mutableStateOf(ButtonShapeStyle.Square)
@@ -104,7 +105,7 @@ internal object CapturePalette {
         val p = context.applicationContext.getSharedPreferences("rawr_theme", Context.MODE_PRIVATE)
         prefs = p
         preset = p.getString(KEY_PRESET, null)?.let { name -> ThemePreset.entries.firstOrNull { it.name == name } }
-            ?: ThemePreset.Leica
+            ?: ThemePreset.Ember
         buttonShape = p.getString(KEY_SHAPE, null)?.let { n -> ButtonShapeStyle.entries.firstOrNull { it.name == n } }
             ?: ButtonShapeStyle.Square
         valueBackgrounds = p.getBoolean(KEY_BACKGROUNDS, true)
@@ -139,7 +140,7 @@ internal object CapturePalette {
         save()
     }
 
-    fun reset() = selectPreset(ThemePreset.Leica)
+    fun reset() = selectPreset(ThemePreset.Ember)
 
     private fun save() {
         val p = prefs ?: return

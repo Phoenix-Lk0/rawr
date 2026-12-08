@@ -439,7 +439,7 @@ private fun ThemeGroups() {
     val haptics = LocalSettingsHaptics.current
         SettingsGroup(
             title = "Colours",
-            description = "Both layouts. LEICA is the default; the others change the accent (the new layout's marks, dots and Fn). Editing any colour below makes it CUSTOM."
+            description = "Both layouts. EMBER is the default; the others change the accent (the new layout's marks, dots and Fn). Editing any colour below makes it CUSTOM."
         ) {
             com.rawr.camera.ui.ThemePreset.entries.forEachIndexed { index, preset ->
                 if (index > 0) SettingDivider()
@@ -461,7 +461,7 @@ private fun ThemeGroups() {
             }
             SettingDivider()
             SettingsRow(
-                "Reset to LEICA",
+                "Reset to EMBER",
                 testTag = SettingsTestTags.row("ControlStyle", "theme_reset"),
                 onClick = {
                     haptics.detent()
