@@ -64,6 +64,11 @@ class LoficGrab {
     void setCaptureExposure(int64_t exposureNs, int32_t iso);
     // {exposureNs, iso}; {0, 0} when none.
     std::pair<int64_t, int32_t> captureExposure() const;
+    // Rawr 17U fork (Paulo, Dec 8: the viewfinder flashed bright while a LOFIC photo was taken): the viewfinder's own
+    // exposure (ISO x ns) just before the shutter took its exposure, for frames that carry the shot's exposure
+    // (iso, exposureNs equal to the last setCaptureExposure); 0 for any other frame. The preview scales those frames
+    // back to the viewfinder's brightness, as it already does for brighter still frames.
+    double shotViewfinderExposure(int32_t iso, int64_t exposureNs) const;
     // Rawr 17U fork, LOFIC viewfinder (phase 2, LoficViewfinderMerge.h): the last few Shorts, kept so the viewfinder
     // upload can merge its Long with the Short of the same frame, and the viewfinder's latest ISO (for k).
     void keepViewfinderShort(int64_t timestampNs, const uint8_t* data, size_t rowBytes, uint32_t rows);

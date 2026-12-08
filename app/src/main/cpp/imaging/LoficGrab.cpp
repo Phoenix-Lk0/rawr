@@ -111,9 +111,41 @@ namespace {
 std::atomic<uint64_t> gCaptureExposure{0};  // exposureNs << 24 | iso
 }  // namespace
 
+namespace {
+// The last shot's exposure (kept after it is cleared: its frames are still on their way) and the viewfinder's
+// exposure just before it.
+std::atomic<uint64_t> gShotExposure{0};  // exposureNs << 24 | iso
+std::atomic<double> gShotViewfinder{0.0};
+}  // namespace
+
 void LoficGrab::setCaptureExposure(int64_t exposureNs, int32_t iso) {
     const bool valid = exposureNs > 0 && exposureNs < (int64_t(1) << 40) && iso > 0 && iso <= 0xFFFFFF;
-    gCaptureExposure.store(valid ? (uint64_t(exposureNs) << 24 | uint64_t(iso)) : 0u, std::memory_order_relaxed);
+    const uint64_t packed = valid ? (uint64_t(exposureNs) << 24 | uint64_t(iso)) : 0u;
+    if (valid) {
+        double viewfinder = 0.0;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            // The newest result that is not the shot's own exposure: what the viewfinder showed before the shutter.
+            for (auto r = results.rbegin(); r != results.rend(); ++r) {
+                if (r->iso > 0 && r->exposureNs > 0 && !(r->iso == iso && r->exposureNs == exposureNs)) {
+                    viewfinder = double(r->iso) * double(r->exposureNs);
+                    break;
+                }
+            }
+        }
+        if (viewfinder > 0.0) {
+            gShotViewfinder.store(viewfinder, std::memory_order_relaxed);
+            gShotExposure.store(packed, std::memory_order_relaxed);
+        }
+    }
+    gCaptureExposure.store(packed, std::memory_order_relaxed);
+}
+
+double LoficGrab::shotViewfinderExposure(int32_t iso, int64_t exposureNs) const {
+    const uint64_t shot = gShotExposure.load(std::memory_order_relaxed);
+    if (shot == 0 || iso <= 0 || exposureNs <= 0) return 0.0;
+    if (int64_t(shot >> 24) != exposureNs || int32_t(shot & 0xFFFFFFu) != iso) return 0.0;
+    return gShotViewfinder.load(std::memory_order_relaxed);
 }
 
 std::pair<int64_t, int32_t> LoficGrab::captureExposure() const {

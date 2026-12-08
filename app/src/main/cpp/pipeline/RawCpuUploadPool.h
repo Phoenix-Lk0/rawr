@@ -114,6 +114,7 @@ class RawCpuUploadPool final {
     bool packed14_ = false;
     uint32_t loficLogCounter_ = 0;
     uint32_t loficMergeLogCounter_ = 0;  // Rawr 17U fork: LOFIC_VF_MERGE log cadence
+    int32_t loficLastIso_ = 0;           // Rawr 17U fork: LOFIC_VF_K logs each change of the ISO the merge uses
     uint32_t loficMergeMissed_ = 0;      // frames since the last log line that had no Short to merge
 };
 
