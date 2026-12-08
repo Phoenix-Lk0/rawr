@@ -208,6 +208,7 @@ internal fun LensGroupSelector(
     val prefs = remember { context.getSharedPreferences("rawr_lens_groups", android.content.Context.MODE_PRIVATE) }
     remember { com.rawr.camera.settings.model.LensDoubleTapSettings.load(context) }
     val doubleTapVariants = com.rawr.camera.settings.model.LensDoubleTapSettings.enabled
+    val singleTapVariants = com.rawr.camera.settings.model.LensDoubleTapSettings.singleTap
     // Rawr 17U fork: one tele button - the 3.2x lenses are the 4.3x ones at 75 mm (TeleOpticalZoom).
     // Rawr 17U fork, U6: held sideways only the lenses of the side in use (back or front) are on the row; the camera
     // switch at its end (LensAndDcpSelector) changes side.
@@ -321,7 +322,18 @@ internal fun LensGroupSelector(
                                     haptics.selection()
                                     val now = android.os.SystemClock.uptimeMillis()
                                     val gap = now - tapClock.last
-                                    if (isActive && doubleTapVariants && members.size > 1) {
+                                    if (isActive && singleTapVariants && members.size > 1) {
+                                        // Rawr 17U fork (iG0Lka_ru's request, Oppo style; option off by default): a tap
+                                        // on the lens in use steps to its next variant at once, no list. The second tap
+                                        // of a quick double tap that switched to this lens does not step.
+                                        expandedGroup = null
+                                        if (now - tapClock.selectedAt < DOUBLE_TAP_MS) {
+                                            tapClock.selectedAt = 0L
+                                        } else {
+                                            val i = members.indexOfFirst { it.id == state.selectedLensId }
+                                            dispatch(SelectLens(members[(i + 1).mod(members.size)].id))
+                                        }
+                                    } else if (isActive && doubleTapVariants && members.size > 1) {
                                         // Rawr 17U fork (iG0Lka's request, like the Find X9 Ultra's stock camera): a double
                                         // tap on the lens in use steps to its next variant (10x -> H10x -> 20x -> 10x). Timed
                                         // here, not by the click modifier, so the second tap still counts when the button

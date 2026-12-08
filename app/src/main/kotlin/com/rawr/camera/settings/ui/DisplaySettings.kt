@@ -106,6 +106,15 @@ internal fun DisplayControlsSettings(state: SettingsUiState, dispatch: SettingsD
                 testTag = SettingsTestTags.row("DisplayControls", "lens_double_tap")
             ) { com.rawr.camera.settings.model.LensDoubleTapSettings.update(it) }
             SettingDivider()
+            // Rawr 17U fork: a single tap on the lens in use steps to its next variant (Oppo style, iG0Lka_ru's request).
+            SettingsSwitchRow(
+                title = "Tap again for the next variant",
+                checked = com.rawr.camera.settings.model.LensDoubleTapSettings.singleTap,
+                supportingText = "A tap on the lens in use steps through its variants (1x DCG, 50MP, ISZ...) " +
+                    "instead of opening the list.",
+                testTag = SettingsTestTags.row("DisplayControls", "lens_single_tap")
+            ) { com.rawr.camera.settings.model.LensDoubleTapSettings.updateSingleTap(it) }
+            SettingDivider()
             val controlsContext = androidx.compose.ui.platform.LocalContext.current
             // Rawr 17U fork: from apos-fandango's Rawr X14U (dd8556fa).
             androidx.compose.runtime.LaunchedEffect(Unit) { com.rawr.camera.settings.model.TapFocusSettings.load(controlsContext) }

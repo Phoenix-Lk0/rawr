@@ -146,7 +146,9 @@ internal class RendererExportCoordinator(
                 val resSuffix = if (job.megapixels == 0.0) "R" else "R" + job.megapixels.toInt()
                 val exportBase = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date(exportMillis))
                 // Rawr 17U fork: a multi-lens DNG keeps its lens in the JPEG's name (RAWR_<stamp>_MULTI_1x_R.jpg).
-                val lens = MULTI_NAME.find(job.name)?.value.orEmpty()
+                // Rawr 17U fork (Paulo, Dec 8): a LOFIC DNG keeps _LOFIC too (RAWR_<stamp>_LOFIC_R.jpg).
+                val lens = MULTI_NAME.find(job.name)?.value.orEmpty() +
+                    (if (job.name.contains("_LOFIC", ignoreCase = true)) "_LOFIC" else "")
                 val displayName = "RAWR_${exportBase}${lens}_$resSuffix.jpg"
                 val decoded = RendererRecipe.decode(recipe, SettingsCatalog.initialState().values)
                 // DATE_TAKEN follows the source capture, as the JPEG EXIF does
