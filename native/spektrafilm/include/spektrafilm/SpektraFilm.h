@@ -488,6 +488,13 @@ struct SpektraFilmRecordInfo {
     uint32_t tileFirst = 0u;
     uint32_t tileCount = 0xFFFFFFFFu;
     bool tileFinalize = true;
+    // Later chunks of the same frame may set this: the full-frame input
+    // staging is skipped because an earlier chunk of this frame (same slot,
+    // same input) already recorded it and was submitted first. Leaves
+    // results identical; saves a full-frame pass per chunk. Tile-memory
+    // engines only (ignored otherwise). Default false keeps every chunk
+    // self-contained (any order).
+    bool tileReuseInput = false;
     // Optional hook run after every tiled pass (after its barrier). The caller
     // may submit what is recorded so far and re-begin the same command buffer
     // before returning, bounding one GPU submission well below a whole tile
