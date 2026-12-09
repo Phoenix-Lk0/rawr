@@ -70,7 +70,7 @@ internal fun PhysicalCaptureLayout(
 ) {
     val videoLocked = videoControls.busy || videoControls.recording
     val isVideo = state.captureMode == CaptureMode.Video
-    androidx.compose.runtime.SideEffect { MemSlots.profiles = renderProfiles }
+    androidx.compose.runtime.SideEffect { MemSlots.profiles = renderProfiles; MemSlots.selectProfile = onSelectRenderProfile }
     val compactControls = isVideo || DockLayout.effectiveLayout(state.captureLayout) == CaptureControlLayout.Compact
     // 16:9 viewfinders run past the photo frame and behind the shutter
     // cluster; Open Gate is exactly the photo box, so nothing bleeds.

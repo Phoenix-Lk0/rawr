@@ -133,13 +133,15 @@ internal fun FirstRunChooser() {
 }
 
 /**
- * Rawr 17U fork: while EDIT is on, what each gesture does (Paulo, Dec 8), over the middle of the picture. It takes
+ * Rawr 17U fork: while EDIT is on, what each gesture does (Paulo, Dec 8), at the top of the picture. It takes
  * no touches, so the keys under it still work.
  */
 @Composable
 internal fun EditHint() {
     if (!DockLayout.on || !DockLayout.editing) return
-    Box(Modifier.fillMaxSize().padding(horizontal = 28.dp), contentAlignment = Alignment.Center) {
+    // At the top of the picture (iG0Lka_ru, Dec 9): centred, it covered the keys on screens where the rows under the
+    // picture sit over its lower half.
+    Box(Modifier.fillMaxSize().padding(horizontal = 28.dp).padding(top = 16.dp), contentAlignment = Alignment.TopCenter) {
         val shape = RoundedCornerShape(14.dp)
         Column(
             Modifier

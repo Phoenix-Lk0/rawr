@@ -78,6 +78,7 @@ internal fun CaptureTopBar(
     // the Fn row. EDIT (in the Fn row) makes a tap on any cell move it between the two.
     fun part(id: String): Boolean = !dockSplit || (dockPart == 1) == DockLayout.isPinned(dockVideo, id)
     val dockContext = androidx.compose.ui.platform.LocalContext.current
+    val memHelp = LocalControlHelp.current
     // The row's cells, gathered first and laid out after in the order set with EDIT (DockEditable).
     val nightOn by com.rawr.camera.night.NightSettings.modeOn.collectAsState()
     val dockMode = DockLayout.modeKey(dockVideo, nightOn)
@@ -315,7 +316,11 @@ internal fun CaptureTopBar(
                 androidx.compose.runtime.remember { MemSlots.load(dockContext) }
                 val memValue = MemSlots.keyValue(state)
                 // Lit like the other keys that are on (MULTI-F REXTURE): a saved place is in use (Paulo, Dec 8).
-                DockToggleCell("MEM", memValue, memValue != "—" || MemSlots.open, o, onLongClick = { MemSlots.toggle() }) {
+                DockToggleCell("MEM", memValue, memValue != "—" || MemSlots.open, o, onLongClick = {
+                    // A long press goes BACK to the settings before the first place (iG0Lka_ru asked, Dec 9).
+                    val back = MemSlots.back(dockContext, state, dispatch, MemSlots.profiles, MemSlots.selectProfile)
+                    memHelp?.show(if (back != null) "MEM: back to the settings before" else "MEM: nothing to go back to")
+                }) {
                     MemSlots.toggle()
                 }
             }
