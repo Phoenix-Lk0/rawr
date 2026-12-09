@@ -38,6 +38,10 @@ class RawRemosaicker final {
     enum class Quality : std::uint32_t { Fast = 0, Standard = 1, High = 2, Detail = 3 };
     struct Frame {
         VkBuffer source = VK_NULL_HANDLE;
+        // Byte offset of row 0 in `source` (a strip of a larger camera buffer); a multiple of the device's
+        // minStorageBufferOffsetAlignment. `sourceRange` bounds the bytes bound from there (at most the device's
+        // maxStorageBufferRange).
+        VkDeviceSize sourceOffset = 0, sourceRange = VK_WHOLE_SIZE;
         VkImageView destination = VK_NULL_HANDLE;  // GENERAL layout
         std::uint32_t width = 0, height = 0;       // even; RAW10 width a multiple of 4
         std::uint32_t rowStrideBytes = 0;

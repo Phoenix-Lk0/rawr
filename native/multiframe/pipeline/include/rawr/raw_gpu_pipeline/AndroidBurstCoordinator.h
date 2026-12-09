@@ -55,6 +55,9 @@ struct BurstStageTimings {
     // submissions (frame loads, pairing, noise fit setup, ...).
     std::uint32_t chunkCount = 0;
     double chunkWallMs = 0.0, chunkRecordMs = 0.0, chunkSubmitMs = 0.0, chunkWaitMs = 0.0, chunkGpuMs = 0.0;
+    // Part of the host time: the merge thread blocked on frame loads (journal-backed bursts: file read + upload, or
+    // waiting for the prefetched next companion). 0 when every frame was resident.
+    double frameLoadWaitMs = 0.0;
     [[nodiscard]] double alignmentTotalMs() const noexcept {
         return referencePrepareMs + companionPrepareMs + alignmentMs;
     }

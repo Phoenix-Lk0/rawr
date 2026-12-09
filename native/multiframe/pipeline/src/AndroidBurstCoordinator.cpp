@@ -489,7 +489,12 @@ bool AndroidBurstCoordinator::estimateNoiseFromBurst(const std::vector<BurstFram
 #ifdef RAWR_HDRB  // Rawr 17U fork: HDR+ Bracketed (Steve's v26)
         if (hdrplus_.bracketed) neighbour = bracketNoiseNeighbour(frames, ref, neighbour);
 #endif
-        if (frameLoad) frameLoad(neighbour);
+        if (frameLoad) {
+            const auto loadBegin = std::chrono::steady_clock::now();
+            frameLoad(neighbour);
+            timings.frameLoadWaitMs +=
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadBegin).count();
+        }
         const std::uint32_t blocksX = (width_ + kNoiseBlockSize - 1u) / kNoiseBlockSize;
         const std::uint32_t blocksY = (height_ + kNoiseBlockSize - 1u) / kNoiseBlockSize;
         ensureHostBuffer(noiseStats_, VkDeviceSize(blocksX) * blocksY * kNoiseBlockFloats * sizeof(float));
@@ -929,6 +934,7 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
     timings.chunkWallMs = chunkStats_.chunkWallMs;
     timings.chunkRecordMs = chunkStats_.chunkRecordMs;
     timings.chunkSubmitMs = chunkStats_.chunkSubmitMs;
+    timings.frameLoadWaitMs += hostLoad;
     timings.chunkWaitMs = chunkStats_.chunkWaitMs;
     timings.chunkGpuMs = chunkStats_.chunkGpuMs;
     const auto& out = arena_.image("linear_output");
@@ -952,8 +958,11 @@ BurstRunResult AndroidBurstCoordinator::runHdrPlusFrequency(const std::vector<Bu
                                                             const FrameConsumed& frameConsumed,
                                                             const FrameLoad& frameLoad) {
     // Four passes revisit every companion: all frames stay resident.
+    const auto loadsBegin = std::chrono::steady_clock::now();
     if (frameLoad)
         for (std::uint32_t i = 0; i < frames.size(); ++i) frameLoad(i);
+    const double loadsMs =
+        frameLoad ? std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadsBegin).count() : 0.0;
     // Four half-tile-shifted passes. Companions are aligned in pass 0 only
     // (align-once, default) or re-aligned on each pass's padding (upstream).
     // Chunk codes: 1=pass reference, 11=companion prepare/alignment,
@@ -962,6 +971,7 @@ BurstRunResult AndroidBurstCoordinator::runHdrPlusFrequency(const std::vector<Bu
     using Clock = std::chrono::steady_clock;
     const auto runBegin = Clock::now();
     BurstStageTimings timings{};
+    timings.frameLoadWaitMs = loadsMs;  // before the run's clock: all frames load first
     timings.initializeMs = pendingInitializeMs_;
     const auto gpuOrWall = [](const ChunkTiming& t) { return t.second.empty() ? t.first : t.second.front(); };
     const auto geometry = rawr::raw_merge_hdrplus_gpu::makeFrequencyGeometry(width_, height_, hdrplus_);

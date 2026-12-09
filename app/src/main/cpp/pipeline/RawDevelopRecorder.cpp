@@ -187,6 +187,7 @@ RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& i
         separateTransferReference ? VK_ACCESS_SHADER_READ_BIT
                                   : (rawTransferCopy ? VK_ACCESS_TRANSFER_READ_BIT : VK_ACCESS_SHADER_READ_BIT);
 
+    bool multiframePushed = false;
     acquireRawInputImage(slot.command, in.raw, in.queueFamily, rawReadStage, rawReadAccess);
     if (separateTransferReference) {
         rawrcam::vulkan::acquireForeignImage(slot.command, in.raw.referenceTransferImage, in.queueFamily,
@@ -226,7 +227,7 @@ RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& i
         performance_.markOverlayDone(slot.command, in.slotIndex);
         performance_.markPresentationDone(slot.command, in.slotIndex);
         performance_.markFrameDone(slot.command, in.slotIndex);
-        return {rawReadStage};
+        return {rawReadStage, multiframePushed};
     }
 
     VkImageView rawPreviewInputView = in.raw.view;
@@ -250,6 +251,8 @@ RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& i
     // AHB row stride: the R16 image import can bind yet sample with the
     // driver's own pitch (e.g. 4096 for 4080-px rows), striping the ring.
     const bool bridgeFromBuffer = in.diagnosticMode == 0u && useBufferDirect;
+    // The ring can read the import buffer itself: no bridge copy at all (the bridge exists only to feed the ring here).
+    const bool ringFromBuffer = bridgeFromBuffer && in.multiframeEnabled && static_cast<bool>(in.pushMultiframeFromBuffer);
     if (useBufferDirect) {
         // Imported camera memory was written externally; make it visible to
         // the bridge copy and the compute stages that read it below. Covers
@@ -284,7 +287,15 @@ RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& i
         }
         if (in.diagnosticMode == 15u && in.raw.copyBufferAvailable)
             integrityProbe_.beginProductionRawBenchmark(slot.command, in.slotIndex);
-        if (skipBridgeCopy || bridgeMissingPreviewOnly) {
+        if (ringFromBuffer) {
+            in.pushMultiframeFromBuffer(in.raw.importBuffer, in.raw.importBufferStridePixels);
+            multiframePushed = true;
+            if (auditSubmitCount < 3u && audit_) {
+                audit_("MULTIFRAME_RING_FROM_BUFFER generation=" + std::to_string(in.generation) +
+                       " timestampNs=" + std::to_string(in.timestampNs) +
+                       " stridePixels=" + std::to_string(in.raw.importBufferStridePixels) + " bridgeSkipped=true");
+            }
+        } else if (skipBridgeCopy || bridgeMissingPreviewOnly) {
             if (auditSubmitCount < 3u && audit_) {
                 if (bridgeMissingPreviewOnly) {
                     audit_("MULTIFRAME_BRIDGE_MISSING generation=" + std::to_string(in.generation) +
@@ -339,7 +350,8 @@ RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& i
         }
         // Without the bridge the owned copy is stale; point image consumers
         // at the fresh import (compute stages read the buffer instead).
-        rawPreviewInputView = (skipBridgeCopy || bridgeMissingPreviewOnly) ? in.raw.view : slot.rawCopy.view;
+        rawPreviewInputView =
+            (skipBridgeCopy || bridgeMissingPreviewOnly || ringFromBuffer) ? in.raw.view : slot.rawCopy.view;
     }
     if (bufferImportParity && in.raw.importBufferAvailable) {
         integrityProbe_.recordBufferImportParity(slot.command, slot.rawCopy.view, in.raw.importBuffer,
@@ -368,7 +380,7 @@ RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& i
         performance_.markOverlayDone(slot.command, in.slotIndex);
         performance_.markPresentationDone(slot.command, in.slotIndex);
         performance_.markFrameDone(slot.command, in.slotIndex);
-        return {rawReadStage};
+        return {rawReadStage, multiframePushed};
     }
 
     raw_preview::RawFrameParameters params{};
@@ -825,7 +837,7 @@ RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& i
     monitor_.present(presented, previewCrop.x, previewCrop.y, previewCrop.width, previewCrop.height);
     performance_.markPresentationDone(slot.command, in.slotIndex);
     performance_.markFrameDone(slot.command, in.slotIndex);
-    return {rawReadStage};
+    return {rawReadStage, multiframePushed};
 }
 
 std::array<float, 9> RawDevelopRecorder::composeCameraToAp1(const std::array<float, 9>& matrix) {

@@ -48,6 +48,13 @@ void MultiframeCaptureCoordinator::recordFrame(VkCommandBuffer command, VkImage 
                                                const color::FrameColorTransform& color) {
     if (multiframeFrameRing_) multiframeFrameRing_->observeSubmit(command, rawCopy, timestampNs, metadata, color);
 }
+void MultiframeCaptureCoordinator::recordFrameFromBuffer(VkCommandBuffer command, VkBuffer rawBuffer,
+                                                         uint32_t rowLengthPixels, uint64_t timestampNs,
+                                                         const metadata::FrameMetadataSnapshot& metadata,
+                                                         const color::FrameColorTransform& color) {
+    if (multiframeFrameRing_)
+        multiframeFrameRing_->observeSubmitFromBuffer(command, rawBuffer, rowLengthPixels, timestampNs, metadata, color);
+}
 void MultiframeCaptureCoordinator::configureFullSize(uint32_t width, uint32_t height, uint32_t cfa) {
     config_ = {width, height, cfa};
     configured_ = true;
@@ -62,8 +69,11 @@ void MultiframeCaptureCoordinator::configureFullSize(uint32_t width, uint32_t he
 void MultiframeCaptureCoordinator::configure(uint32_t width, uint32_t height, uint32_t cfa) {
     config_ = {width, height, cfa};
     configured_ = true;
-    fullSizeOnly_ = false;
+    fullSizeOnly_ = fullSizeExpected_;
     resetZsl();
+    // A capture-stream route is sized by configureFullSize right after (a failed capture window fails the whole
+    // camera start): the viewfinder-size ring (~0.8 GB at 12.5 MP) and warm arena would only be built to be torn down.
+    if (fullSizeExpected_) return;
     initializeZslIfNeeded();
     mfsrService_->configure(config_, experimentalMultiframeEnabled_);
 }

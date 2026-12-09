@@ -36,6 +36,12 @@ struct FrozenBurst {
     // Unset: frames are resident.
     std::function<void(std::size_t)> loadFrame;
     std::function<void(std::size_t)> releaseFrame;
+    // Reads frame i's packed RAW16 (width * height * 2 bytes) from the burst's durable journal file, for outputs that
+    // need the bytes on the CPU anyway (the base DNG): no GPU upload + readback. Live bursts: valid once the journal
+    // is durable (after awaitDurable). Unset: no journal to read.
+    std::function<void(std::size_t, std::vector<std::uint8_t>&)> readJournalFrame;
+    // Journal-backed bursts: one TIMINGS line about reloading frames from the journal onto the GPU (empty: none).
+    std::function<std::string()> loadSummary;
     // Journal-backed: later loads read only rows [y0, y0 + rows) of each
     // frame (strip merge); drops every loaded frame. rows 0 = whole frames.
     std::function<void(std::uint32_t y0, std::uint32_t rows)> setRowWindow;

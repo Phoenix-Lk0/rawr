@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -102,6 +103,7 @@ void MfsrCaptureService::configure(const Geometry& geometry, bool warmEnabled) {
     stopWarm();
     burstCoordinator_.reset();
     geometry_ = geometry;
+    warmArenaBytes_ = 0;
     if (vulkan_.device() == VK_NULL_HANDLE || !warmEnabled) return;
     // An arena is laid out for the whole frame, not for the tuned 12.5 MP
     // geometry: Rexture is ~0.8 GiB at 12.5 MP but ~3.3 GiB at 50 MP and
@@ -120,19 +122,26 @@ void MfsrCaptureService::configure(const Geometry& geometry, bool warmEnabled) {
         return;
     }
     stopWarm();
+    warmArenaBytes_ = arenaBytes;
     try {
         // Delayed start: compiling 26 pipelines + allocating the arena
         // during preview spin-up blanks the viewfinder on cold start
         // (startup already compiles preview's own pipelines). Wait until
         // preview is up; abort early if reconfigured meanwhile. A shutter
         // before the delay simply falls back to cold init.
-        const std::uint64_t generation = warmGeneration_.load() + 1u;
-        warmGeneration_.store(generation);
+        std::uint64_t generation = 0;
+        {
+            std::lock_guard<std::mutex> lock(warmMutex_);
+            generation = warmGeneration_.load() + 1u;
+            warmGeneration_.store(generation);
+        }
         const std::uint32_t rawW = geometry_.rawWidth, rawH = geometry_.rawHeight;
         warmThread_ = std::thread([this, generation, rawW, rawH] {
-            for (int i = 0; i < 25; ++i) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                if (generation != warmGeneration_.load()) return;
+            {
+                std::unique_lock<std::mutex> lock(warmMutex_);
+                if (warmCv_.wait_for(lock, std::chrono::milliseconds(2500),
+                                     [&] { return generation != warmGeneration_.load(); }))
+                    return;
             }
             try {
                 const auto begin = std::chrono::steady_clock::now();
@@ -254,6 +263,10 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
                             std::unique_lock<std::mutex> lock(spool->mutex);
                             spool->readyCondition.wait(lock, [&] { return spool->ready; });
                         };
+                        original.journalTimings = [spool] {
+                            std::lock_guard<std::mutex> lock(spool->mutex);
+                            return spool->journal;
+                        };
                         original.capture->pinsMayRelease = [spool] {
                             return spool->durable.load(std::memory_order_acquire);
                         };
@@ -315,6 +328,8 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
                     restored->mergedDng.outputFd = std::move(original.mergedDng.outputFd);
                     restored->mergedJpeg.output.outputFd = std::move(original.mergedJpeg.output.outputFd);
                     restored->dumpRzslRequested = original.dumpRzslRequested;
+                    // Not in the journal either: the JPEG's "since shutter press" line needs the press time.
+                    restored->mergedJpeg.output.pressedAtBoottimeNs = original.mergedJpeg.output.pressedAtBoottimeNs;
                     // Not part of the journal: carried over from the live request.
                     restored->mergedJpeg.develop.multiframeNativeRgb = original.mergedJpeg.develop.multiframeNativeRgb;
                     MfsrCaptureJob::Context ctx{vulkan_,
@@ -360,6 +375,14 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
                     std::unique_lock<std::mutex> lock(current->mutex);
                     current->readyCondition.wait(lock, [&] { return current->ready; });
                 }
+                {
+                    bool idle;
+                    {
+                        std::lock_guard<std::mutex> lock(queueMutex_);
+                        idle = queuedWork_.empty();
+                    }
+                    if (idle) rewarmArena();
+                }
                 std::lock_guard<std::mutex> lock(queueMutex_);
                 if (!queuedWork_.empty()) {
                     current = std::move(queuedWork_.front());
@@ -400,6 +423,7 @@ void MfsrCaptureService::spoolLoop() {
             spoolQueue_.pop_front();
         }
         bool liveRun = false;
+        JournalTimings journal;
         try {
             // Deferred sharpest-reference selection, entirely on the GPU: one
             // small compute scoring pass over the pinned burst images, then a
@@ -571,6 +595,7 @@ void MfsrCaptureService::spoolLoop() {
                 // The journal's frame copies also feed the CPU alignment; set before the worker owns the burst.
                 const auto cpuFlow = makeCpuFlowAligner(*liveBurst, pending->work->tuning.mergeAlgorithm, pending->work->tuning.cpuAlignMode);
                 liveBurst->cpuFlow = cpuFlow;
+                liveBurst->readJournalFrame = persistence::journalFrameReader(pending->path);
                 {
                     std::lock_guard<std::mutex> lock(pending->mutex);
                     pending->live = true;
@@ -578,8 +603,8 @@ void MfsrCaptureService::spoolLoop() {
                 }
                 liveRun = true;
                 pending->readyCondition.notify_all();
-                persistence::saveBurstFrames(pending->path, journalJob, *liveBurst, requestId, vulkan_, queue0Mutex_,
-                                             cpuFlow.get());
+                journal = persistence::saveBurstFrames(pending->path, journalJob, *liveBurst, requestId, vulkan_,
+                                                       queue0Mutex_, cpuFlow.get());
                 pending->durable.store(true, std::memory_order_release);
             } else {
                 persistence::saveBurst(pending->path, *pending->work, vulkan_, queue0Mutex_);
@@ -595,6 +620,7 @@ void MfsrCaptureService::spoolLoop() {
         spooling_.fetch_sub(1, std::memory_order_acq_rel);
         {
             std::lock_guard<std::mutex> lock(pending->mutex);
+            pending->journal = journal;
             pending->ready = true;
         }
         pending->readyCondition.notify_all();
@@ -611,8 +637,50 @@ void MfsrCaptureService::stopWorker() noexcept {
     workerActive_ = false;
 }
 
+namespace {
+// /proc MemAvailable; 0 when unreadable.
+std::uint64_t memAvailableBytes() noexcept {
+    std::FILE* f = std::fopen("/proc/meminfo", "r");
+    if (!f) return 0;
+    char line[160];
+    std::uint64_t kb = 0;
+    while (std::fgets(line, sizeof(line), f))
+        if (std::sscanf(line, "MemAvailable: %llu kB", reinterpret_cast<unsigned long long*>(&kb)) == 1) break;
+    std::fclose(f);
+    return kb * 1024u;
+}
+}  // namespace
+
+void MfsrCaptureService::rewarmArena() noexcept {
+    // A burst releases its arena before the render so the render has the memory (MfsrCaptureJob keeps it only when
+    // 4 GiB stay free next to it, which this phone never has: every shot after the first then paid ~250 ms to build
+    // it again). The camera holds the same arena while it is open (configure), so give it back once the burst is
+    // done, if the system still has room beside it.
+    if (warmArenaBytes_ == 0 || vulkan_.device() == VK_NULL_HANDLE) return;
+    constexpr std::uint64_t kRewarmHeadroomBytes = 1536ull * 1024u * 1024u;
+    const std::uint64_t avail = memAvailableBytes();
+    if (avail < warmArenaBytes_ + kRewarmHeadroomBytes) {
+        LOGI("MULTIFRAME_REWARM skip availMB=%.0f arenaMB=%.0f", double(avail) / 1048576.0, double(warmArenaBytes_) / 1048576.0);
+        return;
+    }
+    try {
+        const auto begin = std::chrono::steady_clock::now();
+        burstCoordinator_.warmAll(vulkan_.physicalDevice(), vulkan_.device(), vulkan_.queueFamily(), geometry_.rawWidth,
+                                  geometry_.rawHeight);
+        LOGI("MULTIFRAME_REWARM arena ready in %.1f ms (availMB=%.0f)",
+             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count(),
+             double(avail) / 1048576.0);
+    } catch (...) {
+        LOGE("MULTIFRAME_REWARM_FAIL (next burst builds its own arena)");
+    }
+}
+
 void MfsrCaptureService::stopWarm() noexcept {
-    ++warmGeneration_;
+    {
+        std::lock_guard<std::mutex> lock(warmMutex_);
+        ++warmGeneration_;
+    }
+    warmCv_.notify_all();
     if (warmThread_.joinable()) warmThread_.join();
 }
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "capture/multiframe/JournalTimings.h"
 #include <functional>
 #include <memory>
 #include <string>
@@ -44,6 +45,10 @@ void save(const std::string& path, CaptureJob& job,
 // frames that take as long to fetch as to store (GPU readback).
 void saveOverlapped(const std::string& path, CaptureJob& job,
                     const std::function<void(size_t, std::vector<uint8_t>&)>& fillFrame);
+// Same, with the frames in caller-owned memory: fill(i, slot) readies frame i in slot 0 or 1 and returns its packed
+// RAW16 (payload size), valid until that slot is filled again (null fails the save). Saves the copy into a vector.
+using FrameSlotFill = std::function<const uint8_t*(size_t frame, unsigned slot)>;
+void saveOverlappedSlots(const std::string& path, CaptureJob& job, const FrameSlotFill& fillSlot);
 CaptureJob load(const std::string& path,
                 const std::function<void(CaptureJob&, size_t, const std::vector<uint8_t>&)>& consume = {});
 // Header only (frames validated by extent, not read): frame i's packed RAW16
@@ -56,9 +61,11 @@ void saveBurst(const std::string& path, multiframe::MultiframeWorkItem& work, co
 // the burst's frames (GPU images, CPU source or acquisition journal) and the copied header.
 CaptureJob makeBurstJob(multiframe::MultiframeWorkItem& work);
 // cpuFlow (optional): every GPU frame read back for the journal is also offered to the CPU alignment.
-void saveBurstFrames(const std::string& path, CaptureJob& job, multiframe::FrozenBurst& burst, std::uint64_t requestId,
-                     const vulkan::VulkanContext& vulkan, std::mutex& queueMutex,
-                     multiframe::CpuFlowAligner* cpuFlow = nullptr);
+multiframe::JournalTimings saveBurstFrames(const std::string& path, CaptureJob& job, multiframe::FrozenBurst& burst,
+                                           std::uint64_t requestId, const vulkan::VulkanContext& vulkan,
+                                           std::mutex& queueMutex, multiframe::CpuFlowAligner* cpuFlow = nullptr);
+// Reads frame i of a durable journal (opens the file and its header on the first call; thread-safe).
+std::function<void(std::size_t, std::vector<uint8_t>&)> journalFrameReader(const std::string& path);
 // lazy: only the reference frame is uploaded; the rest load on demand
 // (burst.loadFrame) and drop after the merge (burst.releaseFrame).
 std::unique_ptr<multiframe::MultiframeWorkItem> loadBurst(const std::string& path, const vulkan::VulkanContext& vulkan,

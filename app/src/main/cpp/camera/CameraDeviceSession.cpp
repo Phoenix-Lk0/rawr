@@ -406,6 +406,7 @@ std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested,
     parsed->rawBufferFallBack = route.rawBufferFallBack;
     parsed->photoBufferUsage = route.photoBufferUsage;
     parsed->photoBufferCount = route.photoBufferCount;
+    parsed->photoStream = route.photoStream.has_value();
     parsed->guardStillExposure = requiresStillExposureGuard(route);
     parsed->cfaBlock = route.sensorLayoutBlock;
     parsed->rawPacked14 = route.lofic;

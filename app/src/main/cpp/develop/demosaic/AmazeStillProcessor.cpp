@@ -73,10 +73,20 @@ void AmazeStillProcessor::configure(const rawrcam::vulkan::VulkanContext& contex
 }
 
 void AmazeStillProcessor::ensureRuntimeResources() {
+    runtime_.ensureResources();
+    buildPipeline();
+}
+
+void AmazeStillProcessor::prewarm(bool includeWorkspace) {
+    if (!configured()) return;
+    if (includeWorkspace) ensureRuntimeResources();
+    else buildPipeline();
+}
+
+void AmazeStillProcessor::buildPipeline() {
     if (pipeline_) return;
 
     emit("AMAZE_STILL_INIT_BEGIN raw=" + std::to_string(width_) + "x" + std::to_string(height_));
-    runtime_.ensureResources();
 
     ::amaze::PipelineConfig cfg{};
     cfg.width = width_;

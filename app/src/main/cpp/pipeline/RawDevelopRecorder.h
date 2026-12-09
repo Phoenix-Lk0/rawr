@@ -115,10 +115,15 @@ struct RawDevelopRecordInput {
     bool distortionCorrectionEnabled = false;
     // Video mode above 30 fps: frame inside the high-fps sensor mode's image area.
     bool videoHighFps = false;
+    // Multiframe on a buffer-direct frame: fills the ring straight from the import buffer where the bridge copy would
+    // run, so the bridge is skipped (unset: the ring takes the bridge copy afterwards).
+    std::function<void(VkBuffer buffer, uint32_t rowLengthPixels)> pushMultiframeFromBuffer{};
 };
 
 struct RawDevelopRecordResult {
     VkPipelineStageFlags rawWaitStage = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+    // The ring already took this frame (pushMultiframeFromBuffer ran).
+    bool multiframePushed = false;
 };
 
 // Per-session pipeline audit lines cover only the first frames: the submit

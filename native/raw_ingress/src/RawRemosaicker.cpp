@@ -398,7 +398,7 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
     // callers may destroy/recreate buffers and views with recycled handle
     // values, which cannot safely serve as resource-lifetime cache keys.
     {
-        VkDescriptorBufferInfo source{f.source, 0, VK_WHOLE_SIZE};
+        VkDescriptorBufferInfo source{f.source, f.sourceOffset, f.sourceRange};
         // With the thin-feature stage Detail writes its own image and `destination` receives the final result.
         VkDescriptorImageInfo image{VK_NULL_HANDLE, convert ? scratch_.detailOut.view : f.destination,
                                     VK_IMAGE_LAYOUT_GENERAL};
@@ -558,6 +558,7 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
         memoryBarrier(command, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
     } else {
         VkBufferImageCopy region{};
+        region.bufferOffset = f.sourceOffset;
         region.bufferRowLength = f.rowStrideBytes / 2u;
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         region.imageExtent = {f.width, f.height, 1};

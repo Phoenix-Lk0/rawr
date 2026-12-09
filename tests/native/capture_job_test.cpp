@@ -3,6 +3,7 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
+#include <array>
 #include <cassert>
 #include <future>
 #include <cstring>
@@ -283,6 +284,44 @@ int main(int argc, char** argv) {
             ++seen;
         });
         assert(seen == 7);
+        // The slot writer (frames in caller-owned memory, e.g. mapped GPU readbacks) leaves the same bytes too, and
+        // never has a slot refilled while the writer still stores it.
+        {
+            std::array<std::vector<uint8_t>, 2> slots;
+            const auto slotPath = jobPath(root, "burst_slots.dng");
+            saveOverlappedSlots(slotPath, many, [&](size_t i, unsigned slot) -> const uint8_t* {
+                fill(i, slots[slot]);
+                return slots[slot].data();
+            });
+            assert(bytesOf(plainPath) == bytesOf(slotPath));
+            // The base DNG reads its frame back out of the durable journal.
+            const auto read = journalFrameReader(slotPath);
+            std::vector<uint8_t> frame;
+            for (size_t i : {size_t(6), size_t(0), size_t(3)}) {
+                read(i, frame);
+                std::vector<uint8_t> expected;
+                fill(i, expected);
+                assert(frame == expected);
+            }
+            bool outOfRange = false;
+            try {
+                read(7, frame);
+            } catch (const std::out_of_range&) {
+                outOfRange = true;
+            }
+            assert(outOfRange);
+            bool nullFailed = false;
+            try {
+                saveOverlappedSlots(slotPath, many, [&](size_t i, unsigned slot) -> const uint8_t* {
+                    if (i == 3) return nullptr;
+                    fill(i, slots[slot]);
+                    return slots[slot].data();
+                });
+            } catch (const std::runtime_error&) {
+                nullFailed = true;
+            }
+            assert(nullFailed && !std::filesystem::exists(slotPath + ".tmp") && bytesOf(plainPath) == bytesOf(slotPath));
+        }
         // A read that fails part-way leaves the committed journal alone and no temporary file behind.
         bool overlapFailed = false;
         try {

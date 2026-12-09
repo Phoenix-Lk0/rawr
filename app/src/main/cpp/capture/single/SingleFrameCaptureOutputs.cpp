@@ -16,6 +16,28 @@
 #include "encoding/jpeg/JpegPublicDescription.h"
 
 namespace rawrcam::capture {
+void applySingleFrameDevelopTimings(encoding::jpeg::JpegCaptureContext& output, const SingleFrameDevelopResult& result) {
+    const auto& completed = result.completion;
+    output.demosaicMs = result.demosaicMs;
+    output.demosaicSetupMs = result.demosaicSetupMs;
+    output.colorProcessingMs = completed.colorProcessingMs;
+    output.highlightReconstructionMs = completed.highlightReconstructionMs;
+    output.refinementMs = completed.refinementMs;
+    output.tonemapMs = completed.tonemapMs;
+    output.denoiseMs = completed.denoiseMs;
+    output.gainmapMs = completed.gainmapMs;
+    output.postTailMs = completed.postTailMs;
+    output.captureSharpenMs = completed.captureSharpenMs;
+    output.highlightStage = completed.highlightStage;
+    output.defringeEnabled = completed.defringeEnabled;
+    output.filmRendered = completed.filmRendered;
+    output.filmFallbackMemory = completed.filmFallbackMemory;
+    output.renderSetupMs = completed.renderSetupMs;
+    output.renderEngineBuildMs = completed.engineBuildMs;
+    output.queueGapsMs = completed.queueGapsMs;
+    output.readbackMs = completed.readbackMs;
+    output.renderTotalMs = result.demosaicMs + completed.totalMs;
+}
 SingleFrameCaptureOutputs::~SingleFrameCaptureOutputs() {
     cancelDng();
     resetJpeg();
@@ -115,25 +137,7 @@ bool SingleFrameCaptureOutputs::startJpeg(const SingleFrameDevelopResult& result
     jpegContext.output.appliedLensShadingCorrection = jpegContext.develop.lensShadingCorrectionEnabled;
     jpegContext.output.appliedFccSteps = jpegContext.develop.fccSteps;
     jpeg_.reset();
-    jpegContext.output.demosaicMs = result.demosaicMs;
-    jpegContext.output.demosaicSetupMs = result.demosaicSetupMs;
-    jpegContext.output.colorProcessingMs = completed.colorProcessingMs;
-    jpegContext.output.highlightReconstructionMs = completed.highlightReconstructionMs;
-    jpegContext.output.refinementMs = completed.refinementMs;
-    jpegContext.output.tonemapMs = completed.tonemapMs;
-    jpegContext.output.denoiseMs = completed.denoiseMs;
-    jpegContext.output.gainmapMs = completed.gainmapMs;
-    jpegContext.output.postTailMs = completed.postTailMs;
-    jpegContext.output.captureSharpenMs = completed.captureSharpenMs;
-    jpegContext.output.highlightStage = completed.highlightStage;
-    jpegContext.output.defringeEnabled = completed.defringeEnabled;
-    jpegContext.output.filmRendered = completed.filmRendered;
-    jpegContext.output.filmFallbackMemory = completed.filmFallbackMemory;
-    jpegContext.output.renderSetupMs = completed.renderSetupMs;
-    jpegContext.output.renderEngineBuildMs = completed.engineBuildMs;
-    jpegContext.output.queueGapsMs = completed.queueGapsMs;
-    jpegContext.output.readbackMs = completed.readbackMs;
-    jpegContext.output.renderTotalMs = result.demosaicMs + completed.totalMs;
+    applySingleFrameDevelopTimings(jpegContext.output, result);
     const std::string displayName = jpegContext.output.displayName;
     const bool ultraHdr =
         jpegContext.output.ultraHdr.enabled && result.pixels.gainmapPixels && result.pixels.gainmapBytes > 0;

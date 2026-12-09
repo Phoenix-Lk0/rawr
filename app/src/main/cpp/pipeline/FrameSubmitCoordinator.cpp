@@ -1,4 +1,5 @@
 #include "pipeline/FrameSubmitCoordinator.h"
+#include "pipeline/RingFillPolicy.h"
 
 #include <chrono>
 
@@ -1019,6 +1020,29 @@ FrameSubmitCoordinator::RecordedSubmit FrameSubmitCoordinator::recordSubmitComma
                                                          {}};
     recordInput.meterScale = lofic.headroom;
     recordInput.multiframeEnabled = capturePort_.multiframeEnabled();
+    const bool ringDirect = recordInput.multiframeEnabled && config_.diagnosticMode == 0u &&
+                            acquired.raw->importBufferAvailable && ringFromImportBuffer();
+    // A frame the ring can only take through the bridge, while the bridge images are not allocated (skipped at
+    // configure because frames normally fill the ring from their import buffer): this frame records as without
+    // multiframe and skips the ring; the session allocates the bridge before the next frame.
+    bool ringStarved = false;
+    if (recordInput.multiframeEnabled && !ringDirect && slot->rawCopy.image == VK_NULL_HANDLE) {
+        recordInput.multiframeEnabled = false;
+        ringStarved = true;
+        bridgeRequested_.store(true, std::memory_order_release);
+        if (multiframeStarveLoggedGeneration_ != config_.generation) {
+            multiframeStarveLoggedGeneration_ = config_.generation;
+            lifecyclePort_.postDiagnostic(
+                "MULTIFRAME_RING_STARVED reason=bridge_not_allocated importBuffer=" +
+                std::string(acquired.raw->importBufferAvailable ? "yes" : "no") + " remedy=allocate_bridge");
+        }
+    }
+    if (ringDirect) {
+        recordInput.pushMultiframeFromBuffer = [&, command = slot->command](VkBuffer buffer, uint32_t rowLengthPixels) {
+            capturePort_.recordMultiframeFrameFromBuffer(command, buffer, rowLengthPixels, params.timestampNs, metadata,
+                                                         colorState);
+        };
+    }
     recordInput.distortionCorrectionEnabled = distortionCorrectionEnabled_.load(std::memory_order_relaxed);
     recordInput.videoCropOutWidth = videoCropOutWidth_.load(std::memory_order_relaxed);
     recordInput.videoCropOutHeight = videoCropOutHeight_.load(std::memory_order_relaxed);
@@ -1071,13 +1095,7 @@ FrameSubmitCoordinator::RecordedSubmit FrameSubmitCoordinator::recordSubmitComma
         };
     }
     const auto recordResult = resources_.recorder()->record(recordInput, pipelineAuditSubmitCount_);
-    if (capturePort_.multiframeEnabled()) {
-        if (!slot->rawCopy.image && multiframeStarveLoggedGeneration_ != config_.generation) {
-            multiframeStarveLoggedGeneration_ = config_.generation;
-            lifecyclePort_.postDiagnostic(
-                "MULTIFRAME_RING_STARVED reason=bridge_image_released "
-                "remedy=reconfigure_session_with_multiframe_enabled");
-        }
+    if (capturePort_.multiframeEnabled() && !recordResult.multiframePushed && !ringStarved) {
         capturePort_.recordMultiframeFrame(slot->command, slot->rawCopy.image, params.timestampNs, metadata,
                                            colorState);
     }

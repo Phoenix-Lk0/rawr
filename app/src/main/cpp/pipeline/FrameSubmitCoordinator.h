@@ -170,6 +170,9 @@ class FrameSubmitCoordinator final {
     bool submitMetadata(const rawrcam::metadata::FrameMetadataSnapshot& metadata);
     // The generation of the newest image+metadata pair accepted since the last call, or 0. A buffer that
     // arrives without usable results never counts, so it cannot mark a session as started.
+    // A multiframe frame needed the bridge images that were skipped at configure; read once by the session, which
+    // then allocates them (RealtimePipeline::ensureMultiframeBridge) outside the frame's recording.
+    [[nodiscard]] bool takeBridgeRequest() noexcept { return bridgeRequested_.exchange(false, std::memory_order_acq_rel); }
     [[nodiscard]] uint64_t takePairedGeneration() noexcept {
         return pairedGeneration_.exchange(0, std::memory_order_acq_rel);
     }
@@ -322,6 +325,7 @@ class FrameSubmitCoordinator final {
     std::unique_ptr<rawrcam::imaging::FramePairer> framePairer_;
     // Generation of the latest accepted image+metadata pair; read once by takePairedGeneration().
     std::atomic<uint64_t> pairedGeneration_{0};
+    std::atomic<bool> bridgeRequested_{false};
     FrameSubmitConfiguration config_{};
     bool configured_ = false;
     bool presentationPaused_ = true;

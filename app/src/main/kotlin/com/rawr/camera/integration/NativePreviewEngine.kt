@@ -218,7 +218,9 @@ class NativePreviewEngine {
         // {pitch, roll} degrees, NaN roll = absent; null = no reading. See CaptureLevel.toNative.
         level: FloatArray? = null,
         // {lux, cctK, flickerHz, flickerRawHz}, NaN = unknown; null = no light sensor. See AuxSensorReading.toNative.
-        ambient: FloatArray? = null
+        ambient: FloatArray? = null,
+        // Shutter press, SystemClock.elapsedRealtimeNanos (CLOCK_BOOTTIME); 0 = unknown.
+        pressedAtNs: Long = 0L
     ): Long
 
     external fun cancelPreparedMultiframeCapture(handle: Long)

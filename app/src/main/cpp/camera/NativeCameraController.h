@@ -101,6 +101,8 @@ class NativeCameraController {
     // stills at the viewfinder's exposure, tagged requestId.
     bool captureFullSize(uint64_t requestId, uint32_t count, bool retainFocus = false, bool moreExposures = false);
     bool waitFullSizeIdle(int64_t timeoutMs);
+    // The submitted full-size sequence has not ended (and has not failed): more of its frames can still arrive.
+    bool fullSizeSequenceRunning() const;
     void releaseFullSizeFocus();
     bool hasFullSizeCapture() const;
     // LensRoute::mergeFrameLimit of the open route (0 = no profile limit).

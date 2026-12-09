@@ -142,6 +142,9 @@ struct JpegCaptureContext {
     bool mfDirectRgb = false;
     // Multiframe: when the capture was accepted (burst save and queue wait happen between this and the stages above).
     std::chrono::steady_clock::time_point acceptedAt{};
+    // Multiframe: the shutter press on CLOCK_BOOTTIME (Android elapsedRealtimeNanos); 0 = unknown (e.g. a recovered
+    // job). The capture itself (burst acquisition and journal writes) happens between this and acceptedAt.
+    int64_t pressedAtBoottimeNs = 0;
 };
 
 }  // namespace rawrcam::encoding::jpeg

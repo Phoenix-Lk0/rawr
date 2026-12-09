@@ -139,6 +139,9 @@ std::string formatMultiframeTimings(const MultiframeStageTimings& stages, Multif
             << ", queue/GPU idle " << ms1(std::max(stages.mergeWaitMs - stages.mergeGpuMs, 0.0)) << ", host "
             << ms1(std::max(stages.mergeWallMs - stages.mergeWaitMs, 0.0))
             << "; the stages below are GPU-timestamped)\n";
+        if (stages.frameLoadWaitMs > 0.0)
+            out << "- Waiting for frame loads: " << ms1(stages.frameLoadWaitMs)
+                << " ms (merge blocked on frames from the journal; part of the wall time)\n";
     }
     if (mode == MultiframeBaseFrameMode::Sharpest && stages.sharpnessMs > 0.0) {
         out << "- Sharpness: " << ms1(stages.sharpnessMs) << " ms\n";

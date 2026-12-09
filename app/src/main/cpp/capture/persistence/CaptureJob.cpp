@@ -555,18 +555,18 @@ AcquiredRawJournal::AcquiredRawJournal(const std::string& filesDir, uint64_t fra
 AcquiredRawJournal::~AcquiredRawJournal() {
     if (!path_.empty()) unlink(path_.c_str());
 }
-void AcquiredRawJournal::append(const std::vector<uint8_t>& pixels) {
+void AcquiredRawJournal::append(const uint8_t* pixels, size_t size) {
     uint32_t index = 0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (path_.empty() || count_ >= expected_ || pixels.size() != bytes_)
+        if (path_.empty() || count_ >= expected_ || !pixels || size != bytes_)
             throw std::runtime_error("capture_job_acquisition_frame_invalid");
         index = count_;
     }
     size_t done = 0;
     while (done < bytes_) {
         const auto n =
-            pwrite(fd_.get(), pixels.data() + done, bytes_ - done, acquisitionPrefixBytes + index * bytes_ + done);
+            pwrite(fd_.get(), pixels + done, bytes_ - done, acquisitionPrefixBytes + index * bytes_ + done);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) throw std::runtime_error("capture_job_acquisition_write_failed");
         done += size_t(n);
@@ -606,13 +606,12 @@ void AcquiredRawJournal::commit(const std::string& path, CaptureJob& job) {
 namespace {
 void save(const std::string& path, CaptureJob& job, const std::function<std::vector<uint8_t>(size_t)>& readFrame,
           const std::function<void(size_t, std::vector<uint8_t>&)>* fillFrame, std::vector<uint8_t>* buffer,
-          bool overlapWrites = false);
+          bool overlapWrites = false, const FrameSlotFill* fillSlot = nullptr);
 
-// Journal payload with the read of frame i+1 overlapping the write of frame i: two buffers, one being filled by the
-// caller's thread while the writer thread stores the other. A buffer goes back to the reader only once it is written.
-void writeFramesOverlapped(std::ostream& stream, size_t count, uint64_t frameBytes,
-                           const std::function<void(size_t, std::vector<uint8_t>&)>& fillFrame) {
-    std::array<std::vector<uint8_t>, 2> buffers;
+// Journal payload with the read of frame i+1 overlapping the write of frame i: two slots, one being filled by the
+// caller's thread while the writer thread stores the other. A slot goes back to the reader only once it is written.
+void writeFramesOverlapped(std::ostream& stream, size_t count, uint64_t frameBytes, const FrameSlotFill& fillSlot) {
+    std::array<const uint8_t*, 2> slots{};
     std::mutex mutex;
     std::condition_variable changed;
     int ready = -1;  // the buffer handed to the writer, -1 once it is stored
@@ -623,11 +622,11 @@ void writeFramesOverlapped(std::ostream& stream, size_t count, uint64_t frameByt
         for (;;) {
             changed.wait(lock, [&] { return ready >= 0 || finished; });
             if (ready < 0) return;
-            const auto& pixels = buffers[static_cast<size_t>(ready)];
+            const uint8_t* pixels = slots[static_cast<size_t>(ready)];
             lock.unlock();
             std::exception_ptr error;
             try {
-                stream.write(reinterpret_cast<const char*>(pixels.data()), std::streamsize(pixels.size()));
+                stream.write(reinterpret_cast<const char*>(pixels), std::streamsize(frameBytes));
                 if (!stream) throw std::runtime_error("capture_job_write_failed");
             } catch (...) {
                 error = std::current_exception();
@@ -656,9 +655,8 @@ void writeFramesOverlapped(std::ostream& stream, size_t count, uint64_t frameByt
     {
         Join join{writer, mutex, changed, finished};
         for (size_t i = 0; i < count; ++i) {
-            auto& pixels = buffers[i & 1u];
-            fillFrame(i, pixels);
-            if (pixels.size() != frameBytes) throw std::runtime_error("capture_job_raw_size");
+            slots[i & 1u] = fillSlot(i, static_cast<unsigned>(i & 1u));
+            if (!slots[i & 1u]) throw std::runtime_error("capture_job_raw_size");
             std::unique_lock<std::mutex> lock(mutex);
             changed.wait(lock, [&] { return ready < 0; });
             if (writeError) break;
@@ -680,13 +678,16 @@ void saveOverlapped(const std::string& path, CaptureJob& job,
                     const std::function<void(size_t, std::vector<uint8_t>&)>& fillFrame) {
     save(path, job, std::function<std::vector<uint8_t>(size_t)>{}, &fillFrame, nullptr, true);
 }
+void saveOverlappedSlots(const std::string& path, CaptureJob& job, const FrameSlotFill& fillSlot) {
+    save(path, job, std::function<std::vector<uint8_t>(size_t)>{}, nullptr, nullptr, true, &fillSlot);
+}
 void save(const std::string& path, CaptureJob& job, const std::function<std::vector<uint8_t>(size_t)>& readFrame) {
     save(path, job, readFrame, nullptr, nullptr);
 }
 namespace {
 void save(const std::string& path, CaptureJob& job, const std::function<std::vector<uint8_t>(size_t)>& readFrame,
           const std::function<void(size_t, std::vector<uint8_t>&)>* fillFrame, std::vector<uint8_t>* buffer,
-          bool overlapWrites) {
+          bool overlapWrites, const FrameSlotFill* fillSlot) {
     const uint64_t n = payloadSize(job);
     const auto dir = std::filesystem::path(path).parent_path();
     std::filesystem::create_directories(dir);
@@ -698,7 +699,17 @@ void save(const std::string& path, CaptureJob& job, const std::function<std::vec
         w(version);
         writeHeader(w, job);
         const size_t count = job.multiframe ? job.metadata.size() : 1;
-        if (overlapWrites && fillFrame) writeFramesOverlapped(stream, count, n, *fillFrame);
+        if (overlapWrites && fillSlot) {
+            writeFramesOverlapped(stream, count, n, *fillSlot);
+        } else if (overlapWrites && fillFrame) {
+            // The caller fills vectors: two of them stand for the slots.
+            std::array<std::vector<uint8_t>, 2> buffers;
+            writeFramesOverlapped(stream, count, n, [&](size_t i, unsigned slot) -> const uint8_t* {
+                auto& pixels = buffers[slot];
+                (*fillFrame)(i, pixels);
+                return pixels.size() == n ? pixels.data() : nullptr;
+            });
+        }
         for (size_t i = 0; i < count && !overlapWrites; ++i) {
             if (fillFrame) {
                 buffer->resize(n);
@@ -738,6 +749,34 @@ CaptureJob load(const std::string& path,
     return loadImpl(path, consume, nullptr);
 }
 CaptureJob loadHeader(const std::string& path, uint64_t& framesOffset) { return loadImpl(path, {}, &framesOffset); }
+std::function<void(std::size_t, std::vector<uint8_t>&)> journalFrameReader(const std::string& path) {
+    struct State {
+        std::string path;
+        std::mutex mutex;
+        std::ifstream file;
+        uint64_t offset = 0, bytes = 0;
+        std::size_t frames = 0;
+        bool opened = false;
+    };
+    auto state = std::make_shared<State>();
+    state->path = path;
+    return [state](std::size_t i, std::vector<uint8_t>& pixels) {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (!state->opened) {
+            const auto header = loadHeader(state->path, state->offset);
+            state->bytes = uint64_t(header.frame.width) * header.frame.height * sizeof(uint16_t);
+            state->frames = header.multiframe ? header.metadata.size() : 1;
+            state->file.open(state->path, std::ios::binary);
+            if (!state->file) throw std::runtime_error("capture_job_open_failed");
+            state->opened = true;
+        }
+        if (i >= state->frames) throw std::out_of_range("capture_job_frame_index");
+        pixels.resize(static_cast<std::size_t>(state->bytes));
+        state->file.seekg(std::streamoff(state->offset + i * state->bytes));
+        state->file.read(reinterpret_cast<char*>(pixels.data()), std::streamsize(state->bytes));
+        if (!state->file) throw std::runtime_error("capture_job_frame_read_failed");
+    };
+}
 namespace {
 CaptureJob loadImpl(const std::string& path,
                     const std::function<void(CaptureJob&, size_t, const std::vector<uint8_t>&)>& consume,
