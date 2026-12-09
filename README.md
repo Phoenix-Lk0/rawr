@@ -134,7 +134,8 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   are found too (39 repaired instead of 20 in a dark 8 x 3 s shot at ISO 100).
 - **Flash and torch** (in testing; from apos-fandango's Rawr X14U): a button beside the timer. Photo: OFF / AUTO /
   ON / TORCH (AUTO and ON meter with a pre-flash and fire on a single-frame photo; TORCH keeps the merge); Video:
-  the torch. The LED also lights a tap to focus. Long exposures and flash photos wait for their own frame from the
+  the torch. In Studio and Minimal a long press on FLASH goes straight to TORCH and back (Utpal's request, Telegram).
+  The LED also lights a tap to focus. Long exposures and flash photos wait for their own frame from the
   press (also from apos-fandango).
 
 **Lenses and controls**
@@ -240,7 +241,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
 - **MEM** (Studio and Minimal, Photo; iG0Lka_ru's idea (Telegram), like a camera's custom modes): five saved sets of
   photo settings - exposure mode with shutter, ISO and EV, white balance, AF or MF, the look and DNG / JPEG - from a MEM
   key in the row above the picture (off by default: Fn > EDIT, the + on MEM, then EDIT again). The list shows all each place holds; a tap
-  applies it to the lens in use, a long press saves, renames (up to 8 letters, shown on the key) or deletes. Not in
+  applies it to the lens in use, a long press saves, renames (up to 8 letters, shown on the key) or deletes. BACK (also a
+  long press on the key) returns to the settings before the first place; RESET sets auto exposure, EV 0, auto white
+  balance and AF. Not in
   Original: Original stays as close as possible to Ed's screen, so it keeps up with his updates; Studio and Minimal
   are where this fork tries new things.
 - **Tap again for the next variant** (Settings > Viewfinder & controls, off by default; iG0Lka_ru's request, as
