@@ -1326,6 +1326,20 @@ float FrameSubmitCoordinator::previewPostGain(const rawrcam::metadata::FrameMeta
     if (!metadata.optimizedStillRequestId || *metadata.optimizedStillRequestId == 0) {
         lastRepeatingExposure_ = exposure;
         lastRepeatingGain_ = gain;
+        // Rawr 17U fork, LOFIC viewfinder (Paulo, Dec 9, loficvf6/7): with no shot at all the camera's AE keeps
+        // cycling on the LOFIC lens (ISO 50 <-> ~141 every ~1.7 s, with or without the adaptive +EV), and the preview
+        // gain does not follow it: the viewfinder dipped ~1 EV and back. On this lens the brightness shown (exposure x
+        // gain) is smoothed over about a second, so a step in exposure alone no longer shows while the scene still
+        // moves the viewfinder within a second.
+        if (rawrcam::imaging::LoficGrab::instance().active()) {
+            const double product = double(gain) * exposure;
+            if (!(loficShownProduct_ > 0.0)) loficShownProduct_ = product;
+            else loficShownProduct_ = std::exp(std::log(loficShownProduct_) + 0.06 * (std::log(product) - std::log(loficShownProduct_)));
+            const float shown = std::clamp(float(loficShownProduct_ / exposure), 1.0f / 32.0f, tonemap::kMaxAePostGain);
+            lastRepeatingGain_ = shown;
+            return shown;
+        }
+        loficShownProduct_ = 0.0;
         return gain;
     }
     if (lastRepeatingExposure_ <= 0.0) return gain;
