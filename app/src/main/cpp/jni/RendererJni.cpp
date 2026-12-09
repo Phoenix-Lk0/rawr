@@ -438,7 +438,7 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                 // Rawr 17U fork (Paulo, Dec 9, loficjpg9-rua): keyed, the JPEG came out ~0.7 EV under the camera's photo
                 // in daylight (the sun held the bright cap down) and ~1 EV over it in a room: the key pulls every scene to
                 // the middle. The LOFIC JPEG now takes the exposure the camera metered for the shot (base, the DNG's
-                // BaselineExposure) plus an offset for the camera's own brighter look (the room was 1.5 EV under it with
+                // BaselineExposure) plus 1.1 EV for the camera's own brighter look (+1.5 left it 0.2-0.5 EV over the camera's photo both in a room and in the sun, Dec 9; the room was 1.5 EV under it with
                 // base alone), with no bright cap: the local tone mapping's highlight roll-off keeps what the camera's
                 // photo burns. Only the JPEG: the DNG is left as it is. Props for the test: debug.rawr.lofic_anchor
                 // (1 metered, the default; 0 the key as before), debug.rawr.lofic_anchor_ev (offset, default 1.5),
@@ -458,7 +458,7 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                 if (s->source.loficMerge()) {
                     loficBiasEv = propFloat("debug.rawr.lofic_key_ev", 0.0f, -4.0f, 4.0f);
                     loficMetered = propFloat("debug.rawr.lofic_anchor", 1.0f, 0.0f, 1.0f) >= 0.5f;
-                    loficAnchorEv = propFloat("debug.rawr.lofic_anchor_ev", 1.5f, -4.0f, 4.0f);
+                    loficAnchorEv = propFloat("debug.rawr.lofic_anchor_ev", 1.1f, -4.0f, 4.0f);
                     __android_log_print(ANDROID_LOG_INFO, "RawrRenderer",
                                         "LOFIC_DNG_KEY base=%.2f biasEv=%.2f metered=%d anchorEv=%.2f",
                                         double(base), double(loficBiasEv), int(loficMetered), double(loficAnchorEv));
