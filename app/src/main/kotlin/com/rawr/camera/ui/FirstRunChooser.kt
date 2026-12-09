@@ -141,23 +141,53 @@ internal fun FirstRunChooser() {
 @Composable
 internal fun EditHint() {
     if (!DockLayout.on || !DockLayout.editing) return
-    // Centred in the room left between the row above the picture and the Fn row (iG0Lka_ru, Dec 9: centred on the
-    // whole screen it covered the keys where the rows under the picture sit over it; Paulo: keep it in the middle of
-    // what is free). Without those rows (Original, the Minimal drawer shut) the screen's middle.
-    var originY by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val top = DockLayout.optionsBottomPx
-    val bottom = DockLayout.fnTopPx
+    // Centred in the room the rows, columns and lists leave free (DockLayout.occupied; iG0Lka_ru, Dec 9: centred on the
+    // whole screen it covered the keys where the rows under the picture sit over it; Paulo: in the middle of what is
+    // free, clear of any list opened). Held sideways it turns like the keys and sits on the picture between the Fn
+    // column and the panel beside it.
+    var origin by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val occupied = DockLayout.occupied.toMap()
+    val sideways = PanelPlace.sideways
+    // Turned like the keys whenever they are: beside the picture, or kept at the bottom with the phone sideways.
+    val turned = sideways || PanelPlace.keptLandscape
+    val turn = DeviceLandscapeSide.turnDegrees
     androidx.compose.ui.layout.Layout(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp)
-            .onGloballyPositioned { originY = it.boundsInRoot().top },
+        modifier = Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft },
         content = { EditHintCard() }
     ) { measurables, constraints ->
-        val card = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
-        val h = constraints.maxHeight
-        val freeTop = ((top ?: originY) - originY).coerceIn(0f, h.toFloat())
-        val freeBottom = ((bottom ?: (originY + h)) - originY).coerceIn(freeTop, h.toFloat())
-        val y = (freeTop + (freeBottom - freeTop - card.height) / 2f).coerceAtLeast(freeTop).toInt()
-        layout(constraints.maxWidth, h) { card.place((constraints.maxWidth - card.width) / 2, y) }
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val pad = 12.dp.toPx()
+        // Into this layout's own pixels.
+        val rects = occupied.mapValues { (_, r) -> r.translate(-origin.x, -origin.y) }
+        var l = 0f; var t = 0f; var r = w; var b = h
+        val area = rects["picture"]
+        if (sideways && area != null) {
+            l = area.left; t = area.top; r = area.right; b = area.bottom
+            rects.filterKeys { it != "picture" }.values.filter { it.overlaps(area) }.forEach { o ->
+                if (o.center.x < area.center.x) l = maxOf(l, o.right) else r = minOf(r, o.left)
+            }
+            rects["top"]?.let { if (it.bottom in t..b && it.overlaps(area)) t = maxOf(t, it.bottom) }
+        } else {
+            rects.values.forEach { o ->
+                if (o.center.y < h / 2f) t = maxOf(t, o.bottom) else b = minOf(b, o.top)
+            }
+        }
+        if (r - l < 80f) { l = 0f; r = w }
+        if (b - t < 80f) { t = 0f; b = h }
+        val freeW = (r - l - 2 * pad).coerceAtLeast(1f).toInt()
+        val freeH = (b - t - 2 * pad).coerceAtLeast(1f).toInt()
+        // Turned, the card's own width runs along the free height.
+        val card = measurables.first().measure(
+            androidx.compose.ui.unit.Constraints(maxWidth = if (turned) freeH else freeW, maxHeight = if (turned) freeW else freeH)
+        )
+        val cx = (l + r) / 2f
+        val cy = (t + b) / 2f
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val x = (cx - card.width / 2f).toInt()
+            val y = (cy - card.height / 2f).toInt()
+            if (turned) card.placeWithLayer(x, y) { rotationZ = turn } else card.place(x, y)
+        }
     }
 }
 

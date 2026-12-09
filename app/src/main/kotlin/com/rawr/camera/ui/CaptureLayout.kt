@@ -25,6 +25,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.composed
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -312,9 +314,9 @@ internal fun PhysicalCaptureLayout(
                 val lookOnly = dockSide && LookSheetState.open && !state.whiteBalancePanelOpen
                 // Dock: the tray, the Fn row and the tape of the value in hand, along the picture's foot as held.
                 if (dockSide && !cleanRecording && (!sheetOverPicture || lookOnly)) {
-                    Box(Modifier.fillMaxWidth().height(photoFrame.height)) {
+                    Box(Modifier.fillMaxWidth().height(photoFrame.height).occupies("picture")) {
                         Box(Modifier.fillMaxSize().turnedPanel()) {
-                            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 4.dp)) {
+                            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 4.dp).occupies("foot")) {
                                 if (!lookOnly) DockTrayView()
                                 if (!lookOnly) MemTrayView(state, dispatch, renderProfiles, onSelectRenderProfile)
                                 if (DockLayout.fnOpen && !lookOnly) {
@@ -487,7 +489,7 @@ internal fun PhysicalCaptureLayout(
                             // Dock layout: over a 16:9 picture the values row gets a translucent backing; the Fn row (the
                             // options that are not in the bar above) opens over the picture's foot, above the values.
                             Column(
-                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().occupies("foot").then(
                                     if (dockTop && bleedRatio != null && !cleanRecording) Modifier.background(Color.Black.copy(alpha = .55f))
                                     else Modifier
                                 )
@@ -618,3 +620,12 @@ internal fun Modifier.turnedPanel(): Modifier = this.then(
         layout(w, h) { placeable.place((w - h) / 2, (h - w) / 2) }
     }.graphicsLayer { rotationZ = DeviceLandscapeSide.turnDegrees }
 )
+
+/**
+ * Rawr 17U fork: records where this sits on the screen (root pixels) in [DockLayout.occupied] while it is shown, so the
+ * EDIT card can keep clear of it (Paulo, Dec 9).
+ */
+internal fun Modifier.occupies(key: String): Modifier = composed {
+    androidx.compose.runtime.DisposableEffect(key) { onDispose { DockLayout.occupied.remove(key) } }
+    onGloballyPositioned { val r = it.boundsInRoot(); if (DockLayout.occupied[key] != r) DockLayout.occupied[key] = r }
+}

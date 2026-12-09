@@ -124,16 +124,10 @@ internal fun CaptureTopBar(
             .height(CaptureDimens.TopBarHeight)
             // Dock layout: this bar is the options row under the values, cells with hairlines (DockFace).
             .then(if (DockLayout.on) Modifier.dockRow() else Modifier)
-            // Where the row above the picture ends and the Fn row starts, for the EDIT card (EditHint).
-            .then(if (dockPart != 0) Modifier.onGloballyPositioned { c ->
-                val r = c.boundsInRoot()
-                if (dockPart == 1) DockLayout.optionsBottomPx = r.bottom else DockLayout.fnTopPx = r.top
-            } else Modifier),
+            // Where the row above the picture and the Fn row are, for the EDIT card (EditHint).
+            .then(if (dockPart != 0) Modifier.occupies(if (dockPart == 1) "top" else "fn") else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (dockPart != 0) androidx.compose.runtime.DisposableEffect(Unit) {
-            onDispose { if (dockPart == 1) DockLayout.optionsBottomPx = null else DockLayout.fnTopPx = null }
-        }
         if (state.captureMode == CaptureMode.Video) {
             cell("res") {
                 // Rawr 17U fork: RAW video is always Open Gate: the button shows OPEN and does not cycle.

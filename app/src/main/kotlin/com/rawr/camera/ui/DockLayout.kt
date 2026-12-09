@@ -210,9 +210,8 @@ object DockLayout {
     private fun hiddenIn(mode: String): Set<String> = hiddenState.value[mode] ?: DefaultHidden[mode] ?: emptySet()
 
     // Off until shown with EDIT's "+", whatever was saved before they came (MEM, Paulo, Dec 8).
-    /** Root-pixel bottom of the row above the picture and top of the Fn row while shown, for the EDIT card. */
-    var optionsBottomPx by mutableStateOf<Float?>(null)
-    var fnTopPx by mutableStateOf<Float?>(null)
+    /** Where the rows, columns and lists over the screen are (root pixels) while shown, for the EDIT card. */
+    val occupied = androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>()
 
     private val OptIn = setOf("mem")
     private val shownState = mutableStateOf<Map<String, Set<String>>>(emptyMap())
