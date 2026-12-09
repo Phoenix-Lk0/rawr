@@ -900,6 +900,13 @@ private fun FlashTopBarButton(state: CaptureUiState, o: com.rawr.camera.model.Or
         else -> FlashIcons.Bolt
     }
     val label = if (video) (if (torch) "TORCH" else "OFF") else mode.label
+    // Rawr 17U fork, Studio and Minimal: a long press on FLASH (photo) goes straight to TORCH and back (Utpal, Dec 9).
+    if (DockLayout.on && !video) {
+        DockToggleCell("FLASH", label, active, o, onLongClick = { com.rawr.camera.flash.FlashSettings.toggleStillTorch() }) {
+            com.rawr.camera.flash.FlashSettings.cycle()
+        }
+        return
+    }
     IconToggleButton(
         checked = active,
         onCheckedChange = {

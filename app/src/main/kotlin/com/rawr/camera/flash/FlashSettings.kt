@@ -39,6 +39,18 @@ object FlashSettings {
         prefs?.edit()?.putString("mode", next.name)?.apply()
     }
 
+    private var beforeTorch = FlashMode.Off
+
+    /**
+     * Rawr 17U fork (Utpal asked on Telegram, Dec 9): a long press on FLASH goes straight to TORCH, and back to the mode
+     * it was in.
+     */
+    fun toggleStillTorch() {
+        val next = if (modeFlow.value == FlashMode.Torch) beforeTorch else { beforeTorch = modeFlow.value; FlashMode.Torch }
+        modeFlow.value = next
+        prefs?.edit()?.putString("mode", next.name)?.apply()
+    }
+
     fun toggleTorch() {
         torchFlow.value = !torchFlow.value
     }
