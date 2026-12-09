@@ -20,6 +20,7 @@
 #include <film_scanner.h>
 #include <gainmap.h>
 #include <gainmap_blur.h>
+#include <gainmap_plain.h>
 #include <tonemap.h>
 
 #include <algorithm>
@@ -149,6 +150,8 @@ void RenderResources::createPixels(const RenderedStillContext& rendered) {
             gci.context.device = device_;
             gci.shaderSpirv = reinterpret_cast<const uint32_t*>(gainmap_spv);
             gci.shaderSpirvBytes = gainmap_spv_size;
+            gci.plainShaderSpirv = reinterpret_cast<const uint32_t*>(gainmap_plain_spv);
+            gci.plainShaderSpirvBytes = gainmap_plain_spv_size;
             gci.blurShaderSpirv = reinterpret_cast<const uint32_t*>(gainmap_blur_spv);
             gci.blurShaderSpirvBytes = gainmap_blur_spv_size;
             gci.maxFramesInFlight = 1;
@@ -189,6 +192,11 @@ double RenderResources::prepareEngines(const RenderedStillContext& rendered) {
         tci.context.device = device_;
         tci.shaderSpirv = reinterpret_cast<const uint32_t*>(tonemap_spv);
         tci.shaderSpirvBytes = tonemap_spv_size;
+        // tonemap.comp's default local size (no LOCAL_X/LOCAL_Y flags in the embed).
+        tci.workgroupSizeX = 8;
+        tci.workgroupSizeY = 16;
+    // One pipeline per render path, built on its first use: the unused paths cost ~2x (Adreno 840).
+    tci.specializeRenderPath = true;
         tci.maxFramesInFlight = 1;
         if (renderLut) renderLut->intensity = rendered.lutStrength;
         tci.lutChain = renderLut ? &*renderLut : nullptr;

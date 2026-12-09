@@ -354,6 +354,18 @@ VkShaderModule sm(VkDevice d, const unsigned char* p, size_t n) {
     ck(vkCreateShaderModule(d, &c, nullptr, &m), "mf shader module");
     return m;
 }
+constexpr uint32_t kSetsPerProgram = 1024;   // one set per dispatch of a program in one chunk (Rexture grain pass: 4 per strip)
+VkDescriptorPool makeDescriptorPool(VkDevice d, const std::vector<VkDescriptorPoolSize>& sizes) {
+    VkDescriptorPoolCreateInfo pci{};
+    pci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    pci.flags = 0;
+    pci.maxSets = kSetsPerProgram;
+    pci.poolSizeCount = uint32_t(sizes.size());
+    pci.pPoolSizes = sizes.data();
+    VkDescriptorPool pool = VK_NULL_HANDLE;
+    ck(vkCreateDescriptorPool(d, &pci, nullptr, &pool), "mf descriptor pool");
+    return pool;
+}
 VkPipeline makePipeline(VkDevice device, VkPipelineLayout layout, const unsigned char* code, size_t size) {
     auto module = sm(device, code, size);
     VkPipelineShaderStageCreateInfo stage{};
@@ -461,15 +473,9 @@ void VulkanExecutor::initialize(VkDevice d, bool wantTrace) {
         if (wantTrace) nb++;
         if (ni) ps.push_back({VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, ni});
         if (nb) ps.push_back({VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nb});
-        constexpr uint32_t kSetsPerProgram = 1024;   // one set per dispatch of a program in one chunk (Rexture grain pass: 4 per strip)
         for (auto& q : ps) q.descriptorCount *= kSetsPerProgram;
-        VkDescriptorPoolCreateInfo pci{};
-        pci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        pci.flags = 0;
-        pci.maxSets = kSetsPerProgram;
-        pci.poolSizeCount = uint32_t(ps.size());
-        pci.pPoolSizes = ps.data();
-        ck(vkCreateDescriptorPool(d, &pci, nullptr, &p.pool), "mf descriptor pool");
+        p.poolSizes = std::move(ps);
+        p.pools[0] = makeDescriptorPool(d, p.poolSizes);
     }
 }
 void VulkanExecutor::record(VkCommandBuffer cmd, ShaderId id, const DispatchBindings& in, const void* push,
@@ -512,7 +518,7 @@ void VulkanExecutor::record(VkCommandBuffer cmd, ShaderId id, const DispatchBind
     VkDescriptorSet set = VK_NULL_HANDLE;
     VkDescriptorSetAllocateInfo ai{};
     ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    ai.descriptorPool = p.pool;
+    ai.descriptorPool = p.pools[batchSlot_];
     ai.descriptorSetCount = 1;
     ai.pSetLayouts = &p.dsl;
     ck(vkAllocateDescriptorSets(device_, &ai, &set), "mf transient descriptor set");
@@ -561,10 +567,15 @@ void VulkanExecutor::record(VkCommandBuffer cmd, ShaderId id, const DispatchBind
     if (pushN) vkCmdPushConstants(cmd, p.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pushN, push);
     vkCmdDispatch(cmd, gx, gy, gz);
 }
-void VulkanExecutor::beginBatch() {
+void VulkanExecutor::beginBatch(std::uint32_t slot) {
     if (!device_) throw std::logic_error("multiframe executor: not initialized");
-    for (auto& p : programs_)
-        if (p.pool) ck(vkResetDescriptorPool(device_, p.pool, 0), "mf reset descriptor pool");
+    if (slot >= kBatchSlots) throw std::invalid_argument("multiframe executor: invalid batch slot");
+    for (auto& p : programs_) {
+        if (!p.pools[0]) continue;   // not initialized
+        if (!p.pools[slot]) p.pools[slot] = makeDescriptorPool(device_, p.poolSizes);
+        else ck(vkResetDescriptorPool(device_, p.pools[slot], 0), "mf reset descriptor pool");
+    }
+    batchSlot_ = slot;
 }
 void computeWriteBarrier(VkCommandBuffer c) {
     VkMemoryBarrier b{};
@@ -577,7 +588,8 @@ void computeWriteBarrier(VkCommandBuffer c) {
 void VulkanExecutor::reset() noexcept {
     if (device_)
         for (auto& p : programs_) {
-            if (p.pool) vkDestroyDescriptorPool(device_, p.pool, nullptr);
+            for (auto pool : p.pools)
+                if (pool) vkDestroyDescriptorPool(device_, pool, nullptr);
             if (p.trace) vkDestroyPipeline(device_, p.trace, nullptr);
             if (p.prod) vkDestroyPipeline(device_, p.prod, nullptr);
             if (p.layout) vkDestroyPipelineLayout(device_, p.layout, nullptr);
@@ -586,5 +598,6 @@ void VulkanExecutor::reset() noexcept {
         }
     device_ = VK_NULL_HANDLE;
     trace_ = false;
+    batchSlot_ = 0;
 }
 }  // namespace rawr::raw_gpu_pipeline

@@ -118,10 +118,8 @@ class RawRemosaicker final {
     VkPipelineLayout pipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     VkPipeline detailPipeline_ = VK_NULL_HANDLE;
-    VkPipeline disparityPipeline_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout convertSetLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout convertPipelineLayout_ = VK_NULL_HANDLE;
-    VkPipeline convertPipeline_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, kSlots> sets_{};
     std::array<VkDescriptorSet, kSlots> convertSets_{};

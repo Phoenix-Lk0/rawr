@@ -172,10 +172,12 @@ void GainMapFitStage::record(VkCommandBuffer cmd, VkImageView map, VkImageView b
         if (pass == 0)
             vkCmdDispatch(cmd, (count + 4095) / 4096, 1, 1);
         else if (pass == 2 || pass == 4)
-            vkCmdDispatch(cmd, 256, (count + 32767) / 32768, 1);
+            vkCmdDispatch(cmd, (width + 31) / 32, (height + 3) / 4, 1);
         else
             vkCmdDispatch(cmd, 1, 1, 1);
         if (pass + 1 < passCount) computeBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT);
+        if (timestamps_)
+            vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, timestamps_, firstTimestamp_ + pass);
     }
     VkMemoryBarrier host{};
     host.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;

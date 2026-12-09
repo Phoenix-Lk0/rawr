@@ -26,8 +26,10 @@ vec3 baseLinear(ivec2 xy) {
     return vec3(linearSrgb[c.r], linearSrgb[c.g], linearSrgb[c.b]);
 }
 
+float highlightBlend(vec3 base) { return smoothstep(.75, .95, max(base.r, max(base.g, base.b))); }
+
 bool highlightGain(ivec2 xy, vec3 base, vec3 fitted, out vec3 gain) {
-    float blend = smoothstep(.75, .95, max(base.r, max(base.g, base.b)));
+    float blend = highlightBlend(base);
     if (blend == 0.0) return false;
     uint packed = packUnorm4x8(imageLoad(gainMap, xy + ivec2(0, p.count / p.width)));
     if (packed == 0xffffffffu) return false;
@@ -51,10 +53,20 @@ void accumulateHistogram(uint lane) {
     for (uint k = lane; k < 766; k += 128) localHistogram[k] = 0;
     barrier();
     uint start = gl_WorkGroupID.x * 4096u;
+    // Most texels share one bin (identity gain), so count runs in a register
+    // and add each run once instead of contending on one shared counter.
+    uint runBin = 0xffffffffu, run = 0u;
     for (uint i = start + lane; i < min(start + 4096u, p.count); i += 128u) {
         uvec3 c = uvec3(round(imageLoad(gainMap, texelCoord(i)).rgb * 255.0));
-        atomicAdd(localHistogram[c.r + c.g + c.b], 1u);
+        uint bin = c.r + c.g + c.b;
+        if (bin != runBin) {
+            if (run != 0u) atomicAdd(localHistogram[runBin], run);
+            runBin = bin;
+            run = 0u;
+        }
+        run++;
     }
+    if (run != 0u) atomicAdd(localHistogram[runBin], run);
     barrier();
     for (uint k = lane; k < 766; k += 128)
         if (localHistogram[k] != 0u) atomicAdd(histogram[k], localHistogram[k]);
@@ -83,11 +95,11 @@ void prepareRequantization(uint lane) {
     }
 }
 
-void remapPixel(uint index) {
-    ivec2 xy = texelCoord(index);
+void remapPixel(ivec2 xy) {
     vec4 pixel = imageLoad(gainMap, xy);
-    vec3 base = baseLinear(xy), gain;
+    vec3 base, gain;
     if (pass == 2) {
+        base = baseLinear(xy);
         precise float luma = dot(base, lumaWeights);
         float floorGain = luma > 0.0 ? ceiling * p.baseShare * exp2(p.baseExponent * log2(luma)) : 0.0;
         vec3 c = max(pixel.rgb * p.wideMax, vec3(floorGain));
@@ -96,17 +108,23 @@ void remapPixel(uint index) {
             if (c[k] > knee) c[k] = knee + p.shoulderWidth * (1.0 - exp(-(c[k] - knee) / p.shoulderWidth));
         precise float mean = (c.r + c.g + c.b) / 3.0;
         pixel.rgb = vec3(fitChannel(c.r, mean), fitChannel(c.g, mean), fitChannel(c.b, mean));
-        if (p.captureColor != 0u && highlightGain(xy, base, pixel.rgb, gain)) {
-            atomicMin(lowQuarter, int(floor(4.0 * min(gain.r, min(gain.g, gain.b)))));
-            atomicMax(highQuarter, int(ceil(4.0 * max(gain.r, max(gain.g, gain.b)))));
+        if (p.captureColor != 0u) {
+            if (highlightGain(xy, base, pixel.rgb, gain)) {
+                atomicMin(lowQuarter, int(floor(4.0 * min(gain.r, min(gain.g, gain.b)))));
+                atomicMax(highQuarter, int(ceil(4.0 * max(gain.r, max(gain.g, gain.b)))));
+            }
+            // Alpha carries "highlight blend may be nonzero" to pass 4, which
+            // restores alpha to 1. Texels without it skip the base reload there.
+            pixel.a = highlightBlend(base) != 0.0 ? 1.0 : 0.0;
         }
-    } else if (highlightGain(xy, base, pixel.rgb, gain)) {
+    } else if (pixel.a != 0.0 && highlightGain(xy, baseLinear(xy), pixel.rgb, gain)) {
         float lo = float(lowQuarter) * .25, scale = 255.0 / (float(highQuarter) * .25 - lo);
         pixel.rgb = floor(clamp((gain - lo) * scale, 0, 255) + .5) / 255.0;
     } else {
         uvec3 k = uvec3(round(pixel.rgb * 255.0));
         pixel.rgb = vec3(requant[k.r], requant[k.g], requant[k.b]) / 255.0;
     }
+    if (pass == 4) pixel.a = 1.0;
     imageStore(gainMap, xy, pixel);
 }
 
@@ -118,8 +136,11 @@ void main() {
     else if (pass == 3)
         prepareRequantization(gl_LocalInvocationIndex);
     else {
-        // Flatten a 2-D dispatch so large maps fit the device's X group limit.
-        uint i = gl_GlobalInvocationID.x + gl_WorkGroupID.y * gl_NumWorkGroups.x * 128u;
-        if (i < p.count) remapPixel(i);
+        // 32x4 texel tiles. The sRGB decode table stays in its buffer: a
+        // per-workgroup shared copy made both remap passes ~3.5x slower on
+        // Adreno 840 (98k groups each paying 256 loads and a barrier).
+        uint lane = gl_LocalInvocationIndex;
+        ivec2 xy = ivec2(gl_WorkGroupID.x * 32u + lane % 32u, gl_WorkGroupID.y * 4u + lane / 32u);
+        if (uint(xy.x) < p.width && uint(xy.y) < p.count / p.width) remapPixel(xy);
     }
 }

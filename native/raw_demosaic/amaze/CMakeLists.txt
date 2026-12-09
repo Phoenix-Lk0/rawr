@@ -34,6 +34,20 @@ if(AMAZE_BUILD_TESTS)
       DEPENDS shaders/${NAME}.comp shaders/amaze_tile.glsl VERBATIM)
     list(APPEND AMAZE_GLSL_SPV ${AMAZE_GLSL_OUT}/${NAME}.spv)
   endforeach()
+  # Fast path passes (shaders/fast); gradcd also has the packed-CFA-image input variant.
+  set(AMAZE_FAST_PASSES gradcd bound hvwt nyq2 area green nyqref rbpm pmrbint gcorr chroma final)
+  foreach(PASS IN LISTS AMAZE_FAST_PASSES)
+    add_custom_command(OUTPUT ${AMAZE_GLSL_OUT}/amazef_${PASS}.spv
+      COMMAND ${GLSLC} --target-env=vulkan1.1 -O ${CMAKE_CURRENT_SOURCE_DIR}/shaders/fast/amazef_${PASS}.comp
+              -o ${AMAZE_GLSL_OUT}/amazef_${PASS}.spv
+      DEPENDS shaders/fast/amazef_${PASS}.comp VERBATIM)
+    list(APPEND AMAZE_GLSL_SPV ${AMAZE_GLSL_OUT}/amazef_${PASS}.spv)
+  endforeach()
+  add_custom_command(OUTPUT ${AMAZE_GLSL_OUT}/amazef_gradcd_packed.spv
+    COMMAND ${GLSLC} --target-env=vulkan1.1 -O -DAMAZE_PACKED_INPUT ${CMAKE_CURRENT_SOURCE_DIR}/shaders/fast/amazef_gradcd.comp
+            -o ${AMAZE_GLSL_OUT}/amazef_gradcd_packed.spv
+    DEPENDS shaders/fast/amazef_gradcd.comp VERBATIM)
+  list(APPEND AMAZE_GLSL_SPV ${AMAZE_GLSL_OUT}/amazef_gradcd_packed.spv)
   add_custom_target(amaze_glsl_spv DEPENDS ${AMAZE_GLSL_SPV})
   add_executable(amaze_validate validation/amaze_validate.cpp)
   add_dependencies(amaze_validate amaze_glsl_spv)

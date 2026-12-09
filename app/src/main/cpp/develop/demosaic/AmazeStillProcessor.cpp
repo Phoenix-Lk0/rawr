@@ -1,4 +1,5 @@
 #include "develop/demosaic/AmazeStillProcessor.h"
+#include "develop/demosaic/AmazeFastPolicy.h"
 
 #include <chrono>
 #include <limits>
@@ -82,6 +83,8 @@ void AmazeStillProcessor::ensureRuntimeResources() {
     cfg.height = height_;
     cfg.pattern = pattern_;
     cfg.inputMode = ::amaze::InputMode::PackedCfaRgba16fImage;
+    cfg.halfScratch = runtime_.float16Compute();
+    applyAmazeFastPolicy(cfg);
 
     const char* reason = nullptr;
     if (!::amaze::AmazePipeline::validateConfig(cfg, &reason)) {

@@ -226,8 +226,11 @@ void main() {
     if (o.x >= p.w || o.y >= p.h) return;
     PixelAccumulation acc = PixelAccumulation(vec3(0), vec3(0), vec3(0), vec3(0), vec4(0), vec2(0), false, vec3(0));
     const float fitBase = FIT_ON ? imageLoad(fitBgI, clamp(o, ivec2(0), imageSize(fitBgI) - 1)).x : 0.0;
-#ifdef RX_LEAN_FIT
-    // Constant frame indices let the compiler resolve the RAW, flow and weight images for each gather.
+#if defined(RX_LEAN_FIT) || defined(RX_LEAN)
+    // Constant frame indices let the compiler resolve the RAW, flow and weight images for each gather. Without
+    // Rexturation this took accumulate from 370 to 290 ms on Adreno 840 (30 frames, 12 MP, slow clock). Hoisting the
+    // covariance or the frame setup loads and masking taps instead of returning made the fit variant 10-20% slower
+    // there (tmp/rxacc), so the lazy order stays.
     accumulateFrame(0, o, fitBase, acc);
     if (p.frames == 2) accumulateFrame(1, o, fitBase, acc);
 #else

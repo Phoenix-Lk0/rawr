@@ -345,6 +345,13 @@ float fastAt(uint x, uint y) {
 const float kDetailSimilarity = 0.5, kDetailSlopeLambda = 4.0;
 const float kDetailSpatialLog2 = -0.25 * 0.06 * 1.44269504;  // kDetailSpatial on quarter-pixel^2 units, log2 e
 
+// The workgroup's block moments: its 16 x 16 blocks + 4 per side, moments image columns (bx >> 1) - 2 .. + 9 (12),
+// rows - 4 .. + 19 (24). Each fit reads ~21 of them, each one read by every pixel within the radius: staged once.
+const int MOM_W = 12, MOM_H = 24;
+shared vec4 sMom[MOM_W * MOM_H];
+ivec2 sMomOrigin;  // moments image texel at sMom[0]
+vec4 momAt(int bx, int by) { return sMom[(by - sMomOrigin.y) * MOM_W + ((bx >> 1) - sMomOrigin.x)]; }
+
 // Colour line at the pixel's green from the wanted colour's block moments (CfaLineSums add + fit).
 float detailFit(int x, int y, float g0, uint want) {
     uint parity = want == 0u ? pc.parityR : pc.parityB;
@@ -354,14 +361,17 @@ float detailFit(int x, int y, float g0, uint want) {
     float floorSigma = 4.0 * pc.codesPerDn;
     // The wanted colour's blocks repeat every 2 blocks: start at the first one with its parity.
     int byFirst = pby - 4 + (((pby - 4) & 1) != bpy ? 1 : 0), bxFirst = pbx - 4 + (((pbx - 4) & 1) != bpx ? 1 : 0);
-    for (int by = byFirst; by <= pby + 4; by += 2) {
-        if (by < 0 || by >= int(pc.blocksY)) continue;
+    // At most 5 x 5 blocks (fewer when the first one starts a block late): fixed, unrolled bounds, same order.
+    [[unroll]] for (int j = 0; j < 5; ++j) {
+        int by = byFirst + 2 * j;
+        if (by > pby + 4 || by < 0 || by >= int(pc.blocksY)) continue;
         int ty = 4 * by + 1 - 2 * y;  // twice the vertical distance to the block centre (odd)
-        for (int bx = bxFirst; bx <= pbx + 4; bx += 2) {
-            if (bx < 0 || bx >= int(pc.blocksX)) continue;
+        [[unroll]] for (int i = 0; i < 5; ++i) {
+            int bx = bxFirst + 2 * i;
+            if (bx > pbx + 4 || bx < 0 || bx >= int(pc.blocksX)) continue;
             int tx = 4 * bx + 1 - 2 * x;
             if (tx * tx + ty * ty > 4 * 49) continue;  // kDetailRadius = 7
-            vec4 m = imageLoad(momRead, ivec2(bx >> 1, by));
+            vec4 m = momAt(bx, by);
             float d = m.x - g0, e = m.y - g0;
             float sg = kDetailSimilarity * max(g0, m.x) + floorSigma;
             float s2 = sg * sg, s4 = s2 * s2, d2 = d * d;
@@ -412,6 +422,15 @@ void detailGreenPass(uint bx, uint by) {
 
 // Pass 9, one invocation per block (2x2 pixels): Bayer out.
 void detailOutPass(uint bx, uint by) {
+    // Every invocation helps stage the tile before any returns (barrier). Texels outside the image are never read
+    // (detailFit skips blocks outside the frame).
+    sMomOrigin = ivec2(gl_WorkGroupID.xy) * ivec2(8, 16) - ivec2(2, 4);
+    const ivec2 momSize = imageSize(momRead);
+    for (int i = int(gl_LocalInvocationIndex); i < MOM_W * MOM_H; i += 256) {
+        const ivec2 t = sMomOrigin + ivec2(i % MOM_W, i / MOM_W);
+        sMom[i] = all(greaterThanEqual(t, ivec2(0))) && all(lessThan(t, momSize)) ? imageLoad(momRead, t) : vec4(0.0);
+    }
+    barrier();
     if (bx >= pc.blocksX || by >= pc.blocksY) return;
     bool colourBlock = channelAt(bx, by) != 1u;
     uint blockColour = channelAt(bx, by);

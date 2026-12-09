@@ -121,6 +121,7 @@ int main(int argc, char** argv) {
     try {
         std::string dir, merge = "rexture", dumpDir, dumpFinalDir, dumpFlagsDir, inject, noiseAb;
         int frames = 0, repeat = 1;
+        bool pipelined = false;
         bool scores = false;
         bool lazy = false;           // --lazy: load and release frames on demand, as the app does from its journal
         bool detailRestore = false;   // --detail-restore (the app's Rexturation, off by default)
@@ -139,6 +140,7 @@ int main(int argc, char** argv) {
             else if (a == "--dump-flags") dumpFlagsDir = need();
             else if (a == "--inject-flow") inject = need();
             else if (a == "--repeat") repeat = std::stoi(need());
+            else if (a == "--pipelined") pipelined = std::stoi(need()) != 0;   // queued companion chunks, as the app on Adreno
             else if (a == "--scores") scores = true;
             else if (a == "--lazy") lazy = std::stoi(need()) != 0;
             else if (a == "--detail-restore") detailRestore = std::stoi(need()) != 0;
@@ -292,6 +294,7 @@ int main(int argc, char** argv) {
         }
 #endif
         coordinator.setRextureDetailRestore(detailRestore);
+        coordinator.setPipelinedChunks(pipelined);
         coordinator.setRextureMovingRestore(movingRestore);
         coordinator.initialize(ctx.pd, ctx.dev, ctx.qf,
                                [&](const VkSubmitInfo& si, VkFence f) {
@@ -335,6 +338,8 @@ int main(int argc, char** argv) {
                         t.robustnessMs, t.accumulationMs, t.finalizeMs, t.initializeMs,
                         double(result.physicalImageBytes) / 1048576.0, double(result.physicalBufferBytes) / 1048576.0,
                         double(peakRssKb()) / 1024.0);
+            std::printf("chunks n=%u wall=%.2f record=%.2f submit=%.2f wait=%.2f gpu=%.2f\n", unsigned(t.chunkCount), t.chunkWallMs,
+                        t.chunkRecordMs, t.chunkSubmitMs, t.chunkWaitMs, t.chunkGpuMs);
         }
         // The app's dispatch layer gives every pipeline its shared, disk-backed cache, so pipelines are compiled once: the
         // native RGB / AMaZE path timings below share one cache across runs (run 0 is the cold compile).

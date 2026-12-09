@@ -1,8 +1,14 @@
 #include "rawr/raw_ingress/RawRemosaicker.h"
 
 #include <algorithm>
+#include <array>
 #include <stdexcept>
 #include <string>
+#ifdef RAWR_PIPELINE_STATS_PROBE
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+#endif
 
 #include "raw_convert.h"
 #include "raw_disparity.h"
@@ -36,22 +42,61 @@ void memoryBarrier(VkCommandBuffer command, VkAccessFlags src, VkAccessFlags dst
     vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &b,
                          0, nullptr, 0, nullptr);
 }
+#ifdef RAWR_PIPELINE_STATS_PROBE
+// Bench-only (tmp harness defines it): per-pipeline driver statistics (registers, shared memory, occupancy).
+void dumpPipelineStats(VkDevice device, VkPipeline pipeline, std::uint32_t label) {
+    if (!std::getenv("RAWR_PIPELINE_STATS")) return;
+    auto props = reinterpret_cast<PFN_vkGetPipelineExecutablePropertiesKHR>(
+        vkGetDeviceProcAddr(device, "vkGetPipelineExecutablePropertiesKHR"));
+    auto stats = reinterpret_cast<PFN_vkGetPipelineExecutableStatisticsKHR>(
+        vkGetDeviceProcAddr(device, "vkGetPipelineExecutableStatisticsKHR"));
+    if (!props || !stats) return;
+    VkPipelineInfoKHR pi{VK_STRUCTURE_TYPE_PIPELINE_INFO_KHR, nullptr, pipeline};
+    std::uint32_t n = 0;
+    props(device, &pi, &n, nullptr);
+    for (std::uint32_t e = 0; e < n; ++e) {
+        VkPipelineExecutableInfoKHR ei{VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INFO_KHR, nullptr, pipeline, e};
+        std::uint32_t m = 0;
+        stats(device, &ei, &m, nullptr);
+        std::vector<VkPipelineExecutableStatisticKHR> v(m);
+        for (auto& x : v) x.sType = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_STATISTIC_KHR;
+        stats(device, &ei, &m, v.data());
+        std::printf("pstat %u", label);
+        for (auto& x : v) {
+            if (x.format == VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_UINT64_KHR)
+                std::printf(" [%s]=%llu", x.name, static_cast<unsigned long long>(x.value.u64));
+            else if (x.format == VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_INT64_KHR)
+                std::printf(" [%s]=%lld", x.name, static_cast<long long>(x.value.i64));
+            else if (x.format == VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_FLOAT64_KHR)
+                std::printf(" [%s]=%g", x.name, x.value.f64);
+            else
+                std::printf(" [%s]=%d", x.name, static_cast<int>(x.value.b32));
+        }
+        std::printf("\n");
+    }
+}
+#endif
 }  // namespace
 
+// The heavy passes each get a pipeline specialized to that pass (constant_id 0): the driver compiles only its code
+// and shared memory, where a pass picked at run time carries the registers and shared tiles of every pass in the
+// module, which caps how many workgroups a GPU core holds.
 struct RawRemosaicker::Pipelines {
     VkDevice device{};
     VkDescriptorSetLayout setLayout{};
     VkPipelineLayout layout{};
-    VkPipeline general{}, detail{}, disparity{};
+    VkPipeline general{};
+    VkPipeline load{}, detailGreen{}, detail{};  // passes 14, 8, 9
+    VkPipeline gate{}, correct{};                // passes 15, 16
     VkDescriptorSetLayout convertSetLayout{};
     VkPipelineLayout convertLayout{};
-    VkPipeline convert{};
+    VkPipeline convert{};  // all four convert passes (specializing them made the stage slower)
     ~Pipelines() {
         if (convert) vkDestroyPipeline(device, convert, nullptr);
         if (convertLayout) vkDestroyPipelineLayout(device, convertLayout, nullptr);
         if (convertSetLayout) vkDestroyDescriptorSetLayout(device, convertSetLayout, nullptr);
-        if (disparity) vkDestroyPipeline(device, disparity, nullptr);
-        if (detail) vkDestroyPipeline(device, detail, nullptr);
+        for (const VkPipeline p : {gate, correct, load, detailGreen, detail})
+            if (p) vkDestroyPipeline(device, p, nullptr);
         if (general) vkDestroyPipeline(device, general, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
         if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
@@ -107,14 +152,28 @@ std::shared_ptr<RawRemosaicker::Pipelines> RawRemosaicker::prepare(const rawr::v
     ci.stage.module = module;
     ci.stage.pName = "main";
     ci.layout = pipelineLayout_;
-    VkResult created = vkCreateComputePipelines(d, cache, 1, &ci, nullptr, &pipeline_);
-    if (created == VK_SUCCESS) {
-        const std::uint32_t enabled = 9u;
-        VkSpecializationMapEntry entry{0, 0, sizeof(enabled)};
-        VkSpecializationInfo spec{1, &entry, sizeof(enabled), &enabled};
+    // One pipeline of the current module (ci.stage.module, ci.layout) specialized to a pass.
+    const auto specialized = [&](std::uint32_t pass, VkPipeline& out, [[maybe_unused]] std::uint32_t label = 0u) {
+        VkSpecializationMapEntry entry{0, 0, sizeof(pass)};
+        VkSpecializationInfo spec{1, &entry, sizeof(pass), &pass};
         ci.stage.pSpecializationInfo = &spec;
-        created = vkCreateComputePipelines(d, cache, 1, &ci, nullptr, &detailPipeline_);
-    }
+        const VkResult r = vkCreateComputePipelines(d, cache, 1, &ci, nullptr, &out);
+        ci.stage.pSpecializationInfo = nullptr;
+#ifdef RAWR_PIPELINE_STATS_PROBE
+        if (r == VK_SUCCESS) dumpPipelineStats(d, out, label ? label : pass);
+#endif
+        return r;
+    };
+#ifdef RAWR_PIPELINE_STATS_PROBE
+    if (std::getenv("RAWR_PIPELINE_STATS")) ci.flags |= VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR;
+#endif
+    VkResult created = vkCreateComputePipelines(d, cache, 1, &ci, nullptr, &pipeline_);
+#ifdef RAWR_PIPELINE_STATS_PROBE
+    if (created == VK_SUCCESS) dumpPipelineStats(d, pipeline_, 99u);
+#endif
+    if (created == VK_SUCCESS) created = specialized(9u, detailPipeline_);
+    if (created == VK_SUCCESS) created = specialized(14u, result->load);
+    if (created == VK_SUCCESS) created = specialized(8u, result->detailGreen);
     vkDestroyShaderModule(d, module, nullptr);
     check(created, "pipeline");
     // Disparity correction: its own module (shared memory), same layout.
@@ -122,8 +181,8 @@ std::shared_ptr<RawRemosaicker::Pipelines> RawRemosaicker::prepare(const rawr::v
     mi.pCode = reinterpret_cast<const std::uint32_t*>(raw_disparity_spv);
     check(vkCreateShaderModule(d, &mi, nullptr, &module), "disparity shader module");
     ci.stage.module = module;
-    ci.stage.pSpecializationInfo = nullptr;
-    created = vkCreateComputePipelines(d, cache, 1, &ci, nullptr, &result->disparity);
+    created = specialized(15u, result->gate);
+    if (created == VK_SUCCESS) created = specialized(16u, result->correct);
     vkDestroyShaderModule(d, module, nullptr);
     check(created, "disparity pipeline");
 
@@ -150,7 +209,6 @@ std::shared_ptr<RawRemosaicker::Pipelines> RawRemosaicker::prepare(const rawr::v
         mi.pCode = reinterpret_cast<const std::uint32_t*>(raw_convert_spv);
         check(vkCreateShaderModule(d, &mi, nullptr, &module), "convert shader module");
         ci.stage.module = module;
-        ci.stage.pSpecializationInfo = nullptr;
         ci.layout = result->convertLayout;
         created = vkCreateComputePipelines(d, cache, 1, &ci, nullptr, &result->convert);
         vkDestroyShaderModule(d, module, nullptr);
@@ -172,10 +230,8 @@ RawRemosaicker::RawRemosaicker(const rawr::vk::GpuContext& context, std::shared_
     pipelineLayout_ = pipelines_->layout;
     pipeline_ = pipelines_->general;
     detailPipeline_ = pipelines_->detail;
-    disparityPipeline_ = pipelines_->disparity;
     convertSetLayout_ = pipelines_->convertSetLayout;
     convertPipelineLayout_ = pipelines_->convertLayout;
-    convertPipeline_ = pipelines_->convert;
     try {
         const VkDevice d = context_.device;
         std::array<VkDescriptorPoolSize, 2> sizes{
@@ -214,8 +270,6 @@ void RawRemosaicker::destroy() noexcept {
     pool_ = VK_NULL_HANDLE;
     pipeline_ = VK_NULL_HANDLE;
     detailPipeline_ = VK_NULL_HANDLE;
-    disparityPipeline_ = VK_NULL_HANDLE;
-    convertPipeline_ = VK_NULL_HANDLE;
     convertPipelineLayout_ = VK_NULL_HANDLE;
     convertSetLayout_ = VK_NULL_HANDLE;
     pipelineLayout_ = VK_NULL_HANDLE;
@@ -448,7 +502,12 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
     vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_);
     vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout_, 0, 1, &sets_[slot], 0, nullptr);
     const auto pass = [&](std::uint32_t index, std::uint32_t gx, std::uint32_t gy) {
-        const VkPipeline selected = index == 9u ? detailPipeline_ : index == 15u || index == 16u ? disparityPipeline_ : pipeline_;
+        const VkPipeline selected = index == 9u    ? detailPipeline_
+                                    : index == 14u ? pipelines_->load
+                                    : index == 8u  ? pipelines_->detailGreen
+                                    : index == 15u ? pipelines_->gate
+                                    : index == 16u ? pipelines_->correct
+                                                   : pipeline_;
         vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, selected);
         pc.pass = index;
         vkCmdPushConstants(command, pipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
@@ -532,11 +591,14 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
         memoryBarrier(command, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
         stamp(2);
         pass(9u, (width + 1u) / 2u, (height + 1u) / 2u);
+#ifdef RAWR_PIPELINE_STATS_PROBE
+        stamp(11);
+#endif
         if (convert) {
             memoryBarrier(command, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
             stamp(6);  // thin-feature stage start (the pool of 8 is otherwise only the Hexadeca phase fit's)
             ConvertPushConstants cpc{width, height, 0u, f.order, f.blackLevel, f.convertClip, width / 4u, height / 4u};
-            vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, convertPipeline_);
+            vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_->convert);
             vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, convertPipelineLayout_, 0, 1,
                                     &convertSets_[slot], 0, nullptr);
             const auto convertPass = [&](std::uint32_t index, std::uint32_t gx, std::uint32_t gy) {
@@ -545,10 +607,19 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
                 vkCmdDispatch(command, (gx + 15u) / 16u, (gy + 15u) / 16u, 1);
             };
             convertPass(0u, cpc.cw, cpc.ch);  // cell statistics
+#ifdef RAWR_PIPELINE_STATS_PROBE
+            stamp(8);
+#endif
             memoryBarrier(command, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
             convertPass(1u, cpc.cw, cpc.ch);  // coarse / fine colour planes, ratio disagreement
+#ifdef RAWR_PIPELINE_STATS_PROBE
+            stamp(9);
+#endif
             memoryBarrier(command, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
             convertPass(2u, cpc.cw, cpc.ch);  // weights
+#ifdef RAWR_PIPELINE_STATS_PROBE
+            stamp(10);
+#endif
             memoryBarrier(command, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
             convertPass(3u, width, height);  // per pixel
             stamp(7);

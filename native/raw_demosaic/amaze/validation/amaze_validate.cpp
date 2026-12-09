@@ -102,6 +102,8 @@ static void layout(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkIma
 int main(int argc, char** argv) {
     try {
         std::string in, out, spvDir;
+        bool halfScratch = false, fast = false;
+        uint32_t fastTile = 1024;
         uint32_t W = 0, H = 0, pattern = 0, slots = 8;
         bool profile = false;
         bool floatInput = false;
@@ -123,6 +125,9 @@ int main(int argc, char** argv) {
             else if (a == "--slots") slots = uint32_t(std::stoul(next()));
             else if (a == "--profile") profile = std::stoi(next()) != 0;
             else if (a == "--spv-dir") spvDir = next();
+            else if (a == "--half-scratch") halfScratch = true;
+            else if (a == "--fast") fast = true;
+            else if (a == "--fast-tile") fastTile = uint32_t(std::stoul(next()));
             else if (a == "--float-input") floatInput = true;
             else if (a == "--wb") {
                 for (auto& g : wb) g = std::stof(next());
@@ -131,7 +136,7 @@ int main(int argc, char** argv) {
         if (in.empty() || out.empty() || !W || !H || !(white > black))
             throw std::runtime_error(
                 "usage: amaze_validate --cfa raw.u16 --out rgb.f32 --width W --height H --black B --white W "
-                "[--pattern 0..3] [--wb r g b] [--slots N] [--profile 0|1] [--spv-dir DIR] [--float-input]");
+                "[--pattern 0..3] [--wb r g b] [--slots N] [--profile 0|1] [--spv-dir DIR] [--float-input] [--half-scratch] [--fast] [--fast-tile N]");
 
         // Packed {R,G1,G2,B}: same component mapping as amaze_tile.glsl.
         auto raw = readBytes(in);
@@ -205,6 +210,9 @@ int main(int argc, char** argv) {
         cfg.height = H;
         cfg.pattern = amaze::BayerPattern(pattern);
         cfg.tileSlots = slots;
+        cfg.halfScratch = halfScratch;
+        cfg.fast = fast;
+        cfg.fastTile = fastTile;
         cfg.inputMode = floatInput ? amaze::InputMode::NormalizedFloatBuffer : amaze::InputMode::PackedCfaRgba16fImage;
         amaze::VulkanContext vc{};
         vc.physicalDevice = c.pd;

@@ -94,8 +94,11 @@ rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
         queueSubmit(bridge, VK_NULL_HANDLE);
         coordinator.setInitialWaitSemaphore(bridgeSem);
     }
-    LOGI("MULTIFRAME_QUEUE mode=%s lowpri=%d", useMfQueue ? "dualq" : "singleq",
-         context.multiframeQueueLowPriority() ? 1 : 0);
+    // Queued chunks need the preview on its own, higher-priority queue: it then runs at every chunk boundary.
+    const bool pipelinedChunks = useMfQueue && context.multiframeQueueLowPriority();
+    coordinator.setPipelinedChunks(pipelinedChunks);
+    LOGI("MULTIFRAME_QUEUE mode=%s lowpri=%d pipelined=%d", useMfQueue ? "dualq" : "singleq",
+         context.multiframeQueueLowPriority() ? 1 : 0, pipelinedChunks ? 1 : 0);
     // CPU alignment (trial): frames whose flow the CPU has finished skip the GPU alignment.
     struct ClearExternalFlow {
         rawr::raw_gpu_pipeline::AndroidBurstCoordinator& coordinator;

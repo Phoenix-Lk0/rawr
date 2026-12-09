@@ -47,6 +47,7 @@ void recordPostDemosaic(RenderResources& resources, RenderCommandSession& comman
     // One submission per wavelet tile: the whole-frame denoise is
     // ~400 ms of GPU work and stalled the viewfinder as one submit.
     resources.postDemosaic().setDenoiseTileBoundary([&] { commands.submitAndRestart("denoise-tile"); });
+    resources.postDemosaic().setDeferColoroppTone(sdrToneTapUnused(rendered));
     try {
         resources.postDemosaic().record(
             commands.command(), sourceImage, sourceView, clipStateImage, clipStateView, rendered.whiteBalanceRgb,

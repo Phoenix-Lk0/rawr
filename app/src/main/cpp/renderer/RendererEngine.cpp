@@ -1,6 +1,7 @@
 #include "color/FilmExposure.h"
 #include "RendererEngine.h"
 #include "capture_sharpening/CaptureSharpening.h"
+#include "develop/demosaic/AmazeFastPolicy.h"
 #include <android/log.h>
 #include <sstream>
 #include <iomanip>
@@ -476,6 +477,8 @@ void RendererEngine::prepare(DngSource& source, const std::string& path, const R
                     cfg.height = th;
                     cfg.pattern = static_cast<amaze::BayerPattern>(source.cfa);
                     cfg.inputMode = amaze::InputMode::NormalizedFloatBuffer;
+                    cfg.halfScratch = vulkan_.float16ComputeEnabled();
+                    rawrcam::develop::applyAmazeFastPolicy(cfg);
                     auto& pipeline = amazePipelines[{tw, th}];
                     if (!pipeline)
                         pipeline = std::make_unique<amaze::AmazePipeline>(
@@ -967,6 +970,8 @@ std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string
                   << ',' << context.tonemapParams.localTone.sigma << ',' << context.tonemapParams.localTone.coarsestMip
                   << ',' << context.tonemapParams.localTone.boostLocalContrast << ',' << context.tonemapParams.localTone.shadowDetail
                   << ',' << context.tonemapParams.aePostGain << ',' << context.tonemapParams.exposureEV;
+    // A linear result rendered without the SDR tone tap cannot serve a profile that reads it.
+    linearKey << ",tap:" << develop::rendered::sdrToneTapUnused(context);
     context.reuseLinearResult = options.overview && linearResultKey_ == linearKey.str();
     linearResultKey_.clear();
     if (options.overview && !context.reuseLinearResult) {
