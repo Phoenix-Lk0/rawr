@@ -6,7 +6,7 @@
 
 > **Rawr 17U - unofficial modified version of Rawr.**
 > Based on Rawr 0.5.2 by adityawarmanfw (GPL-3.0-only, see `NOTICE` and `LICENSE`), synced with its main
-> branch up to #183 (its Prototype capture layout, #179 and #182, not taken):
+> branch up to #189 (its Prototype capture layout, #179, #182 and #188, not taken):
 > [github.com/adityawarmanfw/rawr](https://github.com/adityawarmanfw/rawr)
 >
 > Modified by Paulo Gonçalves ([@utalpt](https://github.com/utalpt)), November 2026. Not affiliated with
@@ -54,7 +54,7 @@
 
 Everything the fork adds, kept here also once Ed has taken it into Rawr: those items say *(Already in
 Rawr: Ed's #N)*, with the pull request it came in. Entry by entry, with how each was checked:
-[CHANGELOG.md](CHANGELOG.md). Synced with Ed's main up to #183 (6 Dec 2026; Ed's Prototype capture layout, #179 and #182, not taken). Where each feature lives in the code,
+[CHANGELOG.md](CHANGELOG.md). Synced with Ed's main up to #189 (9 Dec 2026; Ed's Prototype capture layout, #179, #182 and #188, not taken). Where each feature lives in the code,
 its commits and whether it is generic or 17U-only: [Porting notes](#porting-notes-for-ed-and-other-forks).
 
 **Photo: 50 and 200 MP**
@@ -113,8 +113,9 @@ its commits and whether it is generic or 17U-only: [Porting notes](#porting-note
   the stack and the merge run in native code, frames are also aligned on the highlights, and the Renderer's denoise
   counts the frames stacked. In Anton's measurements on the 17U at ISO 797, the green's noise in the band where
   the Long clips went from 546-1061 to 248-263 Long DN. While a photo is taken the viewfinder keeps its brightness
-  (no flash or flicker), and the JPEG is exposed from the scene with less shadow lift, a lighter denoise and the
-  camera's capture sharpening (in testing); it is named RAWR_<time>_LOFIC_R.jpg.
+  (no flash or flicker), and the camera's exposure stepping on this lens is smoothed over about a second. The JPEG
+  is exposed as the camera metered the shot plus 1.1 EV, with less shadow lift, a lighter denoise and the camera's
+  capture sharpening (in testing); it is named RAWR_<time>_LOFIC_R.jpg.
 - **Long exposure up to 120 s** (Settings > Lenses > a lens > Advanced; 25 s before; asked for by dvrn.drmz): the 17U takes 30, 60 and 120 s
   in full. The countdown ends with the photo (the 17U reports a frame's start when it ends, so the countdown ran
   about 25 s past a 30 s photo), and the notification reads "Taking photos" while the exposure runs.
