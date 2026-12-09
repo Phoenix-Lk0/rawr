@@ -1,7 +1,9 @@
 package com.rawr.camera.ui
 
 import android.content.Context
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -208,6 +210,10 @@ object DockLayout {
     private fun hiddenIn(mode: String): Set<String> = hiddenState.value[mode] ?: DefaultHidden[mode] ?: emptySet()
 
     // Off until shown with EDIT's "+", whatever was saved before they came (MEM, Paulo, Dec 8).
+    /** Root-pixel bottom of the row above the picture and top of the Fn row while shown, for the EDIT card. */
+    var optionsBottomPx by mutableStateOf<Float?>(null)
+    var fnTopPx by mutableStateOf<Float?>(null)
+
     private val OptIn = setOf("mem")
     private val shownState = mutableStateOf<Map<String, Set<String>>>(emptyMap())
 

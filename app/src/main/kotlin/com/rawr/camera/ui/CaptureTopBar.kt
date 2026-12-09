@@ -23,6 +23,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -121,9 +123,17 @@ internal fun CaptureTopBar(
             .background(background, if (turned) androidx.compose.foundation.shape.RoundedCornerShape(12.dp) else androidx.compose.ui.graphics.RectangleShape)
             .height(CaptureDimens.TopBarHeight)
             // Dock layout: this bar is the options row under the values, cells with hairlines (DockFace).
-            .then(if (DockLayout.on) Modifier.dockRow() else Modifier),
+            .then(if (DockLayout.on) Modifier.dockRow() else Modifier)
+            // Where the row above the picture ends and the Fn row starts, for the EDIT card (EditHint).
+            .then(if (dockPart != 0) Modifier.onGloballyPositioned { c ->
+                val r = c.boundsInRoot()
+                if (dockPart == 1) DockLayout.optionsBottomPx = r.bottom else DockLayout.fnTopPx = r.top
+            } else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (dockPart != 0) androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose { if (dockPart == 1) DockLayout.optionsBottomPx = null else DockLayout.fnTopPx = null }
+        }
         if (state.captureMode == CaptureMode.Video) {
             cell("res") {
                 // Rawr 17U fork: RAW video is always Open Gate: the button shows OPEN and does not cycle.

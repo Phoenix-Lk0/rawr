@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -139,9 +141,29 @@ internal fun FirstRunChooser() {
 @Composable
 internal fun EditHint() {
     if (!DockLayout.on || !DockLayout.editing) return
-    // At the top of the picture (iG0Lka_ru, Dec 9): centred, it covered the keys on screens where the rows under the
-    // picture sit over its lower half.
-    Box(Modifier.fillMaxSize().padding(horizontal = 28.dp).padding(top = 16.dp), contentAlignment = Alignment.TopCenter) {
+    // Centred in the room left between the row above the picture and the Fn row (iG0Lka_ru, Dec 9: centred on the
+    // whole screen it covered the keys where the rows under the picture sit over it; Paulo: keep it in the middle of
+    // what is free). Without those rows (Original, the Minimal drawer shut) the screen's middle.
+    var originY by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val top = DockLayout.optionsBottomPx
+    val bottom = DockLayout.fnTopPx
+    androidx.compose.ui.layout.Layout(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp)
+            .onGloballyPositioned { originY = it.boundsInRoot().top },
+        content = { EditHintCard() }
+    ) { measurables, constraints ->
+        val card = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val h = constraints.maxHeight
+        val freeTop = ((top ?: originY) - originY).coerceIn(0f, h.toFloat())
+        val freeBottom = ((bottom ?: (originY + h)) - originY).coerceIn(freeTop, h.toFloat())
+        val y = (freeTop + (freeBottom - freeTop - card.height) / 2f).coerceAtLeast(freeTop).toInt()
+        layout(constraints.maxWidth, h) { card.place((constraints.maxWidth - card.width) / 2, y) }
+    }
+}
+
+@Composable
+private fun EditHintCard() {
+    run {
         val shape = RoundedCornerShape(14.dp)
         Column(
             Modifier
